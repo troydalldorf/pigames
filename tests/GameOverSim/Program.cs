@@ -26,6 +26,13 @@ Directory.CreateDirectory(output);
 var data = Path.Combine(Path.GetTempPath(), "gameoversim-" + Guid.NewGuid().ToString("N")[..8]);
 Environment.SetEnvironmentVariable("PIGAMES_DATA", data);
 
+// The fireworks follow a clock; here it moves on 50 ms each time it's read (once per frame).
+static Func<double> SimClock()
+{
+    var ms = 0.0;
+    return () => ms += 50;
+}
+
 var allStates = Enum.GetValues<GameOverState>().Where(s => s != GameOverState.None).ToArray();
 
 // ---- What an ending means
@@ -83,7 +90,7 @@ foreach (var group in modes.GroupBy(m => m.Play).OrderBy(g => g.Key))
 
 Console.WriteLine("-- Buttons");
 {
-    var screen = new PlayableGameOverElement();
+    var screen = new PlayableGameOverElement(null, SimClock());
     var one = new FakeConsole { Held = Buttons.Green | Buttons.Red };
     var two = new FakeConsole();
     screen.Begin(new Scene(), GameOverState.Player2Wins, PlayStyle.Versus, "Pulse Pong");
@@ -122,7 +129,7 @@ Console.WriteLine("-- Buttons");
 
 Console.WriteLine("-- Drawing");
 {
-    var screen = new PlayableGameOverElement();
+    var screen = new PlayableGameOverElement(null, SimClock());
     foreach (var play in Enum.GetValues<PlayStyle>())
     foreach (var s in allStates)
     {
@@ -149,7 +156,7 @@ Console.WriteLine("-- Drawing");
 Console.WriteLine("-- Scores");
 {
     HighScoreTable.Load("sim-best").Add("TRD", 9000);
-    var screen = new PlayableGameOverElement();
+    var screen = new PlayableGameOverElement(null, SimClock());
     var low = new Scene { Score = 4200, Key = "sim-best" };
     screen.Begin(low, GameOverState.EndOfGame, PlayStyle.Solo, "Tetris");
     var text = RunAndRead(screen, 120);
@@ -165,6 +172,35 @@ Console.WriteLine("-- Scores");
     screen.Begin(new Scene { Score = 3000, Key = "sim-vs" }, GameOverState.Player1Wins, PlayStyle.Versus, "Breakout");
     var vs = RunAndRead(screen, 60);
     Check(!vs.Contains("SCORE") && vs.Contains("P2 LOSES"), "a versus result is about who won, not the score");
+}
+
+// ---- Fireworks
+
+Console.WriteLine("-- Fireworks");
+{
+    int BurstsFor(GameOverState state, PlayStyle play, Scene scene)
+    {
+        var screen = new PlayableGameOverElement(null, SimClock());
+        screen.Begin(scene, state, play, "Sim");
+        for (var f = 0; f < 150; f++) { screen.Update(); screen.Draw(new CheckingDisplay()); }
+        return screen.Fireworks.BurstCount;
+    }
+    var win = BurstsFor(GameOverState.Player2Wins, PlayStyle.Versus, new Scene());
+    var loss = BurstsFor(GameOverState.Player2Wins, PlayStyle.VsComputer, new Scene());
+    HighScoreTable.Load("sim-low").Add("TRD", 5000);
+    var over = BurstsFor(GameOverState.EndOfGame, PlayStyle.Solo, new Scene { Score = 10, Key = "sim-low" });
+    HighScoreTable.Load("sim-top").Add("TRD", 100);
+    var best = BurstsFor(GameOverState.EndOfGame, PlayStyle.Solo, new Scene { Score = 500, Key = "sim-top" });
+    Check(win >= 8, $"a win gets a volley and more rockets after it ({win} bursts in 150 frames)");
+    Check(loss == 0 && over == 0, $"a loss and a plain game over get no fireworks ({loss}, {over})");
+    Check(best >= 5, $"a new best gets fireworks ({best})");
+
+    var board = new Leaderboard();
+    HighScoreTable.Load("sim-board").Add("TRD", 100);
+    board.Begin(new Scene { Score = 900, Key = "sim-board" });
+    var panel = new CheckingDisplay();
+    for (var f = 0; f < 80; f++) { board.Update(); board.Draw(panel); Thread.Sleep(15); }
+    Check(board.Fireworks.BurstCount >= 3 && panel.OffScreen == 0, $"the high-score screen sends fireworks up behind the initials ({board.Fireworks.BurstCount} bursts)");
 }
 
 // ---- Contact sheet
@@ -186,7 +222,7 @@ var sheet = new Color[frames.Length * (64 * led + 8), scenarios.Length * (64 * l
 for (var row = 0; row < scenarios.Length; row++)
 {
     var sc = scenarios[row];
-    var screen = new PlayableGameOverElement();
+    var screen = new PlayableGameOverElement(null, SimClock());
     screen.Begin(new Scene { Score = sc.Score, Key = "sim-new" }, sc.State, sc.Play, sc.Title);
     var shot = 0;
     for (var f = 1; f <= frames[^1]; f++)

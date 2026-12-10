@@ -90,8 +90,10 @@ public class Fireworks : IGameElement
     /// <summary>Where (0, 0) of this area lands on the display, for <see cref="Draw"/>.</summary>
     public int OffsetX { get; set; }
     public int OffsetY { get; set; }
+    /// <summary>How bright <see cref="Draw"/> paints, 0..1: turn it down behind text that must stay readable.</summary>
+    public float Brightness { get; set; } = 1;
     /// <summary>True while anything is still in the air or glowing.</summary>
-    public bool Active => sparks.Count + born.Count + rockets.Count > 0 || FlashR + FlashG + FlashB > 0.01f;
+    public bool Active => sparks.Count + born.Count + rockets.Count + queued.Count > 0 || FlashR + FlashG + FlashB > 0.01f;
     /// <summary>Shell size: 1 on the full screen, less on a half.</summary>
     public float Scale { get; }
     public int SparkCount => sparks.Count;
@@ -309,9 +311,9 @@ public class Fireworks : IGameElement
         rockets.Add(new Rocket { X0 = fromX, Y0 = fromY, X1 = toX, Y1 = toY, Shell = shell, Main = main, Second = second, Size = size, Flight = Math.Max(1, flightTicks) });
 
     /// <summary>A rocket from the bottom edge to (toX, toY), with a random shell and colours.</summary>
-    public void Launch(float toX, float toY, float size = 1)
+    public void Launch(float toX, float toY, float size = 1, Color[]? colors = null)
     {
-        var (shell, main, second) = RandomShell();
+        var (shell, main, second) = RandomShell(colors);
         Launch(toX + ((float)random.NextDouble() - 0.5f) * Width * 0.2f, Height - 1, toX, toY, shell, main, second, size, 40 + random.Next(20));
     }
 
@@ -326,11 +328,12 @@ public class Fireworks : IGameElement
     /// A little show: <paramref name="count"/> rockets with random shells, launched over
     /// <paramref name="overTicks"/> steps to points across the upper part of the area. For wins, records, level ends.
     /// </summary>
-    public void Celebrate(int count = 8, int overTicks = 120, float size = 0.8f)
+    /// <param name="colors">Shell colours to pick from (a winner's colours, say); null for the full palette.</param>
+    public void Celebrate(int count = 8, int overTicks = 120, float size = 0.8f, Color[]? colors = null)
     {
         for (var i = 0; i < count; i++)
         {
-            var (shell, main, second) = RandomShell();
+            var (shell, main, second) = RandomShell(colors);
             var toX = Width * (0.15f + (float)random.NextDouble() * 0.7f);
             var toY = Height * (0.15f + (float)random.NextDouble() * 0.35f);
             var r = new Rocket
@@ -352,11 +355,12 @@ public class Fireworks : IGameElement
     }
 
     /// <summary>Random shell colours: a bright main colour and white, gold or a second colour.</summary>
-    public (FireworkShell Shell, Color Main, Color Second) RandomShell()
+    public (FireworkShell Shell, Color Main, Color Second) RandomShell(Color[]? colors = null)
     {
         var shells = new[] { FireworkShell.Peony, FireworkShell.Chrysanthemum, FireworkShell.Ring, FireworkShell.Crossette, FireworkShell.Palm, FireworkShell.Pistil, FireworkShell.Strobe, FireworkShell.Willow };
-        var main = Palette[random.Next(Palette.Length)];
-        var second = random.Next(3) switch { 0 => Color.White, 1 => Gold, _ => Palette[random.Next(Palette.Length)] };
+        var set = colors is { Length: > 0 } ? colors : Palette;
+        var main = set[random.Next(set.Length)];
+        var second = random.Next(3) switch { 0 => Color.White, 1 => Gold, _ => set[random.Next(set.Length)] };
         return (shells[random.Next(shells.Length)], main, second);
     }
 
@@ -385,6 +389,37 @@ public class Fireworks : IGameElement
             if (r.Age >= r.Flight) Burst(r.Shell, r.X1, r.Y1, r.Main, r.Second, r.Size);
         }
         rockets.RemoveAll(r => r.Age >= r.Flight);
+    }
+
+    private double clockLast = double.NaN, clockCarry;
+
+    /// <summary>
+    /// For screens that aren't stepped at a fixed rate: give the time now, in milliseconds, and it
+    /// runs as many 60-a-second steps as have passed (at most 15, after a stall), so the fireworks
+    /// move at the same speed however fast the frames come.
+    /// </summary>
+    public void Advance(double nowMs)
+    {
+        if (double.IsNaN(clockLast)) clockLast = nowMs;
+        clockCarry += Math.Clamp(nowMs - clockLast, 0, 250);
+        clockLast = nowMs;
+        var steps = (int)(clockCarry / (1000.0 / 60));
+        clockCarry -= steps * (1000.0 / 60);
+        for (var i = 0; i < Math.Min(steps, 15); i++) Update();
+    }
+
+    /// <summary>Clears the sky: every spark, rocket, puff of smoke and flash.</summary>
+    public void Reset()
+    {
+        sparks.Clear();
+        born.Clear();
+        smoke.Clear();
+        rockets.Clear();
+        queued.Clear();
+        Array.Clear(glow);
+        FlashR = FlashG = FlashB = 0;
+        clockLast = double.NaN;
+        clockCarry = 0;
     }
 
     /// <summary>Points round a heart, about 1 across, for <see cref="Shape"/>.</summary>
@@ -560,6 +595,7 @@ public class Fireworks : IGameElement
     /// </summary>
     public void Draw(IDisplay display)
     {
+        var k = Brightness;
         for (var y = 0; y < Height; y++)
         for (var x = 0; x < Width; x++)
         {
@@ -568,7 +604,7 @@ public class Fireworks : IGameElement
             var g = glow[i + 1];
             var b = glow[i + 2];
             if (Math.Max(r, Math.Max(g, b)) < 0.07f) continue;
-            display.SetPixel(x + OffsetX, y + OffsetY, Color.FromArgb((int)(Math.Min(1, r) * 255), (int)(Math.Min(1, g) * 255), (int)(Math.Min(1, b) * 255)));
+            display.SetPixel(x + OffsetX, y + OffsetY, Color.FromArgb((int)(Math.Min(1, r) * 255 * k), (int)(Math.Min(1, g) * 255 * k), (int)(Math.Min(1, b) * 255 * k)));
         }
     }
 
