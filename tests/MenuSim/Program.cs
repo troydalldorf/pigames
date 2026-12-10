@@ -26,7 +26,7 @@ if (snapDir != null) Directory.CreateDirectory(snapDir);
 // ---- Catalog
 {
     var modes = catalog.Sum(g => g.Modes.Count);
-    Check(catalog.Count == 59 && modes == 106, $"59 games: the old list's 61 entries plus both pinball tables, Tic Tac Toe 1P, Skyspring 1P/2P, Scaffold 1P/2P, Rivetrun 1P, Kartwheel GP/TIME/2P, Blindside 2P, Cinderdeep 1P/RACE, Loosestone 1P/RACE, Mine Sweeper 2P, Patchbay 1P/2P/CLAIM, Blackjack 1P, Poker TEXAS/DRAW, Chess 1P/MATE, Chess Rush 1P/2P, Boomtown 1P/2P, Runback 1P/2P, Frontline 1P/2P and Salvo Rush 1P/2P, with Memory 1P replaced by Pairs 1P/CPU/2P, Echo 1P/2P and Glimpse 1P/2P, and Maze 1-2P replaced by Threadlight 1P/RACE/TAG ({catalog.Count} games, {modes} modes)");
+    Check(catalog.Count == 61 && modes == 110, $"61 games: the old list's 61 entries plus both pinball tables, Tic Tac Toe 1P, Skyspring 1P/2P, Scaffold 1P/2P, Rivetrun 1P, Kartwheel GP/TIME/2P, Blindside 2P, Cinderdeep 1P/RACE, Loosestone 1P/RACE, Mine Sweeper 2P, Patchbay 1P/2P/CLAIM, Blackjack 1P, Poker TEXAS/DRAW, Chess 1P/MATE, Chess Rush 1P/2P, Boomtown 1P/2P, Runback 1P/2P, Frontline 1P/2P, Salvo Rush 1P/2P and Morris 1P/2P, with Memory 1P replaced by Pairs 1P/CPU/2P, Echo 1P/2P and Glimpse 1P/2P, and Maze 1-2P replaced by Threadlight 1P/RACE/TAG, plus Emberhold 1P/CO-OP ({catalog.Count} games, {modes} modes)");
     Check(catalog.Select(g => g.Name).Distinct().Count() == catalog.Count, "game names are unique");
     var noIcon = catalog.Where(g => !Icons.Has(g.Name)).Select(g => g.Name).ToList();
     Check(noIcon.Count == 0, $"every game has its own icon{(noIcon.Count > 0 ? ": missing " + string.Join(", ", noIcon) : "")}");
