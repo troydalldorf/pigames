@@ -1,11 +1,13 @@
 using System.Drawing;
 using Asteroids;
+using Blindside;
 using Blitz;
 using BomberMan;
 using Breakout;
 using Brinepop;
 using CardSharp;
 using Checkers;
+using Cinderdeep;
 using Chess;
 using ConnectFour;
 using DragonEgg;
@@ -17,6 +19,7 @@ using GeometryWars;
 using Jaywalker;
 using Lanternfall;
 using Loosestone;
+using Skyspring;
 using LunarLander;
 using MemoryCard;
 using Minesweeper;
@@ -77,6 +80,7 @@ public static class Catalog
         Game("Pacific Wings", Shelf.Shooters, M("1P", () => new PacificWingsGame(fonts))),
         Game("Buck Rogers", Shelf.Shooters, M("1P", () => new BuckRogersGame())),
         Game("Round 42", Shelf.Shooters, M("1P", () => new Round42Game())),
+        Game("Blindside", Shelf.Shooters, M("2P", () => new BlindsideGame())),
         Game("Ricochet Tanks", Shelf.Shooters, M("2P", () => new RicochetTanksGame())),
 
         Game("Astro Chicken", Shelf.Action, M("1P", () => new AstroChicken.SoloAstroChicken()), M("2P", () => new AstroChicken.AstroChicken())),
@@ -95,6 +99,8 @@ public static class Catalog
         Game("Moonboot", Shelf.Platform, M("1P", () => new MoonbootGame())),
         Game("Brinepop", Shelf.Platform, M("1P", () => new BrinepopGame()), M("CO-OP", () => new BrinepopGame(BrinepopMode.Coop))),
         Game("Lanternfall", Shelf.Platform, M("1P", () => new LanternfallGame()), M("RELAY", () => new LanternfallGame(LanternfallMode.Relay))),
+        Game("Cinderdeep", Shelf.Platform, M("1P", () => new CinderdeepGame()), M("RACE", () => new CinderdeepGame(CinderdeepMode.Race))),
+        Game("Skyspring", Shelf.Platform, M("1P", () => new SkyspringGame()), M("2P", () => new SkyspringGame(SkyspringMode.Duel))),
 
         Game("Breakout", Shelf.BatAndBall, M("1P", () => new BreakoutGame(BreakoutMode.Solo)), M("2P", () => new BreakoutGame(BreakoutMode.Versus)), M("CO-OP", () => new BreakoutGame(BreakoutMode.Coop))),
         Game("Pulse Pong", Shelf.BatAndBall, M("2P", () => new PongPlayableGame())),
@@ -118,7 +124,7 @@ public static class Catalog
         Game("Checkers", Shelf.Tabletop, M("1P", () => new CheckersGame(CheckersMode.VsComputer)), M("2P", () => new CheckersGame())),
         Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),
         Game("Connect Four", Shelf.Tabletop, M("1P", () => new ConnectFourGame(solo: true)), M("2P", () => new ConnectFourGame())),
-        Game("Tic Tac Toe", Shelf.Tabletop, M("2P", () => new TicTacToeGame(fonts))),
+        Game("Tic Tac Toe", Shelf.Tabletop, M("1P", () => new TicTacToeGame(TicTacToeMode.VsComputer)), M("2P", () => new TicTacToeGame())),
         Game("Speed", Shelf.Tabletop, M("2P", () => new SpeedGame(fonts))),
     };
 }

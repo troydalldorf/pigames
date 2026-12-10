@@ -16,6 +16,7 @@
       <ProjectReference Include="..\CardSharp\CardSharp.csproj" />
       <ProjectReference Include="..\BuckRogers\BuckRogers.csproj" />
       <ProjectReference Include="..\Checkers\Checkers.csproj" />
+      <ProjectReference Include="..\Cinderdeep\Cinderdeep.csproj" />
       <ProjectReference Include="..\Chess\Chess.csproj" />
       <ProjectReference Include="..\ConnectFour\ConnectFour.csproj" />
       <ProjectReference Include="..\DigDug\DigDug.csproj" />
@@ -25,6 +26,7 @@
       <ProjectReference Include="..\GeometryWars\GeometryWars.csproj" />
       <ProjectReference Include="..\Jaywalker\Jaywalker.csproj" />
       <ProjectReference Include="..\Lanternfall\Lanternfall.csproj" />
+      <ProjectReference Include="..\Skyspring\Skyspring.csproj" />
       <ProjectReference Include="..\LunarLander\LunarLander.csproj" />
       <ProjectReference Include="..\Mastermind\Mastermind.csproj" />
       <ProjectReference Include="..\Maze\Maze.csproj" />
@@ -39,6 +41,7 @@
       <ProjectReference Include="..\Pong\Pong.csproj" />
       <ProjectReference Include="..\Rallyquake\Rallyquake.csproj" />
       <ProjectReference Include="..\RallyX\RallyX.csproj" />
+      <ProjectReference Include="..\Blindside\Blindside.csproj" />
       <ProjectReference Include="..\RicochetTanks\RicochetTanks.csproj" />
       <ProjectReference Include="..\RootBeerTapper\RootBeerTapper.csproj" />
       <ProjectReference Include="..\Round42\Round42.csproj" />
