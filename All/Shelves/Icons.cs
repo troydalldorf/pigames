@@ -349,6 +349,24 @@ public static class Icons
             g.S(bx, by, "#ffffff");
             if (F(t * 4) % 3 == 0) { g.S(bx - 1, by, "#ffb03b"); g.S(bx + 1, by, "#ffb03b"); g.S(bx, by - 1, "#ffb03b"); g.S(bx, by + 1, "#ffb03b"); }
         },
+        ["Card Sharp"] = (g, t) =>
+        {
+            // The cards fall one by one, flash gold for the Royal, and stand back up.
+            string[] letters = { "A", "K", "Q", "J" };
+            var phase = F(t * 1.4) % 6;
+            for (var i = 0; i < 4; i++)
+            {
+                var x = 1 + i * 6;
+                if (phase is >= 1 and <= 4 && i < phase) { g.R(x, 9, 5, 1, "#5a5650"); continue; }
+                var royal = phase == 5 && F(t * 8) % 2 == 0;
+                g.R(x, 3, 5, 7, royal ? "#ffbe3c" : "#9a9482");
+                Core.Fonts.TinyFont.Draw(g, x + 1, 4, PixelCanvas.H(i % 2 == 0 ? "#1e2a6a" : "#d21e28"), letters[i]);
+            }
+            var flip = Sin(t * 3.7) > 0.6 ? 3 : 0;
+            g.L(2, 18, 9, 21, "#50dc96"); g.L(21, 18, 14, 21 - flip, "#50dc96");
+            int bx = 12 + (int)Round(Sin(t * 2.1) * 7), by = 15 + (int)Round(Sin(t * 3.7) * 3);
+            g.R(bx, by, 2, 2, "#ffffff");
+        },
         ["Dragon Egg"] = (g, t) =>
         {
             g.L(1, 3, 4, 20, "#6a6680"); g.L(22, 3, 19, 20, "#6a6680");

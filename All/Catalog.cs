@@ -4,9 +4,11 @@ using Blitz;
 using BomberMan;
 using Breakout;
 using Brinepop;
+using CardSharp;
 using Checkers;
 using Chess;
 using ConnectFour;
+using DragonEgg;
 using Core;
 using Core.Fonts;
 using FireBrigade;
@@ -95,6 +97,8 @@ public static class Catalog
         Game("Breakout", Shelf.BatAndBall, M("1P", () => new BreakoutGame(BreakoutMode.Solo)), M("2P", () => new BreakoutGame(BreakoutMode.Versus)), M("CO-OP", () => new BreakoutGame(BreakoutMode.Coop))),
         Game("Pulse Pong", Shelf.BatAndBall, M("2P", () => new PongPlayableGame())),
         Game("Rallyquake", Shelf.BatAndBall, M("1P", () => new RallyquakeGame()), M("2P", () => new RallyquakeGame(RallyquakeMode.Versus))),
+        Game("Card Sharp", Shelf.BatAndBall, M("1P", () => new CardSharpGame()), M("2P", () => new CardSharpGame(players: 2))),
+        Game("Dragon Egg", Shelf.BatAndBall, M("1P", () => new DragonEggGame()), M("CO-OP", () => new DragonEggGame(coop: true))),
 
         Game("Undercut", Shelf.DriveAndFly, M("1P", () => new UndercutGame()), M("2P", () => new UndercutGame(UndercutMode.Versus)), M("CO-OP", () => new UndercutGame(UndercutMode.Coop))),
         Game("Rally-X", Shelf.DriveAndFly, M("1P", () => new RallyXGame())),
