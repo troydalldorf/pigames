@@ -35,9 +35,13 @@ public enum PatchbayPhase
 ///   steer back over it to shorten it. Red pulls the wire under the cursor. Blue lays one wire
 ///   along its known route, at a cost (1P only). Yellow is the arcade's pause.
 ///
-/// 1P LADDER: 5x5 up to 10x10, three boards a rung; the third board of the larger rungs has dead
-/// cells. Stars come from hints, a time bonus from speed. You can start from any rung you've reached.
-/// 1P SURGE: two minutes on the clock; each solved board adds time and the boards grow.
+/// Bridges carry two wires across each other: one straight across, one straight up and down.
+///
+/// 1P LADDER: 5x5 up to 10x10, three boards a rung. From 6x6 the second board of each rung has
+/// bridges (two from 8x8) and from 7x7 the third has dead cells. Stars come from hints, a time
+/// bonus from speed. You can start from any rung you've reached.
+/// 1P SURGE: two minutes on the clock; each solved board adds time and the boards grow, with a
+/// bridge from the fifth board on.
 /// 2P RACE: each player has the same 5x5 on their own half; first to solve takes the point, first to 5.
 /// CLAIM: one 8x8 board for both. Close a wire and it's yours and locked; run through your rival's
 /// unfinished wire and you cut it. When every wire is closed, the player with more cells wins.
@@ -417,9 +421,11 @@ public sealed partial class PatchbayGame : IDuoPlayableGameElement, IHighScoreGa
     private void NewSoloBoard()
     {
         var size = SoloSize;
-        var dead = run == PatchbayRun.Ladder && boardInRung == BoardsPerRung - 1 && size >= 7 ? size - 3 : 0;
+        var ladder = run == PatchbayRun.Ladder;
+        var dead = ladder && boardInRung == BoardsPerRung - 1 && size >= 7 ? size - 3 : 0;
+        var bridges = ladder ? (boardInRung == 1 && size >= 6 ? (size >= 8 ? 2 : 1) : 0) : boardsSolved >= 4 ? 1 : 0;
         var wires = dead > 0 ? size - 1 : size;
-        SetBoard(1, new Patchwork(PatchBoard.Generate(size, wires, dead, NewSeed())));
+        SetBoard(1, new Patchwork(PatchBoard.Generate(size, wires, dead, NewSeed(), bridges)));
         hints = 0;
         CentreCursors();
         Enter(PatchbayPhase.Intro);

@@ -28,11 +28,12 @@ Environment.SetEnvironmentVariable("PIGAMES_DATA", dataDir);
     var boards = 0;
     var watch = System.Diagnostics.Stopwatch.StartNew();
     foreach (var size in new[] { 5, 6, 7, 8, 9, 10 })
-    foreach (var dead in new[] { 0, size - 3 })
+    foreach (var (dead, bridges) in new[] { (0, 0), (size - 3, 0), (0, 1), (0, 2) })
     for (var seed = 1; seed <= 300; seed++)
     {
+        if (bridges > 0 && size < 6 || bridges > 1 && size < 8) continue;
         var wires = dead > 0 ? size - 1 : size;
-        var b = PatchBoard.Generate(size, wires, dead, seed * 7919);
+        var b = PatchBoard.Generate(size, wires, dead, seed * 7919, bridges);
         boards++;
         var seen = new int[b.Cells];
         foreach (var w in b.Wires)
@@ -47,14 +48,23 @@ Environment.SetEnvironmentVariable("PIGAMES_DATA", dataDir);
             }
         }
         for (var c = 0; c < b.Cells; c++)
-            if (seen[c] != (b.Dead[c] ? 0 : 1)) bad++;
-        if (b.DeadCount != dead || b.Wires.Count != wires) bad++;
+        {
+            if (seen[c] != (b.Dead[c] ? 0 : b.Bridge[c] ? 2 : 1)) bad++;
+            if (!b.Bridge[c]) continue;
+            // Each bridge: one route straight across it, one straight up and down, never a jack.
+            var ways = b.Wires.Select(w => Array.IndexOf(w.Route, c)).Zip(b.Wires).Where(t => t.First >= 0).ToList();
+            if (ways.Any(t => t.First == 0 || t.First == t.Second.Route.Length - 1)) { bad++; continue; }
+            var axes = ways.Select(t => (t.Second.Route[t.First - 1] + t.Second.Route[t.First + 1] == 2 * c, b.Across(t.Second.Route[t.First - 1], c))).ToList();
+            if (axes.Count != 2 || axes.Any(a => !a.Item1) || axes[0].Item2 == axes[1].Item2) bad++;
+            if (b.Neighbours(c).Any(n => b.Bridge[n])) bad++;
+        }
+        if (b.DeadCount != dead || b.Wires.Count != wires || b.BridgeCount != bridges) bad++;
         // The known routes solve it.
         var work = new Patchwork(b);
         for (var w = 0; w < b.Wires.Count; w++) work.LayRoute(w);
         if (!work.Solved) bad++;
     }
-    Check(bad == 0, $"{boards} generated boards: every live cell on exactly one route, routes join their jacks, no jacks side by side, routes solve the board ({watch.ElapsedMilliseconds} ms)");
+    Check(bad == 0, $"{boards} generated boards: every live cell on exactly one route (bridges on two, one each way, straight through), routes join their jacks, no jacks side by side, routes solve the board ({watch.ElapsedMilliseconds} ms)");
     var again = PatchBoard.Generate(7, 7, 0, 42);
     var same = PatchBoard.Generate(7, 7, 0, 42);
     Check(again.Wires.Select(w => w.A * 1000 + w.B).SequenceEqual(same.Wires.Select(w => w.A * 1000 + w.B)), "the same seed gives the same board");
@@ -102,6 +112,49 @@ Environment.SetEnvironmentVariable("PIGAMES_DATA", dataDir);
     }
     Check(cutOk, "running into another wire cuts it there, and it's no longer closed");
     Check(lockOk, "Claim: a closed wire can't be cut, picked up or pulled");
+
+    // Bridges.
+    {
+        var bb = PatchBoard.Generate(7, 7, 0, 11, bridges: 1);
+        var bridge = Enumerable.Range(0, bb.Cells).Single(c => bb.Bridge[c]);
+        var users = Enumerable.Range(0, bb.Wires.Count).Where(i => bb.Wires[i].Route.Contains(bridge)).ToArray();
+        int h = users.First(i => { var r = bb.Wires[i].Route; var k = Array.IndexOf(r, bridge); return bb.Across(r[k - 1], bridge); });
+        int v = users.First(i => i != h);
+        var bw = new Patchwork(bb);
+        foreach (var i in Enumerable.Range(0, bb.Wires.Count)) bw.LayRoute(i);
+        Check(bw.Solved && bw.Crossing(bridge) == (h, v), "a bridge carries one wire across and one up and down, and the board solves");
+        bw.Pull(v);
+        Check(!bw.Solved && bw.Filled == bb.LiveCells - (bb.Wires[v].Route.Length - 2), "a bridge with only one wire across it isn't filled");
+
+        // Into the bridge up and down only cuts the up-and-down wire; out of it only straight.
+        var vr = bb.Wires[v].Route;
+        var k = Array.IndexOf(vr, bridge);
+        bw.LayRoute(v);
+        bw.Pull(v);
+        bw.Begin(vr[0]);
+        for (var j = 1; j <= k; j++) bw.Extend(v, vr[j], out _);
+        Check(bw.Crossing(bridge) == (h, v) && bw.Closed(h), "a wire can cross a closed wire on a bridge without cutting it");
+        var sideways = bb.Neighbours(bridge).Where(n => n != vr[k - 1] && n != vr[k + 1]).ToArray();
+        Check(sideways.All(n => bw.Extend(v, n, out _) == StepResult.Blocked), "out of a bridge only straight ahead");
+        Check(bw.Extend(v, vr[k + 1], out _) is StepResult.Moved or StepResult.Cut or StepResult.Closed, "and straight ahead it goes on");
+
+        // The across wire can't turn round and cross itself on its own bridge.
+        var hr = bb.Wires[h].Route;
+        var hk = Array.IndexOf(hr, bridge);
+        var self = new Patchwork(bb);
+        self.Begin(hr[0]);
+        for (var j = 1; j <= hk; j++) self.Extend(h, hr[j], out _);
+        Check(self.Path(h).Count == hk + 1 && self.Crossing(bridge).Across == h, "a wire laid into a bridge sits on its across way");
+        var cutTest = new Patchwork(bb);
+        foreach (var i in Enumerable.Range(0, bb.Wires.Count)) cutTest.LayRoute(i);
+        cutTest.Pull(h);
+        cutTest.Begin(hr[0]);
+        for (var j = 1; j <= hk; j++) cutTest.Extend(h, hr[j], out _);
+        Check(cutTest.Crossing(bridge) == (h, v) && cutTest.Closed(v), "laying the across wire leaves the up-and-down wire whole");
+        var claim = new Patchwork(bb, lockClosed: true);
+        foreach (var i in Enumerable.Range(0, bb.Wires.Count)) if (i != h) { claim.LayRoute(i); claim.Claim(i, 1); }
+        Check(claim.Routable(h), "Claim: a wire can still be routed through a bridge another locked wire crosses");
+    }
 
     var s = new Patchwork(b);
     for (var i = 0; i < b.Wires.Count; i++) s.LayRoute(i);
@@ -262,6 +315,11 @@ if (snapDir != null)
     pixels.Reset();
     g.Draw(pixels);
     pixels.Save(Path.Combine(snapDir, "still-dead.ppm"));
+    var gb = new PatchbayGame(PatchbayMode.Solo, PatchbayRun.Ladder, startRung: 3, clockMs: () => t, random: new Random(10));
+    PlayTimed(gb, new Bot(gb, 1), null, "still-bridge", 30 * 60 * 5, () => t += 33, gg => gg.BoardInRung == 1 && gg.Phase == PatchbayPhase.Play && gg.Work(1).Filled > 40);
+    pixels.Reset();
+    gb.Draw(pixels);
+    pixels.Save(Path.Combine(snapDir, "still-bridge.ppm"));
 }
 
 Console.WriteLine($"     light: average {avgSum / Math.Max(1, avgFrames):0.0}/255, brightest frame {peak:0.0}/255");
