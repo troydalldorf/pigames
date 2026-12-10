@@ -116,7 +116,7 @@ public static class Catalog
 
         Game("Tetris", Shelf.Puzzle, M("1P", () => new TetrisGame()), M("BLITZ", () => new TetrisGame(TetrisMode.Blitz)), M("2P", () => new DuoTetrisGame())),
         Game("Stacker", Shelf.Puzzle, M("1P", () => new StackerGame()), M("2P", () => new StackerGame(StackerMode.Duel))),
-        Game("Mine Sweeper", Shelf.Puzzle, M("1P", () => new MinesweeperGame(fonts))),
+        Game("Mine Sweeper", Shelf.Puzzle, M("1P", () => new MinesweeperGame()), M("2P", () => new MinesweeperGame(MinesweeperMode.Hunt))),
         Game("Master Mind", Shelf.Puzzle, M("1P", () => new Mastermind.MastermindGame(fonts)), M("2P", () => new Mastermind.DuoMastermindGame(fonts))),
         Game("Memory", Shelf.Puzzle, M("1P", () => new MemoryCardGame())),
 

@@ -550,12 +550,16 @@ public static class Icons
             for (var c = 0; c < 4; c++)
             {
                 int x = c * 6, y = r * 6;
-                g.R(x, y, 5, 5, "#5d6371"); g.L(x, y, x + 4, y, "#9aa0ae"); g.L(x, y, x, y + 4, "#9aa0ae");
+                g.R(x, y, 5, 5, "#38405c"); g.L(x, y, x + 3, y, "#707ca4"); g.L(x, y, x, y + 3, "#707ca4");
+                g.L(x + 1, y + 4, x + 4, y + 4, "#1a1e2e"); g.L(x + 4, y + 1, x + 4, y + 4, "#1a1e2e");
             }
-            g.R(6, 6, 5, 5, "#22242c"); g.C(8, 8, 1, "#000000");
-            g.S(8, 6, "#cfd6df"); g.S(6, 8, "#cfd6df"); g.S(10, 8, "#cfd6df"); g.S(8, 10, "#cfd6df");
-            g.R(12, 12, 5, 5, "#22242c"); g.L(15, 13, 15, 16, "#cfd6df");
-            if (F(t * 2) % 2 == 1) g.R(13, 13, 2, 2, "#ff3b3b");
+            // Opened cells: a blue 1 and a green 2 beside a flag, and a mine that flashes.
+            g.R(0, 6, 5, 5, "#0e101a"); g.L(2, 6, 2, 10, "#4696ff"); g.S(1, 7, "#4696ff");
+            g.R(6, 6, 5, 5, "#0e101a"); g.L(7, 6, 9, 6, "#3cdc5a"); g.L(9, 7, 7, 9, "#3cdc5a"); g.L(7, 10, 9, 10, "#3cdc5a");
+            g.L(13, 7, 13, 10, "#e1e1eb"); g.R(14, 7, 2, 2, "#ff3228");
+            var lit = F(t * 2) % 2 == 1;
+            g.R(12, 12, 5, 5, lit ? "#ff2a1e" : "#6e160e"); g.R(13, 13, 3, 3, "#14141a");
+            g.S(14, 12, "#d7d7e1"); g.S(12, 14, "#d7d7e1"); g.S(16, 14, "#d7d7e1"); g.S(14, 16, "#d7d7e1");
         },
         ["Master Mind"] = (g, t) =>
         {
