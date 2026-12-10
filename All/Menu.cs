@@ -70,7 +70,8 @@ public class Menu : IPlayableGameElement
         this.items = new GameItem[]
         {
             new("Asteroid", () => new AsteroidsGame(this.fontFactory)),
-            new("Astro Chicken", () => new AstroChicken.AstroChicken(fontFactory)),
+            new("Astro Chicken 1P", () => new AstroChicken.SoloAstroChicken()),
+            new("Astro Chicken 2P", () => new AstroChicken.AstroChicken()),
             new("Blitz", () => new BlitzGame(this.fontFactory)),
             new("Bomber Man", () => new BombermanGame(fontFactory)),
             new("Breakout 1P", () => new BreakoutGame(BreakoutMode.Solo)),

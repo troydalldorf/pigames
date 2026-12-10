@@ -11,6 +11,7 @@
     </ItemGroup>
 
     <ItemGroup>
+      <InternalsVisibleTo Include="AstroChickenSim" />
       <None Remove="intro.png" />
       <EmbeddedResource Include="intro.png" />
     </ItemGroup>
