@@ -1,5 +1,6 @@
 using System.Drawing;
 using Core.Display;
+using Core.Effects;
 using Core.Fonts;
 using Skyburst.Bits;
 
@@ -307,7 +308,7 @@ public partial class SkyburstGame
             {
                 var length = (float)((n.EndMs - Math.Max(ms, n.TimeMs)) / chart.BeatMs * 3);
                 for (var i = 2; i < 2 + length; i += 2)
-                    view.SetPixel((int)MathF.Round(bx), (int)MathF.Round(n.Y + i), Dim(Pyro.Gold, n.Holding ? 0.75f : 0.35f));
+                    view.SetPixel((int)MathF.Round(bx), (int)MathF.Round(n.Y + i), Dim(Fireworks.Gold, n.Holding ? 0.75f : 0.35f));
             }
             if (n.Judged) continue;
 
@@ -364,7 +365,7 @@ public partial class SkyburstGame
         {
             var multiplier = 1 + Math.Min(p.Combo, 30) / 10;
             var text = multiplier > 1 ? $"X{multiplier}" : p.Combo.ToString();
-            TinyFont.Draw(view, w - 2 - TinyFont.Width(text), 1, multiplier >= 4 ? Pyro.Gold : Color.FromArgb(150, 130, 90), text);
+            TinyFont.Draw(view, w - 2 - TinyFont.Width(text), 1, multiplier >= 4 ? Fireworks.Gold : Color.FromArgb(150, 130, 90), text);
         }
 
         // Cheer on the right edge, grand on the left: 30 pixels tall each.
@@ -377,13 +378,13 @@ public partial class SkyburstGame
         var grandOn = p.GrandUntilMs > ms;
         var grand = grandOn ? (int)MathF.Round((float)((p.GrandUntilMs - ms) / (GrandBeats * p.Chart.BeatMs)) * height) : (int)MathF.Round(p.Grand * height);
         var full = p.Grand >= 1 && !grandOn;
-        var grandColor = full && tick % 16 < 8 ? Color.White : Pyro.Gold;
+        var grandColor = full && tick % 16 < 8 ? Color.White : Fireworks.Gold;
         for (var i = 0; i < height; i++)
             view.SetPixel(0, top + height - 1 - i, i < grand ? Dim(grandColor, grandOn || full ? 1 : 0.6f) : Color.FromArgb(14, 12, 8));
         if (full && phase == Phase.Show && tick % 40 < 30)
         {
             var text = Duel ? "DOWN!" : "STICK DOWN";
-            TinyFont.Draw(view, (w - TinyFont.Width(text)) / 2, 41, Pyro.Gold, text);
+            TinyFont.Draw(view, (w - TinyFont.Width(text)) / 2, 41, Fireworks.Gold, text);
         }
     }
 
@@ -433,7 +434,7 @@ public partial class SkyburstGame
         if (t > 90)
         {
             var total = p.ShowScore.ToString();
-            TinyFont.Draw(view, (w - TinyFont.Width(total)) / 2, 38, Pyro.Gold, total);
+            TinyFont.Draw(view, (w - TinyFont.Width(total)) / 2, 38, Fireworks.Gold, total);
         }
     }
 }

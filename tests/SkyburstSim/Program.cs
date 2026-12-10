@@ -6,6 +6,7 @@
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Effects;
 using Skyburst;
 using Skyburst.Bits;
 
@@ -55,6 +56,57 @@ foreach (var spec in Chart.Shows)
     var a = new Chart(Chart.Shows[1], 5);
     var b = new Chart(Chart.Shows[1], 5);
     Check(a.Notes.Select(n => (n.TimeMs, n.Lane, n.X)).SequenceEqual(b.Notes.Select(n => (n.TimeMs, n.Lane, n.X))), "both duel skies get the same rockets from the same seed");
+}
+
+// The Fireworks effect on its own, as another game would use it.
+{
+    var fw = new Fireworks(40, 30, new Random(4)) { OffsetX = 10, OffsetY = 20 };
+    fw.Celebrate(6, overTicks: 60);
+    var bursts = 0;
+    var off = new CheckingDisplay();
+    var lit = 0;
+    var steps = 0;
+    for (; steps < 60 * 20 && (fw.Active || steps < 5); steps++)
+    {
+        fw.Update();
+        bursts = fw.BurstCount;
+        var spy = new SpyDisplay();
+        fw.Draw(spy);
+        fw.Draw(off);
+        lit = Math.Max(lit, spy.Count);
+        if (spy.Outside(10, 20, 40, 30)) off.OffScreen++;
+    }
+    Check(bursts == 6, $"Celebrate(6) launches six rockets that each burst ({bursts})");
+    Check(off.OffScreen == 0, $"Draw stays inside its area at its offset ({off.OffScreen})");
+    Check(lit > 30 && !fw.Active && steps < 60 * 20, $"the show lights up and then goes out by itself ({lit} pixels at most, done after {steps / 60.0:0.0} s)");
+
+    var blank = new SpyDisplay();
+    var quiet = new Fireworks(64, 64, new Random(1));
+    quiet.Update();
+    quiet.Draw(blank);
+    Check(blank.Count == 0, "with nothing going on, Draw paints nothing over the scene");
+
+    var words = new Fireworks(64, 64, new Random(2));
+    words.Write("GO", 32, 20, Fireworks.Gold, scale: 2, life: 120);
+    for (var i = 0; i < 30; i++) words.Update();
+    var shown = new SpyDisplay();
+    words.Draw(shown);
+    Check(shown.Count > 20 && shown.MinX >= 23 && shown.MaxX <= 40, $"Write hangs glitter text where it's put ({shown.Count} pixels, x {shown.MinX}-{shown.MaxX})");
+
+    foreach (var shell in Enum.GetValues<FireworkShell>())
+    {
+        var one = new Fireworks(64, 64, new Random(3));
+        one.Burst(shell, 32, 28, Color.Red, Color.White, 1);
+        var peak = 0;
+        for (var i = 0; i < 400 && one.Active; i++)
+        {
+            one.Update();
+            var spy = new SpyDisplay();
+            one.Draw(spy);
+            peak = Math.Max(peak, spy.Count);
+        }
+        Check(peak > 15 && !one.Active, $"{shell}: bursts and burns out ({peak} pixels at most)");
+    }
 }
 
 // Speed: ticks follow the clock, not the frame count.
@@ -268,6 +320,24 @@ class Hands : IPlayerConsole
         var v = random.NextDouble();
         return Math.Sqrt(-2 * Math.Log(u)) * Math.Cos(2 * Math.PI * v);
     }
+}
+
+class SpyDisplay : IDisplay
+{
+    public int Count, MinX = int.MaxValue, MaxX = int.MinValue, MinY = int.MaxValue, MaxY = int.MinValue;
+    public int Width => 64;
+    public int Height => 64;
+    public void Clear() { }
+    public void Update(int? frameIntervalMs) { }
+    public void SetPixel(int x, int y, Color color)
+    {
+        Count++;
+        (MinX, MaxX, MinY, MaxY) = (Math.Min(MinX, x), Math.Max(MaxX, x), Math.Min(MinY, y), Math.Max(MaxY, y));
+    }
+    public bool Outside(int x, int y, int w, int h) => Count > 0 && (MinX < x || MaxX >= x + w || MinY < y || MaxY >= y + h);
+    public void DrawCircle(int x, int y, int radius, Color color, Color? fillColor = null) { }
+    public void DrawLine(int x0, int y0, int x1, int y1, Color color) { }
+    public void DrawRectangle(int x, int y, int width, int height, Color color, Color? fillColor = null) { }
 }
 
 class CheckingDisplay : IDisplay

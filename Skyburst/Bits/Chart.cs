@@ -1,10 +1,9 @@
+using Core.Effects;
+
 namespace Skyburst.Bits;
 
 /// <summary>Which control fires a rocket: the three coloured buttons, or a flick of the stick up.</summary>
 public enum Lane { Red = 0, Green = 1, Blue = 2, Up = 3 }
-
-/// <summary>What a rocket turns into when it's hit well. Hold notes are always willows.</summary>
-public enum ShellKind { Peony, Chrysanthemum, Ring, Crossette, Palm, Strobe, Pistil, Willow, Salute }
 
 public enum Grade { None, Perfect, Good, Ok, Miss }
 
@@ -17,7 +16,7 @@ public class Note
 {
     public double TimeMs, EndMs;
     public Lane Lane;
-    public ShellKind Shell;
+    public FireworkShell Shell;
     public float X, Y;
     public bool Hold => EndMs > TimeMs;
 
@@ -98,7 +97,7 @@ public class Chart
         var level = Spec.Level;
         var lane = random.Next(3);
         var laneFree = new double[4];
-        var shells = new[] { ShellKind.Peony, ShellKind.Chrysanthemum, ShellKind.Ring, ShellKind.Crossette, ShellKind.Palm, ShellKind.Strobe, ShellKind.Pistil };
+        var shells = new[] { FireworkShell.Peony, FireworkShell.Chrysanthemum, FireworkShell.Ring, FireworkShell.Crossette, FireworkShell.Palm, FireworkShell.Strobe, FireworkShell.Pistil };
         var shellsUsable = Math.Min(shells.Length, 4 + level);
 
         for (var bar = 0; bar < Spec.Bars; bar++)
@@ -129,7 +128,7 @@ public class Chart
                     if (laneFree.Take(3).Any(f => f > time)) c = 'x';
                     else
                     {
-                        Add(time, Lane.Up, ShellKind.Salute, random, 0);
+                        Add(time, Lane.Up, FireworkShell.Salute, random, 0);
                         continue;
                     }
                 }
@@ -140,7 +139,7 @@ public class Chart
                     if (holdLane < 0) continue;
                     var beats = 2 + random.Next(level >= 1 ? 3 : 2);
                     var end = Math.Min(time + beats * BeatMs, StartMs + (Spec.Bars * 4 - 1) * BeatMs);
-                    var n = Add(time, (Lane)holdLane, ShellKind.Willow, random, end - time);
+                    var n = Add(time, (Lane)holdLane, FireworkShell.Willow, random, end - time);
                     laneFree[holdLane] = n.EndMs + BeatMs / 2;
                     continue;
                 }
@@ -180,12 +179,12 @@ public class Chart
         return -1;
     }
 
-    private Note Add(double time, Lane lane, ShellKind shell, Random random, double holdMs)
+    private Note Add(double time, Lane lane, FireworkShell shell, Random random, double holdMs)
     {
         // Burst points sit above each lane's mortar, spread a little, higher for bigger shells.
         var centre = lane switch { Lane.Red => 0.2f, Lane.Green => 0.5f, Lane.Blue => 0.8f, _ => 0.5f };
         var x = Math.Clamp(centre + ((float)random.NextDouble() - 0.5f) * 0.2f, 0.15f, 0.85f);
-        var y = lane == Lane.Up ? 10 + random.Next(6) : shell == ShellKind.Willow ? 13 + random.Next(6) : 14 + random.Next(12);
+        var y = lane == Lane.Up ? 10 + random.Next(6) : shell == FireworkShell.Willow ? 13 + random.Next(6) : 14 + random.Next(12);
         var note = new Note { TimeMs = time, EndMs = time + holdMs, Lane = lane, Shell = shell, X = x, Y = y };
         Notes.Add(note);
         return note;

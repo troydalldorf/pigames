@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using Core;
+using Core.Effects;
 using Core.Scores;
 using Skyburst.Bits;
 
@@ -99,7 +100,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
     public int Count(int player, Grade grade) => players[player].Grades[(int)grade];
     public int Booed(int player) => players[player].TimesBooed;
     public int Sparks(int player) => players[player].Pyro.SparkCount;
-    public Pyro PyroOf(int player) => players[player].Pyro;
+    public Fireworks PyroOf(int player) => players[player].Pyro;
 
     private void StartShow(int index)
     {
@@ -180,7 +181,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         var ms = ShowMs;
         foreach (var p in players)
         {
-            p.Pyro.Step();
+            p.Pyro.Update();
             p.StepEffects();
             if (phase == Phase.Show && !p.Out) TickPlaying(p, ms);
             else p.ClearPending();
@@ -259,9 +260,9 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
             {
                 p.Grand = 0;
                 p.GrandUntilMs = ms + GrandBeats * chart.BeatMs;
-                p.Pyro.Flash(Pyro.Gold, 0.35f);
+                p.Pyro.Flash(Fireworks.Gold, 0.35f);
                 p.Shake = 10;
-                p.Say("GRAND!", p.W / 2f, 22, Pyro.Gold, 70);
+                p.Say("GRAND!", p.W / 2f, 22, Fireworks.Gold, 70);
                 p.CrowdJump = 1;
             }
         }
@@ -288,7 +289,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         {
             // Let go early: the willow stops pouring.
             n.Holding = false;
-            p.Say("DROP", x, n.Y - 4, Dim(Pyro.Gold, 0.6f), 30);
+            p.Say("DROP", x, n.Y - 4, Dim(Fireworks.Gold, 0.6f), 30);
             return;
         }
         p.Pyro.Cascade(x, n.Y + 4, 12);
@@ -302,7 +303,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         n.Holding = false;
         n.HoldDone = true;
         Award(p, 50, ms);
-        p.Pyro.Burst(ShellKind.Strobe, x, n.Y + 2, LaneColor(n.Lane), Color.White, 0.55f);
+        p.Pyro.Burst(FireworkShell.Strobe, x, n.Y + 2, LaneColor(n.Lane), Color.White, 0.55f);
         p.CrowdJump = 1;
     }
 
@@ -322,7 +323,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         var y = n.Y;
         var (main, second) = ShellColors(n.Lane);
         var size = grade switch { Grade.Perfect => 1 + Math.Min(p.Combo, 30) * 0.006f, Grade.Good => 0.74f, _ => 0.5f };
-        var kind = grade == Grade.Ok && n.Shell != ShellKind.Willow && n.Shell != ShellKind.Salute ? ShellKind.Peony : n.Shell;
+        var kind = grade == Grade.Ok && n.Shell != FireworkShell.Willow && n.Shell != FireworkShell.Salute ? FireworkShell.Peony : n.Shell;
         p.Pyro.Burst(kind, x, y, main, second, size);
         if (n.Lane == Lane.Up) p.Shake = 8;
         if (grade != Grade.Perfect) p.Say(early < 0 ? "EARLY" : "LATE", x, y + 8, Dim(LaneColor(n.Lane), 0.55f), 26);
@@ -335,7 +336,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
             {
                 var sx = Math.Clamp(x + side * p.W * 0.28f, 4, p.W - 4);
                 var (m2, s2) = ShellColors((Lane)random.Next(3));
-                p.Pyro.Burst(random.Next(2) == 0 ? ShellKind.Peony : ShellKind.Chrysanthemum, sx, y + 6 + random.Next(6), m2, s2, 0.6f);
+                p.Pyro.Burst(random.Next(2) == 0 ? FireworkShell.Peony : FireworkShell.Chrysanthemum, sx, y + 6 + random.Next(6), m2, s2, 0.6f);
             }
         }
 
@@ -348,7 +349,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         if (p.Combo % ComboShapeEvery == 0)
         {
             var heart = p.Combo / ComboShapeEvery % 2 == 1;
-            p.Pyro.Shape(heart ? HeartOutline : StarOutline, p.W / 2f, 18, heart ? Color.FromArgb(255, 70, 140) : Pyro.Gold, 1);
+            p.Pyro.Shape(heart ? Fireworks.HeartOutline : Fireworks.StarOutline, p.W / 2f, 18, heart ? Color.FromArgb(255, 70, 140) : Fireworks.Gold, 1);
             p.Say($"{p.Combo} COMBO", p.W / 2f, 32, Color.White, 60);
             p.CrowdJump = 1;
         }
@@ -402,28 +403,23 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         {
             var lane = (Lane)random.Next(3);
             var (main, second) = ShellColors(lane);
-            var kinds = new[] { ShellKind.Peony, ShellKind.Chrysanthemum, ShellKind.Ring, ShellKind.Crossette, ShellKind.Palm, ShellKind.Pistil, ShellKind.Willow };
+            var kinds = new[] { FireworkShell.Peony, FireworkShell.Chrysanthemum, FireworkShell.Ring, FireworkShell.Crossette, FireworkShell.Palm, FireworkShell.Pistil, FireworkShell.Willow };
             p.Pyro.Burst(kinds[random.Next(kinds.Length)], p.W * (0.15f + (float)random.NextDouble() * 0.7f), (newYear ? 24 : 10) + random.Next(newYear ? 12 : 20), main, second, 0.6f + (float)random.NextDouble() * 0.5f);
             p.CrowdJump = 1;
         }
         if (t == FinaleTicks - 70 && p.Cheer >= 50)
         {
-            p.Pyro.Burst(ShellKind.Salute, p.W / 2f, newYear ? 30 : 14, Color.White, Color.White, 1.2f);
+            p.Pyro.Burst(FireworkShell.Salute, p.W / 2f, newYear ? 30 : 14, Color.White, Color.White, 1.2f);
             p.Shake = 12;
         }
     }
 
-    private void WriteYear(Player p)
+    private static void WriteYear(Player p)
     {
         var now = DateTime.Now;
         var year = (now.Month == 12 ? now.Year + 1 : now.Year).ToString();
-        var mask = new MaskDisplay();
-        Core.Fonts.TinyFont.Draw(mask, 0, 0, Color.White, year, 2);
-        var width = Core.Fonts.TinyFont.Width(year, 2);
-        var left = (p.W - width) / 2f;
-        foreach (var (mx, my) in mask.Lit)
-            p.Pyro.Glitter(left + mx + 0.5f, 8 + my + 0.5f, Pyro.Gold, FinaleTicks);
-        p.Pyro.Flash(Pyro.Gold, 0.3f);
+        p.Pyro.Write(year, p.W / 2f, 8, Fireworks.Gold, scale: 2, life: FinaleTicks);
+        p.Pyro.Flash(Fireworks.Gold, 0.3f);
     }
 
     // ---------- Geometry ----------
@@ -444,22 +440,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         return (x0 + (n.X * p.W - x0) * t, y0 + (n.Y - y0) * ease);
     }
 
-    private static readonly (float X, float Y)[] HeartOutline = Enumerable.Range(0, 44).Select(i =>
-    {
-        var t = i * MathF.Tau / 44;
-        var x = 16 * MathF.Pow(MathF.Sin(t), 3);
-        var y = -(13 * MathF.Cos(t) - 5 * MathF.Cos(2 * t) - 2 * MathF.Cos(3 * t) - MathF.Cos(4 * t));
-        return (x / 17f, y / 17f);
-    }).ToArray();
 
-    private static readonly (float X, float Y)[] StarOutline = Enumerable.Range(0, 10).SelectMany(i =>
-    {
-        float R(int k) => k % 2 == 0 ? 1f : 0.42f;
-        float A(int k) => -MathF.PI / 2 + k * MathF.PI / 5;
-        var (ax, ay) = (MathF.Cos(A(i)) * R(i), MathF.Sin(A(i)) * R(i));
-        var (bx, by) = (MathF.Cos(A(i + 1)) * R(i + 1), MathF.Sin(A(i + 1)) * R(i + 1));
-        return Enumerable.Range(0, 5).Select(s => (ax + (bx - ax) * s / 5f, ay + (by - ay) * s / 5f));
-    }).ToArray();
 
     private (Color Main, Color Second) ShellColors(Lane lane)
     {
@@ -471,7 +452,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
             _ => new[] { Color.White },
         };
         var main = set[random.Next(set.Length)];
-        var second = random.Next(3) switch { 0 => Color.White, 1 => Pyro.Gold, _ => set[random.Next(set.Length)] };
+        var second = random.Next(3) switch { 0 => Color.White, 1 => Fireworks.Gold, _ => set[random.Next(set.Length)] };
         return (main, second);
     }
 
@@ -496,13 +477,13 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         {
             Id = id;
             W = width;
-            Pyro = new Pyro(width, random, scale);
+            Pyro = new Fireworks(width, 64, random, scale);
             Chart = new Chart(Chart.Shows[0], 0);
         }
 
         public int Id { get; }
         public int W { get; }
-        public Pyro Pyro { get; }
+        public Fireworks Pyro { get; }
         public Chart Chart;
 
         public int Score, ShowScore, Bonus, Combo, BestCombo, TimesBooed;
@@ -541,25 +522,6 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
                 if (w.Life <= 1) Words.RemoveAt(i);
                 else Words[i] = (w.Text, w.X, w.Y - 0.08f, w.Color, w.Life - 1);
             }
-        }
-    }
-
-    /// <summary>Records which pixels get drawn, to turn text into glitter.</summary>
-    private class MaskDisplay : Core.Display.IDisplay
-    {
-        public readonly List<(int X, int Y)> Lit = new();
-        public int Width => 64;
-        public int Height => 64;
-        public void Clear() { }
-        public void Update(int? frameIntervalMs) { }
-        public void SetPixel(int x, int y, Color color) => Lit.Add((x, y));
-        public void DrawCircle(int x, int y, int radius, Color color, Color? fillColor = null) { }
-        public void DrawLine(int x0, int y0, int x1, int y1, Color color) { }
-        public void DrawRectangle(int x, int y, int width, int height, Color color, Color? fillColor = null)
-        {
-            for (var j = 0; j < height; j++)
-            for (var i = 0; i < width; i++)
-                Lit.Add((x + i, y + j));
         }
     }
 }

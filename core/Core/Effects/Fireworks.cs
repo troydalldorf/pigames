@@ -1,18 +1,50 @@
 using System.Drawing;
 
-namespace Skyburst.Bits;
+using Core.Display;
+using Core.Fonts;
+
+namespace Core.Effects;
+
+/// <summary>What a firework shell bursts into.</summary>
+public enum FireworkShell
+{
+    /// <summary>A round burst of coloured stars.</summary>
+    Peony,
+    /// <summary>A round burst whose stars leave gold tails.</summary>
+    Chrysanthemum,
+    /// <summary>A flat ring, tilted in 3D, with a small core.</summary>
+    Ring,
+    /// <summary>A few comets that each split into four, crossing.</summary>
+    Crossette,
+    /// <summary>Thick gold arms with heavy tails, like a palm tree.</summary>
+    Palm,
+    /// <summary>Silver glitter that crackles and strobes.</summary>
+    Strobe,
+    /// <summary>A peony with a core of a second colour.</summary>
+    Pistil,
+    /// <summary>Long-lived gold that droops like a willow.</summary>
+    Willow,
+    /// <summary>A white bang: a sharp flash, short stars and hanging crackle.</summary>
+    Salute,
+}
+
 
 /// <summary>
-/// The fireworks for one sky. Sparks are splatted, smoothly between pixels, into a glow buffer that
-/// fades a little every tick, so everything that moves leaves a trail the way a hot spark does on the
-/// eye. Sparks burn white-hot, cool to their colour, then fade and (some) twinkle out. Bursts leave
-/// smoke that drifts and is lit by whatever bursts next, and big ones flash the whole sky.
+/// Fireworks for any game: shells, rockets that fly up and burst, shapes, glitter writing, smoke
+/// and sky flashes. Sparks are splatted, smoothly between pixels, into a glow buffer that fades a
+/// little every step, so everything that moves leaves a trail the way a hot spark does on the eye.
+/// Sparks burn white-hot, cool to their colour, then fade and (some) twinkle out.
 ///
-/// Steps at the game's fixed tick rate; coordinates are pixels of this sky (its width × 64).
+/// Quick use: <c>fireworks.Celebrate(8)</c> (or <c>Burst(x, y)</c>) when something good happens, call
+/// <see cref="Update"/> every step and <see cref="Draw"/> after drawing your scene; it paints only where
+/// there's light. A game that draws its own sky can instead ask <see cref="Light"/> for each pixel, which
+/// adds the flash and the lit smoke too (Skyburst does this).
+///
+/// Tuned for 60 steps a second: a game stepping at 30 calls <see cref="Update"/> twice per step.
+/// Coordinates are pixels of the area given to the constructor, offset by <see cref="OffsetX"/>/<see cref="OffsetY"/> when drawn.
 /// </summary>
-public class Pyro
+public class Fireworks : IGameElement
 {
-    public const int Height = 64;
     private const float GlowDecay = 0.74f;
     private const int MaxSparks = 2400, MaxSmoke = 26;
 
@@ -40,42 +72,55 @@ public class Pyro
     private readonly Random random;
     private float wind;
 
-    public Pyro(int width, Random random, float scale = 1)
+    /// <param name="width">Width of the area, in pixels.</param>
+    /// <param name="height">Height of the area, in pixels.</param>
+    /// <param name="scale">Shell size: 1 suits a 64-pixel screen; use less on a smaller area.</param>
+    public Fireworks(int width = 64, int height = 64, Random? random = null, float scale = 1)
     {
         Width = width;
+        Height = height;
         Scale = scale;
-        this.random = random;
-        glow = new float[width * Height * 3];
-        wind = 0.012f + (float)random.NextDouble() * 0.01f;
+        this.random = random ?? new Random();
+        glow = new float[width * height * 3];
+        wind = 0.012f + (float)this.random.NextDouble() * 0.01f;
     }
 
     public int Width { get; }
+    public int Height { get; }
+    /// <summary>Where (0, 0) of this area lands on the display, for <see cref="Draw"/>.</summary>
+    public int OffsetX { get; set; }
+    public int OffsetY { get; set; }
+    /// <summary>True while anything is still in the air or glowing.</summary>
+    public bool Active => sparks.Count + born.Count + rockets.Count > 0 || FlashR + FlashG + FlashB > 0.01f;
     /// <summary>Shell size: 1 on the full screen, less on a half.</summary>
     public float Scale { get; }
     public int SparkCount => sparks.Count;
+    /// <summary>Shells burst so far, rockets included: a game can watch it to time a sound.</summary>
+    public int BurstCount { get; private set; }
     /// <summary>The whole sky's flash, 0..1 per channel, fading every tick.</summary>
     public float FlashR, FlashG, FlashB;
 
     // ---------- Shells ----------
 
     /// <summary>Bursts a shell of the given kind at (x, y). Size 1 is a full shell; 0.5 a small one.</summary>
-    public void Burst(ShellKind kind, float x, float y, Color main, Color second, float size)
+    public void Burst(FireworkShell kind, float x, float y, Color main, Color second, float size)
     {
+        BurstCount++;
         size *= Scale;
         var radius = 19 * size;
         switch (kind)
         {
-            case ShellKind.Peony:
+            case FireworkShell.Peony:
                 Sphere(x, y, Count(70, size), radius, main, main, life: 50, drag: 0.95f, fx: Fx.Hot | Fx.Twinkle);
                 break;
-            case ShellKind.Chrysanthemum:
+            case FireworkShell.Chrysanthemum:
                 Sphere(x, y, Count(60, size), radius, main, Gold, life: 60, drag: 0.95f, fx: Fx.Hot | Fx.Embers);
                 break;
-            case ShellKind.Pistil:
+            case FireworkShell.Pistil:
                 Sphere(x, y, Count(60, size), radius, main, main, life: 52, drag: 0.95f, fx: Fx.Hot);
                 Sphere(x, y, Count(26, size), radius * 0.42f, second, second, life: 44, drag: 0.94f, fx: Fx.Hot | Fx.Twinkle);
                 break;
-            case ShellKind.Ring:
+            case FireworkShell.Ring:
             {
                 var tilt = (float)random.NextDouble() * 1.2f;
                 var turn = (float)random.NextDouble() * MathF.PI;
@@ -91,7 +136,7 @@ public class Pyro
                 Sphere(x, y, Count(14, size), radius * 0.25f, second, second, life: 40, drag: 0.93f, fx: Fx.Hot);
                 break;
             }
-            case ShellKind.Crossette:
+            case FireworkShell.Crossette:
             {
                 var n = 7 + (int)(size * 3);
                 var turn = (float)random.NextDouble() * MathF.Tau;
@@ -105,7 +150,7 @@ public class Pyro
                 }
                 break;
             }
-            case ShellKind.Palm:
+            case FireworkShell.Palm:
             {
                 var n = 6 + (int)(size * 2);
                 for (var i = 0; i < n; i++)
@@ -117,27 +162,28 @@ public class Pyro
                 Sphere(x, y, Count(16, size), radius * 0.3f, main, main, life: 36, drag: 0.92f, fx: Fx.Hot);
                 break;
             }
-            case ShellKind.Strobe:
+            case FireworkShell.Strobe:
                 Sphere(x, y, Count(55, size), radius * 0.9f, Silver, main, life: 90, drag: 0.94f, fx: Fx.Crackle | Fx.Twinkle, gravity: 0.006f);
                 break;
-            case ShellKind.Willow:
+            case FireworkShell.Willow:
                 Sphere(x, y, Count(70, size), radius * 1.05f, Gold, main, life: 140, drag: 0.93f, fx: Fx.Embers | Fx.Twinkle, gravity: 0.018f);
                 Sphere(x, y, Count(14, size), radius * 0.35f, main, main, life: 40, drag: 0.92f, fx: Fx.Hot);
                 break;
-            case ShellKind.Salute:
+            case FireworkShell.Salute:
                 Sphere(x, y, Count(40, size), radius * 0.9f, Color.White, Silver, life: 16, drag: 0.86f, fx: Fx.Hot);
                 Sphere(x, y, Count(30, size), radius * 0.5f, Silver, Silver, life: 70, drag: 0.9f, fx: Fx.Crackle | Fx.Twinkle, gravity: 0.004f);
                 Flash(Color.White, 0.42f);
                 Puff(x, y, size * 1.2f);
                 return;
         }
-        Flash(main, kind == ShellKind.Willow ? 0.1f : 0.16f * Math.Min(1.2f, size));
+        Flash(main, kind == FireworkShell.Willow ? 0.1f : 0.16f * Math.Min(1.2f, size));
         Puff(x, y, size);
     }
 
     /// <summary>A shape shell: the sparks fly out keeping the outline. Points are on a unit-ish shape.</summary>
     public void Shape(IEnumerable<(float X, float Y)> outline, float x, float y, Color color, float size)
     {
+        BurstCount++;
         size *= Scale;
         foreach (var (px, py) in outline)
             Add(x, y, px * size * 0.85f, py * size * 0.85f, color, color, 70, 0.95f, 0.004f, Fx.Hot | Fx.Twinkle);
@@ -242,10 +288,132 @@ public class Pyro
         return s;
     }
 
+    // ---------- Rockets and quick shows ----------
+
+    private class Rocket
+    {
+        public float X0, Y0, X1, Y1, Size;
+        public int Age, Flight;
+        public FireworkShell Shell;
+        public Color Main, Second;
+    }
+
+    private readonly List<Rocket> rockets = new();
+    private readonly List<(int Delay, Rocket Rocket)> queued = new();
+
+    /// <summary>
+    /// Fires a rocket from (fromX, fromY) that climbs, slowing, to (toX, toY) over <paramref name="flightTicks"/>
+    /// steps, leaving sparks behind it, then bursts.
+    /// </summary>
+    public void Launch(float fromX, float fromY, float toX, float toY, FireworkShell shell, Color main, Color second, float size = 1, int flightTicks = 50) =>
+        rockets.Add(new Rocket { X0 = fromX, Y0 = fromY, X1 = toX, Y1 = toY, Shell = shell, Main = main, Second = second, Size = size, Flight = Math.Max(1, flightTicks) });
+
+    /// <summary>A rocket from the bottom edge to (toX, toY), with a random shell and colours.</summary>
+    public void Launch(float toX, float toY, float size = 1)
+    {
+        var (shell, main, second) = RandomShell();
+        Launch(toX + ((float)random.NextDouble() - 0.5f) * Width * 0.2f, Height - 1, toX, toY, shell, main, second, size, 40 + random.Next(20));
+    }
+
+    /// <summary>A shell of a random kind and colour bursting at (x, y) right away.</summary>
+    public void Burst(float x, float y, float size = 1)
+    {
+        var (shell, main, second) = RandomShell();
+        Burst(shell, x, y, main, second, size);
+    }
+
+    /// <summary>
+    /// A little show: <paramref name="count"/> rockets with random shells, launched over
+    /// <paramref name="overTicks"/> steps to points across the upper part of the area. For wins, records, level ends.
+    /// </summary>
+    public void Celebrate(int count = 8, int overTicks = 120, float size = 0.8f)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var (shell, main, second) = RandomShell();
+            var toX = Width * (0.15f + (float)random.NextDouble() * 0.7f);
+            var toY = Height * (0.15f + (float)random.NextDouble() * 0.35f);
+            var r = new Rocket
+            {
+                X0 = toX + ((float)random.NextDouble() - 0.5f) * Width * 0.2f, Y0 = Height - 1, X1 = toX, Y1 = toY, Shell = shell, Main = main, Second = second,
+                Size = size * (0.8f + (float)random.NextDouble() * 0.4f), Flight = 35 + random.Next(20),
+            };
+            queued.Add((count == 1 ? 0 : i * overTicks / count + random.Next(Math.Max(1, overTicks / count / 2)), r));
+        }
+    }
+
+    /// <summary>Writes text in glitter that hangs and sparkles for <paramref name="life"/> steps, centred on x, top at y.</summary>
+    public void Write(string text, float centerX, float y, Color color, int scale = 1, int life = 180)
+    {
+        var mask = new Mask();
+        TinyFont.Draw(mask, 0, 0, color, text, scale);
+        var left = centerX - TinyFont.Width(text, scale) / 2f;
+        foreach (var (mx, my) in mask.Lit) Glitter(left + mx + 0.5f, y + my + 0.5f, color, life);
+    }
+
+    /// <summary>Random shell colours: a bright main colour and white, gold or a second colour.</summary>
+    public (FireworkShell Shell, Color Main, Color Second) RandomShell()
+    {
+        var shells = new[] { FireworkShell.Peony, FireworkShell.Chrysanthemum, FireworkShell.Ring, FireworkShell.Crossette, FireworkShell.Palm, FireworkShell.Pistil, FireworkShell.Strobe, FireworkShell.Willow };
+        var main = Palette[random.Next(Palette.Length)];
+        var second = random.Next(3) switch { 0 => Color.White, 1 => Gold, _ => Palette[random.Next(Palette.Length)] };
+        return (shells[random.Next(shells.Length)], main, second);
+    }
+
+    private void StepRockets()
+    {
+        for (var i = queued.Count - 1; i >= 0; i--)
+        {
+            var (delay, rocket) = queued[i];
+            if (delay <= 0)
+            {
+                rockets.Add(rocket);
+                queued.RemoveAt(i);
+            }
+            else queued[i] = (delay - 1, rocket);
+        }
+        foreach (var r in rockets)
+        {
+            r.Age++;
+            var t = Math.Min(1, r.Age / (float)r.Flight);
+            var ease = 1 - (1 - t) * (1 - t);
+            var x = r.X0 + (r.X1 - r.X0) * t;
+            var y = r.Y0 + (r.Y1 - r.Y0) * ease;
+            Trail(x, y, r.Main, false);
+            var head = Add(x, y, 0, 0, Color.White, r.Main, 2, 1, 0, Fx.None);
+            head.Bright = 1.4f;
+            if (r.Age >= r.Flight) Burst(r.Shell, r.X1, r.Y1, r.Main, r.Second, r.Size);
+        }
+        rockets.RemoveAll(r => r.Age >= r.Flight);
+    }
+
+    /// <summary>Points round a heart, about 1 across, for <see cref="Shape"/>.</summary>
+    public static readonly (float X, float Y)[] HeartOutline = Enumerable.Range(0, 44).Select(i =>
+    {
+        var t = i * MathF.Tau / 44;
+        var x = 16 * MathF.Pow(MathF.Sin(t), 3);
+        var y = -(13 * MathF.Cos(t) - 5 * MathF.Cos(2 * t) - 2 * MathF.Cos(3 * t) - MathF.Cos(4 * t));
+        return (x / 17f, y / 17f);
+    }).ToArray();
+
+    /// <summary>Points round a five-pointed star, about 1 across, for <see cref="Shape"/>.</summary>
+    public static readonly (float X, float Y)[] StarOutline = Enumerable.Range(0, 10).SelectMany(i =>
+    {
+        float R(int k) => k % 2 == 0 ? 1f : 0.42f;
+        float A(int k) => -MathF.PI / 2 + k * MathF.PI / 5;
+        var (ax, ay) = (MathF.Cos(A(i)) * R(i), MathF.Sin(A(i)) * R(i));
+        var (bx, by) = (MathF.Cos(A(i + 1)) * R(i + 1), MathF.Sin(A(i + 1)) * R(i + 1));
+        return Enumerable.Range(0, 5).Select(s => (ax + (bx - ax) * s / 5f, ay + (by - ay) * s / 5f));
+    }).ToArray();
+
+    /// <summary>Points round a circle, for a smiley or a ring shape.</summary>
+    public static readonly (float X, float Y)[] CircleOutline = Enumerable.Range(0, 36).Select(i => (MathF.Cos(i * MathF.Tau / 36), MathF.Sin(i * MathF.Tau / 36))).ToArray();
+
     // ---------- Stepping ----------
 
-    public void Step()
+    public void Update()
     {
+        StepRockets();
         for (var i = 0; i < glow.Length; i++) glow[i] *= GlowDecay;
         FlashR *= 0.86f;
         FlashG *= 0.86f;
@@ -385,6 +553,25 @@ public class Pyro
         return (Math.Min(255, r), Math.Min(255, g), Math.Min(255, b));
     }
 
+    /// <summary>
+    /// Paints the fireworks over whatever is already on the display: only pixels with real light
+    /// are written (the display can't blend, so faint glow is left out rather than blacking out the
+    /// scene behind it). Doesn't include the sky flash or smoke: see <see cref="Light"/>.
+    /// </summary>
+    public void Draw(IDisplay display)
+    {
+        for (var y = 0; y < Height; y++)
+        for (var x = 0; x < Width; x++)
+        {
+            var i = (y * Width + x) * 3;
+            var r = glow[i];
+            var g = glow[i + 1];
+            var b = glow[i + 2];
+            if (Math.Max(r, Math.Max(g, b)) < 0.07f) continue;
+            display.SetPixel(x + OffsetX, y + OffsetY, Color.FromArgb((int)(Math.Min(1, r) * 255), (int)(Math.Min(1, g) * 255), (int)(Math.Min(1, b) * 255)));
+        }
+    }
+
     /// <summary>Total glow on the screen, for tests: the sum of all channels of all pixels, 0..255 each.</summary>
     public float TotalGlow()
     {
@@ -393,7 +580,33 @@ public class Pyro
         return sum;
     }
 
+    /// <summary>Bright shell colours: reds, greens, blues and the colours between.</summary>
+    public static readonly Color[] Palette =
+    {
+        Color.FromArgb(255, 40, 56), Color.FromArgb(255, 50, 160), Color.FromArgb(255, 112, 24), Color.FromArgb(50, 255, 80), Color.FromArgb(170, 255, 30),
+        Color.FromArgb(30, 240, 180), Color.FromArgb(50, 100, 255), Color.FromArgb(40, 210, 255), Color.FromArgb(150, 70, 255),
+    };
+
     public static readonly Color Gold = Color.FromArgb(255, 176, 56);
     public static readonly Color Ember = Color.FromArgb(200, 60, 16);
     public static readonly Color Silver = Color.FromArgb(220, 228, 255);
+
+    /// <summary>Records which pixels text covers, to turn it into glitter.</summary>
+    private class Mask : IDisplay
+    {
+        public readonly List<(int X, int Y)> Lit = new();
+        public int Width => 256;
+        public int Height => 64;
+        public void Clear() { }
+        public void Update(int? frameIntervalMs) { }
+        public void SetPixel(int x, int y, Color color) => Lit.Add((x, y));
+        public void DrawCircle(int x, int y, int radius, Color color, Color? fillColor = null) { }
+        public void DrawLine(int x0, int y0, int x1, int y1, Color color) { }
+        public void DrawRectangle(int x, int y, int width, int height, Color color, Color? fillColor = null)
+        {
+            for (var j = 0; j < height; j++)
+            for (var i = 0; i < width; i++)
+                Lit.Add((x + i, y + j));
+        }
+    }
 }
