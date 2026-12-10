@@ -13,7 +13,7 @@ using Core.Fonts;
 using Core.Runner;
 using Core.Sounds;
 using FlappyBird;
-using Frogger;
+using Jaywalker;
 using LunarLander;
 using MemoryCard;
 using Minesweeper;
@@ -80,7 +80,8 @@ public class Menu : IPlayableGameElement
             new("Chess", () => new ChessGame()),
             new("Ethan Pong 2P", () => new EPongPlayableGame(fontFactory)),
             new("Flappy Bird", () => new FlappyBirdGame(fontFactory), 50),
-            new("Frogger 1P", () => new FroggerPlayableGame(), 100),
+            new("Jaywalker 1P", () => new JaywalkerGame()),
+            new("Jaywalker 2P", () => new JaywalkerGame(JaywalkerMode.Crossfire)),
             new("Lunar Lander 1P", () => new LunarLanderGame(fontFactory)),
             new("Othello 1P", () => new OthelloGame(OthelloMode.VsComputer)),
             new("Othello 2P", () => new OthelloGame()),
