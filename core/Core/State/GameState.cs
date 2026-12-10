@@ -14,6 +14,7 @@ public enum GameOverState
     Player2Wins,
     Draw,
     ScoreComplete,
+    TeamWins,
 }
 
 public enum GamePauseAction

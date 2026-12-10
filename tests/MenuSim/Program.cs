@@ -1,0 +1,318 @@
+// Headless checks for the shelf menu, runnable on the Mac:
+//   DOTNET_ROLL_FORWARD=Major dotnet run --project tests/MenuSim
+// Drives the real menu and catalog through a fake controller and clock: the catalog covers every
+// game and mode the old list had, every mode builds its game, the stick and buttons do what the
+// proposal says, held buttons never launch twice, attract mode wakes without launching, nothing
+// draws off the panel, and the menu stays dim. MENU_SNAP=<dir> saves frames as PPMs.
+using System.Drawing;
+using All;
+using All.Shelves;
+using Core;
+using Core.Display;
+using Core.Fonts;
+
+var failures = 0;
+void Check(bool ok, string what)
+{
+    Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {what}");
+    if (!ok) failures++;
+}
+
+var fonts = new PanelFont();
+var catalog = Catalog.Build(fonts);
+var snapDir = Environment.GetEnvironmentVariable("MENU_SNAP");
+if (snapDir != null) Directory.CreateDirectory(snapDir);
+
+// ---- Catalog
+{
+    var modes = catalog.Sum(g => g.Modes.Count);
+    Check(catalog.Count == 42 && modes == 65, $"42 games carry the old list's 61 entries plus both pinball tables ({catalog.Count} games, {modes} modes)");
+    Check(catalog.Select(g => g.Name).Distinct().Count() == catalog.Count, "game names are unique");
+    var noIcon = catalog.Where(g => !Icons.Has(g.Name)).Select(g => g.Name).ToList();
+    Check(noIcon.Count == 0, $"every game has its own icon{(noIcon.Count > 0 ? ": missing " + string.Join(", ", noIcon) : "")}");
+    Check(catalog.All(g => g.Shelf != Shelf.Recent), "no game is filed under Recent");
+    Check(Catalog.Shelves.Skip(1).All(s => catalog.Any(g => g.Shelf == s.Id)), "every genre shelf has games");
+    var widest = catalog.Max(g => g.Modes.Sum(m => TinyFont.Width(m.Label) + 4) + 3 * (g.Modes.Count - 1));
+    Check(widest <= 52, $"every row of mode chips fits between its arrows ({widest} px)");
+    var crowded = Catalog.Shelves.Skip(1).Where(s =>
+    {
+        var n = catalog.Count(g => g.Shelf == s.Id);
+        return 2 + TinyFont.Width(s.Title) + 2 > 63 - TinyFont.Width($"{n}/{n}");
+    }).Select(s => s.Title).ToList();
+    Check(crowded.Count == 0, $"every shelf title clears its counter{(crowded.Count > 0 ? ": " + string.Join(", ", crowded) : "")}");
+    Check(catalog.Single(g => g.Name == "Flappy Bird").Modes[0].DisplayInterval == 50
+          && catalog.Single(g => g.Name == "Metro Rush").Modes[0].DisplayInterval == 25, "special frame intervals carry over");
+
+    var broken = new List<string>();
+    var piOnly = new List<string>();
+    foreach (var g in catalog)
+    foreach (var m in g.Modes)
+    {
+        try
+        {
+            var game = m.Create();
+            if (game is IDisposable d) d.Dispose();
+        }
+        catch (Exception e) when (e is DllNotFoundException || e is TypeInitializationException { InnerException: DllNotFoundException })
+        {
+            piOnly.Add($"{g.Name} {m.Label}"); // Loads the LED library or GDI, which only the Pi has.
+        }
+        catch (Exception e)
+        {
+            broken.Add($"{g.Name} {m.Label} ({e.GetType().Name}: {e.Message})");
+        }
+    }
+    Check(broken.Count == 0, $"every mode builds its game{(broken.Count > 0 ? ": " + string.Join("; ", broken) : "")}" +
+                             $"{(piOnly.Count > 0 ? $" (not on a Mac: {string.Join(", ", piOnly)})" : "")}");
+
+    var empty = new List<string>();
+    var canvas = new PixelCanvas(24, 24);
+    foreach (var g in catalog)
+    {
+        var lit = 0;
+        for (var t = 0.0; t < 12; t += 0.37)
+        {
+            Icons.Draw(canvas, g.Name, t, Color.White);
+            for (var y = 0; y < 24; y++)
+            for (var x = 0; x < 24; x++)
+                if (canvas.IsLit(x, y)) lit++;
+        }
+        if (lit / 33 < 20) empty.Add(g.Name);
+    }
+    Check(empty.Count == 0, $"every icon draws a real picture{(empty.Count > 0 ? ": thin " + string.Join(", ", empty) : "")}");
+}
+
+// ---- Driving the menu
+var temp = Path.Combine(Path.GetTempPath(), $"menusim-{Guid.NewGuid():N}.json");
+double now = 100;
+var launches = new List<string>();
+var console = new FakeConsole();
+var display = new CheckingDisplay();
+Menu MakeMenu() => new(catalog, (g, m) => { launches.Add($"{g.Name} {m.Label}"); now += 5; }, () => now, new MenuMemory(temp));
+var menu = MakeMenu();
+var maxBrowse = 0.0;
+var brightest = "";
+var maxZoom = 0.0;
+
+void Frame(double dt = 0.078)
+{
+    now += dt;
+    menu.HandleInput(console);
+    menu.Update();
+    menu.Draw(display);
+    var b = menu.Frame.Brightness();
+    if (menu.IsBusy) maxZoom = Math.Max(maxZoom, b);
+    else if (b > maxBrowse) { maxBrowse = b; brightest = $"{menu.CurrentShelf} at {menu.Selected.Name}"; }
+}
+void Frames(int n) { for (var i = 0; i < n; i++) Frame(); }
+void Stick(JoystickDirection d) { console.Stick = d; Frame(); console.Stick = JoystickDirection.None; Frame(); }
+void Press(Buttons b) { console.Held = b; Frames(3); console.Held = Buttons.None; Frame(); }
+void Snap(string name)
+{
+    if (snapDir == null) return;
+    var p = new PixelDisplay();
+    menu.Frame.CopyTo(p);
+    p.Save(Path.Combine(snapDir, name + ".ppm"));
+}
+
+Frames(3);
+Check(menu.CurrentShelf == Shelf.Shooters && menu.Selected.Name == "Asteroid", $"with nothing played it opens on Shooters at Asteroid ({menu.CurrentShelf}, {menu.Selected.Name})");
+Check(console.LightWrites == 1 && console.Green && !console.Red, $"browsing lights Green only, written once ({console.LightWrites} writes)");
+Snap("1-browse");
+
+Stick(JoystickDirection.Right);
+Check(menu.Selected.Name == "Swarmfall", "right moves to the next game");
+Frames(10);
+Snap("2-swarmfall");
+Stick(JoystickDirection.Left);
+Stick(JoystickDirection.Left);
+Check(menu.Selected.Name == "Ricochet Tanks", "left from the first game wraps to the last");
+Stick(JoystickDirection.Right);
+
+// Held stick repeats only after a pause.
+console.Stick = JoystickDirection.Right;
+Frame(0.01);
+Frame(0.2);
+var afterShortHold = menu.Selected.Name;
+Frame(0.2);
+Frame(0.13);
+var afterLongHold = menu.Selected.Name;
+console.Stick = JoystickDirection.None;
+Frame();
+Check(afterShortHold == "Swarmfall" && afterLongHold != "Swarmfall", $"a held stick moves once, then repeats after a pause ({afterShortHold}, then {afterLongHold})");
+while (menu.Selected.Name != "Swarmfall") Stick(JoystickDirection.Left);
+
+// Multi-mode: Green arms, right picks, Red backs out, Green twice launches.
+Press(Buttons.Green);
+Check(menu.IsArmed && launches.Count == 0, "Green on a game with modes arms the chips and starts nothing");
+Check(console.Green && console.Red, "armed lights Green and Red");
+Stick(JoystickDirection.Right);
+Check(menu.SelectedMode == "CO-OP", $"right picks the next mode ({menu.SelectedMode})");
+Snap("3-armed");
+Press(Buttons.Red);
+Check(!menu.IsArmed && menu.Selected.Name == "Swarmfall", "Red backs out of the chips");
+Press(Buttons.Green);
+Press(Buttons.Green);
+Check(menu.IsBusy && launches.Count == 0, "the second Green starts the zoom, not the game");
+Frames(3);
+Snap("4-zoom");
+for (var i = 0; i < 30 && launches.Count == 0; i++) Frame();
+Check(launches.SequenceEqual(new[] { "Swarmfall CO-OP" }), $"after the zoom it runs the picked mode ({string.Join(", ", launches)})");
+Check(menu.IsBusy, "it comes back zooming out");
+for (var i = 0; i < 10 && menu.IsBusy; i++) Frame();
+Check(!menu.IsBusy && menu.Selected.Name == "Swarmfall", "and lands back on the same game");
+
+// A Green still held from the game never relaunches.
+console.Held = Buttons.Green;
+Frames(30);
+console.Held = Buttons.None;
+Frame();
+Check(launches.Count == 1, "a Green held over from the game doesn't start another");
+
+// Single-mode games start on one Green.
+Stick(JoystickDirection.Left);
+Press(Buttons.Green);
+Frames(25);
+Check(launches.Count == 2 && launches[1] == "Asteroid 1P", $"one Green starts a one-mode game ({launches.LastOrDefault()})");
+Frames(6);
+
+// Shelves.
+Stick(JoystickDirection.Down);
+Check(menu.CurrentShelf == Shelf.Action, $"down goes to the next shelf ({menu.CurrentShelf})");
+Stick(JoystickDirection.Up);
+Stick(JoystickDirection.Up);
+Check(menu.CurrentShelf == Shelf.Recent && menu.ShelfGames(Shelf.Recent).Select(g => g.Name).SequenceEqual(new[] { "Asteroid", "Swarmfall" }),
+    $"Recent lists what was played, newest first ({string.Join(", ", menu.ShelfGames(Shelf.Recent).Select(g => g.Name))})");
+Frames(10);
+Snap("5-recent");
+
+// Remembered across boots.
+menu = MakeMenu();
+Frames(2);
+Check(menu.CurrentShelf == Shelf.Recent && menu.Selected.Name == "Asteroid", "after a reboot it opens on Recent at the last game played");
+Stick(JoystickDirection.Right);
+Check(menu.SelectedMode == "CO-OP", "and remembers each game's last mode");
+
+// Walk every game on every shelf, drawing as it goes.
+for (var s = 0; s < Catalog.Shelves.Count; s++)
+{
+    for (var i = 0; i < menu.ShelfGames(menu.CurrentShelf).Count; i++)
+    {
+        Stick(JoystickDirection.Right);
+        Frames(4);
+        if (menu.Selected.Name is "Root Beer Tapper" or "Tetris" or "Undercut") Snap("6-" + menu.Selected.Name.Replace(' ', '-'));
+    }
+    Stick(JoystickDirection.Down);
+    Frames(4);
+}
+
+// Attract mode.
+var before = launches.Count;
+for (var i = 0; i < 46 * 13; i++) Frame();
+Check(menu.IsAttract, "after 45 s idle it starts touring");
+var toured = new HashSet<string>();
+var shelvesToured = new HashSet<Shelf>();
+for (var i = 0; i < 30 * 13; i++)
+{
+    Frame();
+    toured.Add(menu.Selected.Name);
+    shelvesToured.Add(menu.CurrentShelf);
+}
+Check(toured.Count >= 6 && shelvesToured.Count >= 2, $"the tour moves through games and shelves ({toured.Count} games, {shelvesToured.Count} shelves in 30 s)");
+Check(console.LightWrites > 20, "and Green blinks");
+Snap("7-attract");
+Press(Buttons.Green);
+Frames(30);
+Check(!menu.IsAttract && !menu.IsArmed && launches.Count == before, "the first press only wakes it");
+
+// Draw cost, the heaviest shelf (Action's stripes) at its busiest.
+{
+    while (menu.CurrentShelf != Shelf.Action) Stick(JoystickDirection.Down);
+    Frames(10);
+    var sw = System.Diagnostics.Stopwatch.StartNew();
+    const int n = 400;
+    for (var i = 0; i < n; i++) { now += 0.078; menu.Update(); menu.Draw(display); }
+    var ms = sw.Elapsed.TotalMilliseconds / n;
+    Check(ms < 3, $"a frame draws in {ms:0.00} ms here (budget 3 ms on this machine, several times that on the Pi)");
+}
+
+Check(display.OffScreen == 0, $"nothing draws off the panel ({display.OffScreen})");
+// The old menu: a blue border and ten names in light blue, one on a light-blue bar.
+var old = new PixelCanvas(64, 64);
+old.DrawRectangle(0, 0, 64, 64, Color.Blue);
+string[] oldNames = { "ASTEROID", "ASTRO CHICKEN 1P", "ASTRO CHICKEN 2P", "BLITZ", "BOMBER MAN 1P", "BOMBER MAN 2P", "BREAKOUT 1P", "BREAKOUT 2P", "BREAKOUT CO-OP", "BUCK ROGERS 1P" };
+for (var i = 0; i < oldNames.Length; i++)
+{
+    if (i == 0) old.R(1, 1, 63, 6, Color.LightSkyBlue);
+    TinyFont.Draw(old, 1, 2 + i * 6, i == 0 ? Color.Black : Color.LightSkyBlue, oldNames[i]);
+}
+var oldLevel = old.Brightness();
+Check(maxBrowse <= oldLevel, $"browsing is no brighter than the old list (peak {maxBrowse:P1} at {brightest}; old list {oldLevel:P1})");
+Check(maxZoom < 0.35, $"the launch zoom stays well short of a bright frame (peak {maxZoom:P1})");
+
+File.Delete(temp);
+Console.WriteLine(failures == 0 ? "All menu checks passed." : $"{failures} menu check(s) FAILED.");
+return failures == 0 ? 0 : 1;
+
+sealed class FakeConsole : IPlayerConsole
+{
+    public JoystickDirection Stick;
+    public Buttons Held;
+    public bool Red, Green;
+    public int LightWrites;
+    public JoystickDirection ReadJoystick() => Stick;
+    public Buttons ReadButtons() => Held;
+    public void LightButtons(bool red, bool green, bool blue, bool yellow)
+    {
+        Red = red;
+        Green = green;
+        LightWrites++;
+    }
+}
+
+sealed class PanelFont : IFontFactory, IFont
+{
+    public IFont GetFont(LedFontType fontType) => this;
+    public void DrawText(IDisplay display, int x, int y, Color color, string text, int spacing = 0, bool vertical = false) =>
+        TinyFont.Draw(display, x, y - TinyFont.CharHeight, color, text);
+}
+
+sealed class CheckingDisplay : IDisplay
+{
+    public int OffScreen;
+    public int Width => 64;
+    public int Height => 64;
+    public void Clear() { }
+    public void Update(int? frameIntervalMs) { }
+    public void SetPixel(int x, int y, Color color) { if (x < 0 || y < 0 || x > 63 || y > 63) OffScreen++; }
+    public void DrawCircle(int x, int y, int radius, Color color, Color? fillColor = null) { }
+    public void DrawLine(int x0, int y0, int x1, int y1, Color color) { SetPixel(x0, y0, color); SetPixel(x1, y1, color); }
+    public void DrawRectangle(int x, int y, int width, int height, Color color, Color? fillColor = null) { SetPixel(x, y, color); }
+}
+
+sealed class PixelDisplay : IDisplay
+{
+    private readonly Color[,] pixels = new Color[64, 64];
+    public int Width => 64;
+    public int Height => 64;
+    public void Clear() { }
+    public void Update(int? frameIntervalMs) { }
+    public void SetPixel(int x, int y, Color color) { if (x is >= 0 and < 64 && y is >= 0 and < 64) pixels[x, y] = color; }
+    public void DrawCircle(int x, int y, int radius, Color color, Color? fillColor = null) { }
+    public void DrawLine(int x0, int y0, int x1, int y1, Color color) { }
+    public void DrawRectangle(int x, int y, int width, int height, Color color, Color? fillColor = null) { }
+
+    /// <summary>Saves as a PPM, each LED an 8x8 square with a dark gap, like the panel.</summary>
+    public void Save(string path)
+    {
+        using var f = File.Create(path);
+        f.Write(System.Text.Encoding.ASCII.GetBytes("P6 512 512 255\n"));
+        for (var y = 0; y < 512; y++)
+        for (var x = 0; x < 512; x++)
+        {
+            var gap = x % 8 == 7 || y % 8 == 7;
+            var c = gap ? Color.FromArgb(9, 9, 11) : pixels[x / 8, y / 8];
+            f.WriteByte(c.R); f.WriteByte(c.G); f.WriteByte(c.B);
+        }
+    }
+}
