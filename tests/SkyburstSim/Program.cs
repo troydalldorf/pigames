@@ -188,6 +188,41 @@ var brightFrames = 0;
         $"a masher gets booed off the first show ({game.Count(0, Grade.Perfect)} perfect, booed {game.Booed(0)}, show {game.ShowNumber + 1}, {game.State})");
 }
 
+// Newcomers: shaky timing and a quarter of the rockets missed. The first show is where they learn,
+// so most should see it out; and nobody is booed in its first eight bars.
+{
+    var throughFirst = 0;
+    var reached = new int[3];
+    var earliestBoo = double.MaxValue;
+    for (var seed = 30; seed < 40; seed++)
+    {
+        var hands = new Hands(0, new Random(seed), errorMs: 120, missRate: 0.25);
+        var (game, _, _) = Play(SkyburstMode.Solo, seed, hands, null);
+        if (game.ShowNumber > 0 || game.Booed(0) == 0) throughFirst++;
+        reached[game.Booed(0) == 0 ? 2 : game.ShowNumber]++;
+        if (game.ShowNumber == 0 && game.Booed(0) > 0) earliestBoo = Math.Min(earliestBoo, hands.BooedAtBeat);
+    }
+    Console.WriteLine($"     newcomers: booed in Harbour {10 - throughFirst}, booed in Carnival {reached[1]}, reached New Year {reached[2]} (of 10)");
+    Check(throughFirst >= 8, $"most newcomers see out the first show ({throughFirst}/10)");
+    Check(earliestBoo >= 32, $"nobody is booed in the first show's first eight bars (earliest beat {(earliestBoo == double.MaxValue ? "none" : earliestBoo.ToString("0"))})");
+}
+{
+    // The crowd still has teeth: missing half the rockets gets you booed before the end.
+    var booed = 0;
+    for (var seed = 50; seed < 56; seed++)
+    {
+        var (game, _, _) = Play(SkyburstMode.Solo, seed, new Hands(0, new Random(seed), errorMs: 120, missRate: 0.5), null);
+        if (game.Booed(0) > 0) booed++;
+    }
+    Check(booed >= 5, $"a player missing half the rockets is booed off before the end ({booed}/6)");
+}
+{
+    // The worst case for the grace: nobody playing at all is still booed in the first show, just after it.
+    var hands = new Hands(0, new Random(41), errorMs: 0, missRate: 1);
+    var (game, _, _) = Play(SkyburstMode.Solo, 41, hands, null);
+    Check(game.Booed(0) == 1 && hands.BooedAtBeat >= 32 && hands.BooedAtBeat < 64, $"an idle player is booed soon after the grace ends (beat {hands.BooedAtBeat:0})");
+}
+
 // People: a decent player and a shaky one.
 foreach (var (error, miss, label) in new[] { (45.0, 0.03, "decent"), (90.0, 0.08, "shaky") })
 {
@@ -275,9 +310,13 @@ class Hands : IPlayerConsole
 
     private int frame;
 
+    /// <summary>The show's beat when this seat was booed off, or infinity.</summary>
+    public double BooedAtBeat = double.PositiveInfinity;
+
     private void Decide()
     {
         frame++;
+        if (Game.Booed(seat) > 0 && double.IsPositiveInfinity(BooedAtBeat)) BooedAtBeat = Game.ChartOf(seat).BeatAt(Game.ShowMs);
         if (Masher)
         {
             for (var l = 0; l < 4; l++) down[l] = (frame + l) % 2 == 0;

@@ -24,7 +24,7 @@ public enum SkyburstMode
 /// they keep pouring gold until the fuse runs out. Missed rockets fizzle and drop.
 ///
 /// Good firing fills the crowd's cheer (the right edge); misses drain it, and an empty cheer gets the
-/// show booed off. Perfect shots fill the grand meter (the left edge); when it's full, pull the stick
+/// show booed off. The crowd is kinder in the first show, and can't boo at all in its first eight bars. Perfect shots fill the grand meter (the left edge); when it's full, pull the stick
 /// down for eight beats of grand finale: every hit throws two more shells and scores double. Combos
 /// raise the multiplier to x4, and every 25 in a row puts a shape in the sky. There's no sound yet, so
 /// the beat is seen: the horizon and mortars pulse on it, and each show starts with a count-in.
@@ -45,6 +45,8 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
     /// </summary>
     public const double InputLagMs = 30;
 
+    private const float StartCheer = 60;
+    private const int GraceBeats = 32;
     private const int FinaleTicks = 240, ResultsTicks = 200, GrandBeats = 8, ComboShapeEvery = 25;
 
     private readonly SkyburstMode mode;
@@ -112,7 +114,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         foreach (var p in players)
         {
             p.Chart = new Chart(Chart.Shows[showOrder[index]], chartSeed);
-            p.Cheer = Math.Max(p.Cheer, 50);
+            p.Cheer = Math.Max(p.Cheer, StartCheer);
             p.Out = false;
             p.GrandUntilMs = -1;
             p.ShowScore = 0;
@@ -315,7 +317,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         p.Grades[(int)grade]++;
         p.Combo++;
         p.BestCombo = Math.Max(p.BestCombo, p.Combo);
-        p.Cheer = Math.Min(100, p.Cheer + grade switch { Grade.Perfect => 3, Grade.Good => 2, _ => 1 });
+        p.Cheer = Math.Min(100, p.Cheer + grade switch { Grade.Perfect => 3, _ => 2 });
         if (p.GrandUntilMs < ms) p.Grand = Math.Min(1, p.Grand + grade switch { Grade.Perfect => 0.06f, Grade.Good => 0.03f, _ => 0 });
         Award(p, grade switch { Grade.Perfect => 100, Grade.Good => 60, _ => 30 }, ms);
 
@@ -360,7 +362,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         n.Grade = Grade.Miss;
         p.Grades[(int)Grade.Miss]++;
         p.Combo = 0;
-        p.Cheer = Math.Max(0, p.Cheer - 7);
+        p.Cheer = Math.Max(GraceFloor(p), p.Cheer - MissCost);
         var (x, y) = RocketAt(p, n, n.TimeMs);
         p.Pyro.Dud(x, y);
         p.Say("MISS", x, y + 6, Color.FromArgb(150, 60, 60), 30);
@@ -370,10 +372,19 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
     /// <summary>A press with nothing to fire: the crowd notices. Mashing every button empties the cheer fast.</summary>
     private void Stray(Player p, Lane lane)
     {
-        p.Cheer = Math.Max(0, p.Cheer - 2);
+        p.Cheer = Math.Max(GraceFloor(p), p.Cheer - (CurrentShow.Level == 0 ? 1.5f : 2));
         p.Pyro.Fizzle(MortarX(p, lane), Horizon - 1, LaneColor(lane));
         if (p.Cheer <= 0) BooOff(p);
     }
+
+    /// <summary>
+    /// How much a miss costs the cheer. The crowd forgives more in the first show, where people are
+    /// still finding the beat without any music: a newcomer hitting two rockets in three gets through.
+    /// </summary>
+    private float MissCost => CurrentShow.Level switch { 0 => 3, 1 => 5, _ => 6 };
+
+    /// <summary>The first eight bars of the first show can't boo anyone off: the cheer bottoms out at 5.</summary>
+    private float GraceFloor(Player p) => CurrentShow.Level == 0 && p.Chart.BeatAt(ShowMs) < GraceBeats ? 5 : 0;
 
     private void BooOff(Player p)
     {
@@ -489,7 +500,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         public int Score, ShowScore, Bonus, Combo, BestCombo, TimesBooed;
         public readonly int[] Grades = new int[5];
         public int[] ShowStartGrades = new int[5];
-        public float Cheer = 50, Grand;
+        public float Cheer = StartCheer, Grand;
         public double GrandUntilMs = -1;
         public bool Out;
 
