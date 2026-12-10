@@ -75,9 +75,12 @@ public static class Catalog
     };
 
     private static GameEntry Game(string name, Shelf shelf, params GameMode[] modes) =>
-        new(name, shelf, modes.Select(m => m with { Play = m.Play == PlayStyle.Solo ? PlayOf(m.Label, shelf) : m.Play }).ToArray());
+        new(name, shelf, modes.Select(m => m.Play == Infer ? m with { Play = PlayOf(m.Label, shelf) } : m).ToArray());
 
-    private static GameMode M(string label, Func<IPlayableGameElement> create, int interval = 33, PlayStyle play = PlayStyle.Solo) =>
+    // Marks a mode whose play style should be read from its label once its shelf is known.
+    private const PlayStyle Infer = (PlayStyle)(-1);
+
+    private static GameMode M(string label, Func<IPlayableGameElement> create, int interval = 33, PlayStyle play = Infer) =>
         new(label, create, interval, play);
 
     /// <summary>
@@ -88,6 +91,7 @@ public static class Catalog
     {
         "CO-OP" => PlayStyle.Coop,
         "2P" or "RACE" or "RELAY" => PlayStyle.Versus,
+        "CPU" => PlayStyle.VsComputer,
         "1P" when shelf == Shelf.Tabletop => PlayStyle.VsComputer,
         _ => PlayStyle.Solo,
     };
@@ -151,7 +155,7 @@ public static class Catalog
         Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),
         Game("Connect Four", Shelf.Tabletop, M("1P", () => new ConnectFourGame(solo: true)), M("2P", () => new ConnectFourGame())),
         Game("Tic Tac Toe", Shelf.Tabletop, M("1P", () => new TicTacToeGame(TicTacToeMode.VsComputer)), M("2P", () => new TicTacToeGame())),
-        Game("Blackjack", Shelf.Tabletop, M("1P", () => new BlackjackGame())),
+        Game("Blackjack", Shelf.Tabletop, M("1P", () => new BlackjackGame(), play: PlayStyle.Solo)),
         Game("Poker", Shelf.Tabletop, M("TEXAS", () => new HoldemGame()), M("DRAW", () => new VideoPokerGame())),
         Game("Speed", Shelf.Tabletop, M("2P", () => new SpeedGame(fonts))),
     };

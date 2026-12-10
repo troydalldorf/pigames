@@ -60,6 +60,7 @@ Check(true, "every headline and caption fits the panel");
 
 Console.WriteLine("-- Catalog");
 var catalog = Catalog.Build(new PanelFont());
+var modes = catalog.SelectMany(g => g.Modes).ToList();
 PlayStyle PlayOf(string game, string label) => catalog.Single(g => g.Name == game).Modes.Single(m => m.Label == label).Play;
 Check(PlayOf("Othello", "1P") == PlayStyle.VsComputer, "Othello 1P is against the computer");
 Check(PlayOf("Checkers", "1P") == PlayStyle.VsComputer, "Checkers 1P is against the computer");
@@ -70,7 +71,11 @@ Check(PlayOf("Brinepop", "CO-OP") == PlayStyle.Coop, "Brinepop co-op is co-op");
 Check(PlayOf("Breakout", "2P") == PlayStyle.Versus, "Breakout 2P is versus");
 Check(PlayOf("Lanternfall", "RELAY") == PlayStyle.Versus, "Lanternfall relay is versus");
 Check(PlayOf("Loosestone", "RACE") == PlayStyle.Versus, "Loosestone race is versus");
-var modes = catalog.SelectMany(g => g.Modes).ToList();
+Check(PlayOf("Pairs", "CPU") == PlayStyle.VsComputer, "Pairs CPU is against the computer");
+Check(PlayOf("Chess", "1P") == PlayStyle.VsComputer && PlayOf("Chess", "MATE") == PlayStyle.Solo, "Chess 1P is against the computer; Mate Rush is solo");
+Check(PlayOf("Blackjack", "1P") == PlayStyle.Solo, "Blackjack is a solo run (it always ends in a plain game over)");
+Check(PlayOf("Poker", "TEXAS") == PlayStyle.Solo && PlayOf("Poker", "DRAW") == PlayStyle.Solo, "Poker runs are solo");
+Check(modes.All(m => Enum.IsDefined(m.Play)), "every mode has a play style");
 foreach (var group in modes.GroupBy(m => m.Play).OrderBy(g => g.Key))
     Console.WriteLine($"     {group.Key}: {group.Count()} modes");
 
