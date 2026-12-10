@@ -1,5 +1,6 @@
 using System.Drawing;
 using Asteroids;
+using Blackjack;
 using Blindside;
 using Blitz;
 using BomberMan;
@@ -27,6 +28,7 @@ using MoonbootMechanic;
 using Othello;
 using PacMan;
 using PacificWings;
+using Poker;
 using Pong;
 using Rallyquake;
 using RallyX;
@@ -127,6 +129,8 @@ public static class Catalog
         Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),
         Game("Connect Four", Shelf.Tabletop, M("1P", () => new ConnectFourGame(solo: true)), M("2P", () => new ConnectFourGame())),
         Game("Tic Tac Toe", Shelf.Tabletop, M("1P", () => new TicTacToeGame(TicTacToeMode.VsComputer)), M("2P", () => new TicTacToeGame())),
+        Game("Blackjack", Shelf.Tabletop, M("1P", () => new BlackjackGame())),
+        Game("Poker", Shelf.Tabletop, M("TEXAS", () => new HoldemGame()), M("DRAW", () => new VideoPokerGame())),
         Game("Speed", Shelf.Tabletop, M("2P", () => new SpeedGame(fonts))),
     };
 }
