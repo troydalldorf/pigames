@@ -86,7 +86,75 @@ for (var row = 0; row < scenes.Length; row++)
     }
 }
 Png.Save(Path.Combine(outDir, "sheet.png"), sheet, 3);
-Console.WriteLine($"Wrote {outDir}/sheet.png and per-frame PNGs");
+
+// Radial lightning: bolts meet at the centre and stay near their reach, a touch reaches its point,
+// a burst ends after Life, and nothing draws off screen.
+{
+    var radial = new RadialLightning(32, 32, 14, seed: 21);
+    var inside = true;
+    var centreLit = 0;
+    for (var i = 0; i < 300; i++)
+    {
+        radial.Update();
+        var s = new Screen();
+        radial.Draw(s);
+        if (s.Lit(32, 32)) centreLit++;
+        for (var x = 0; x < 64; x++) for (var y = 0; y < 64; y++)
+            if (s.Lit(x, y) && MathF.Sqrt((x - 32) * (x - 32) + (y - 32) * (y - 32)) > 14 * 1.25f + 1.5f) inside = false;
+    }
+    Check(radial.Active && inside, "radial lightning crackles on within its reach");
+    Check(centreLit > 280, $"bolts meet at the centre ({centreLit}/300 steps)");
+    for (var i = 0; i < 10; i++) { radial.Update(); radial.Touch(58, 10); }
+    Check(radial.Hits(58, 10, 0.5f), "touch pulls a bolt onto the point");
+    radial.Release();
+    radial.Update();
+    Check(!radial.Hits(58, 10, 3f), "released bolt falls back within reach");
+    radial.Stop();
+    Check(!radial.Active && !radial.Hits(32, 32, 20), "stopped lightning is off");
+
+    var burst = RadialLightning.Burst(32, 32, seed: 22);
+    var steps = 0;
+    while (burst.Active && steps < 100) { burst.Update(); steps++; }
+    Check(steps == burst.Life, $"burst fades after {burst.Life} steps (took {steps})");
+
+    var random = new Random(5);
+    for (var i = 0; i < 500; i++)
+    {
+        var edge = new RadialLightning(random.Next(64), random.Next(64), random.Next(4, 30), random.Next(1, 12), seed: i) { Sustain = random.Next(2) == 0, Forks = random.Next(5) };
+        if (random.Next(2) == 0) edge.Touch(random.Next(-10, 74), random.Next(-10, 74));
+        for (var k = 0; k < 30 && edge.Active; k++) { var s = new Screen(); edge.Draw(s); edge.Update(); }
+    }
+    Check(true, "500 random radial bolts stayed on screen");
+}
+
+var radialScenes = new (string Name, Func<int, RadialLightning> Make, Action<RadialLightning, int> Drive)[]
+{
+    ("radial", _ => new RadialLightning(32, 32, 28, 7, seed: 31), (_, _) => { }),
+    ("radial-touch", _ => new RadialLightning(26, 36, 18, 6, seed: 32), (b, step) => { if (step >= 6) b.Touch(56, 8 + step); }),
+    ("radial-burst", _ => RadialLightning.Burst(32, 32, 26, 8, seed: 33), (_, _) => { }),
+};
+var radialSteps = new[] { 0, 1, 2, 3, 4, 6, 9, 12 };
+var radialSheet = new Color[64 * radialSteps.Length + radialSteps.Length - 1, 64 * radialScenes.Length + radialScenes.Length - 1];
+for (var row = 0; row < radialScenes.Length; row++)
+{
+    var (name, make, drive) = radialScenes[row];
+    var bolt = make(0);
+    for (var step = 0; step <= 23; step++)
+    {
+        drive(bolt, step);
+        var s = new Screen();
+        bolt.Draw(s);
+        Png.Save(Path.Combine(outDir, $"{name}-{step:D2}.png"), s.Pixels, 6);
+        var col = Array.IndexOf(radialSteps, step);
+        if (col >= 0)
+            for (var x = 0; x < 64; x++) for (var y = 0; y < 64; y++)
+                radialSheet[col * 65 + x, row * 65 + y] = s.Pixels[x, y];
+        bolt.Update();
+        if (!bolt.Active) bolt = make(step);
+    }
+}
+Png.Save(Path.Combine(outDir, "radial.png"), radialSheet, 3);
+Console.WriteLine($"Wrote {outDir}/sheet.png, {outDir}/radial.png and per-frame PNGs");
 return failures == 0 ? 0 : 1;
 
 sealed class Screen : IDisplay

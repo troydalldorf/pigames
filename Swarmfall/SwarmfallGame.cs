@@ -81,6 +81,10 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
     private readonly Starfield stars;
     private readonly List<Ring> blasts = new();
     private Ring? ring;
+    // The nova discharges as lightning: a burst from the ship, and a bolt to each enemy the ring kills.
+    private const int NovaBoltsMax = 10;
+    private RadialLightning? novaBurst;
+    private readonly List<Lightning> novaBolts = new();
     private int ringOwner;
     private readonly HashSet<Boss.Segment> ringHitSegments = new();
     private bool ringHitCore;
@@ -132,6 +136,8 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
     public Boss? CurrentBoss => boss;
     public int BossesBeaten { get; private set; }
     public int Kills { get; private set; }
+    /// <summary>Lightning on screen from the last nova: the burst, plus one per bolt to a kill.</summary>
+    public int NovaLightning => (novaBurst?.Active == true ? 1 : 0) + novaBolts.Count;
     public int Wins(int player) => wins[player];
     public int TeamScore => teamScore;
     public int TeamLives => teamLives;
@@ -272,6 +278,10 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         trails.Update();
         foreach (var b in blasts) b.Update();
         blasts.RemoveAll(b => !b.Active);
+        novaBurst?.Update();
+        if (novaBurst is { Active: false }) novaBurst = null;
+        foreach (var b in novaBolts) b.Update();
+        novaBolts.RemoveAll(b => !b.Active);
         stars.Speed = 0.2f + Math.Min(Wave, 15) * 0.03f;
         stars.Update();
 
@@ -380,6 +390,9 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         ringOwner = ship.Id;
         ringHitSegments.Clear();
         ringHitCore = false;
+        novaBurst = RadialLightning.Burst(ship.CentreX, ship.CentreY, 30, 10);
+        novaBurst.Forks = 3;
+        novaBolts.Clear();
         shake.Start(6);
         flash.Start(2, Color.FromArgb(20, 30, 70));
     }
@@ -828,7 +841,13 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
             return;
         }
         foreach (var s in shots) if (s.Owner < 0 && ring.Contains(s.X, s.Y)) s.Dead = true;
-        foreach (var e in enemies) if (!e.Dead && ring.Contains(e.CentreX, e.CentreY)) Kill(e, ringOwner);
+        foreach (var e in enemies)
+        {
+            if (e.Dead || !ring.Contains(e.CentreX, e.CentreY)) continue;
+            Kill(e, ringOwner);
+            if (novaBolts.Count < NovaBoltsMax)
+                novaBolts.Add(new Lightning(ring.X, ring.Y, e.CentreX, e.CentreY) { Forks = 1, Life = 9 });
+        }
         if (courier != null && ring.Contains(courier.X + 2, courier.Y + 1)) courier = null;
         if (boss != null && bossDyingAt < 0)
         {
@@ -1025,6 +1044,8 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         DrawShots(d);
         foreach (var ship in ships) DrawShip(d, ship);
         ring?.Draw(d);
+        novaBurst?.Draw(d);
+        foreach (var b in novaBolts) b.Draw(d);
         particles.Draw(d);
         foreach (var b in blasts) b.Draw(d);
 

@@ -1,4 +1,5 @@
 using System.Drawing;
+using Core.Effects;
 
 namespace Blindside;
 
@@ -8,6 +9,7 @@ public enum Gadget
     Sonar, // see the other robot through walls for a few seconds; they get a warning
     Flare, // throw a burning light that sits where it lands
     Decoy, // a hologram of you, flashlight on, that wanders off down the corridors
+    Static, // crackle with lightning for a few seconds: it lights you up, and snaps onto the other robot if it is close
 }
 
 public sealed class Player
@@ -24,6 +26,13 @@ public sealed class Player
     public Gadget Gadget { get; internal set; }
     public double Cooldown { get; internal set; }
     public double Protected { get; internal set; }
+    /// <summary>Seconds of Static left: lightning crackles off this robot.</summary>
+    public double Charge { get; internal set; }
+    /// <summary>The Static has a bolt on the other robot right now.</summary>
+    public bool Zapping { get; internal set; }
+
+    // The Static's lightning: as its owner sees it (up from the gun) and as the other robot sees it.
+    internal RadialLightning? SelfCrackle, SeenCrackle;
 
     internal double Vx, Vy, Spin, WalkPhase, RespawnIn;
     internal double Flash, Shake, Reboot, SonarSees, SonarRing, Warned, NewGadget, ScoreFlash;
@@ -57,6 +66,7 @@ public sealed class Player
         NewGadget = Math.Max(0, NewGadget - step);
         ScoreFlash = Math.Max(0, ScoreFlash - step);
         TracerLife = Math.Max(0, TracerLife - step);
+        Charge = Math.Max(0, Charge - step);
     }
 }
 

@@ -38,6 +38,9 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
     private const int ZapCharges = 3;
     private const int ZapChain = 5;       // Bricks one zap can hop through.
     private const float ZapHop = 18;      // Furthest a zap jumps from one brick to the next.
+    private const int StormSteps = 240;   // 8 s of Storm.
+    private const float StormReach = 12;  // Furthest a storm bolt strikes from the ball's centre.
+    private const int StormEvery = 14;    // Steps between storm strikes, per ball.
 
     private static readonly Color P1Color = Color.FromArgb(40, 215, 255);
     private static readonly Color P2Color = Color.FromArgb(255, 79, 166);
@@ -199,6 +202,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         }
         MoveBolts();
         foreach (var ball in balls.ToArray()) MoveBall(ball);
+        foreach (var ball in balls.ToArray()) StormBall(ball);
         HandleLostBalls();
         MoveCapsules();
 
@@ -290,6 +294,54 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
             HitBrick(b, null, p.Id);
         }
         if (hit.Count >= 3) popups.Add("ZAP X" + hit.Count, here.X, here.Y - 6, Capsule.ColorOf(PowerUpKind.Zap));
+    }
+
+    /// <summary>
+    /// While Storm lasts, lightning crackles out from the ball. Every <see cref="StormEvery"/> steps
+    /// the nearest breakable brick in reach takes a hit, and a bolt holds on it for a moment.
+    /// </summary>
+    private void StormBall(Ball ball)
+    {
+        if (ball.Storm <= 0)
+        {
+            ball.Crackle = null;
+            return;
+        }
+        ball.Storm--;
+        var centre = new PointF(ball.X + Ball.Size / 2f, ball.Y + Ball.Size / 2f);
+        ball.Crackle ??= new RadialLightning(centre.X, centre.Y, 9, 5) { Forks = 1, Clip = new Rectangle(0, PlayTop + 1, 64, 64 - PlayTop - 1) };
+        var crackle = ball.Crackle;
+        crackle.X = centre.X;
+        crackle.Y = centre.Y;
+
+        if (ball.StormHold > 0)
+        {
+            if (--ball.StormHold > 0) crackle.Touch(ball.StormTarget.X, ball.StormTarget.Y);
+            else crackle.Release();
+        }
+        else if (ball.StormCooldown > 0) ball.StormCooldown--;
+        else if (ball.StuckTo == null)
+        {
+            var target = bricks
+                .Where(b => b.Breakable)
+                .Select(b => (Brick: b, D: Distance(centre, Centre(b))))
+                .Where(t => t.D <= StormReach)
+                .OrderBy(t => t.D)
+                .FirstOrDefault();
+            if (target.Brick is { } brick)
+            {
+                var at = Centre(brick);
+                ball.StormTarget = (at.X, at.Y);
+                ball.StormHold = 4;
+                ball.StormCooldown = StormEvery;
+                crackle.Touch(at.X, at.Y);
+                particles.Burst(brick.X, brick.Y, Brick.Width, Brick.Height, Color.FromArgb(120, 160, 255), 5);
+                shake.Start(2);
+                HitBrick(brick, null, ball.Owner);
+            }
+        }
+        crackle.Update();
+        if (ball.Storm == 0) ball.Crackle = null;
     }
 
     private static PointF Centre(Brick b) => new(b.X + Brick.Width / 2f, b.Y + Brick.Height / 2f);
@@ -543,6 +595,12 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
             case PowerUpKind.Laser: p.Laser = 300; break;
             case PowerUpKind.Catch: p.Catch = 300; break;
             case PowerUpKind.Zap: p.Zaps = ZapCharges; break;
+            case PowerUpKind.Storm:
+                var charged = balls.Where(b => b.Owner == p.Id).ToList();
+                if (charged.Count == 0) charged = balls.Take(1).ToList();
+                foreach (var b in charged) b.Storm = StormSteps;
+                flash.Start(2, Color.FromArgb(10, 16, 48));
+                break;
             case PowerUpKind.Fire:
                 foreach (var b in balls.Where(b => b.Owner == p.Id)) b.Fire = 150;
                 break;
@@ -667,6 +725,8 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
 
         foreach (var (x, y, _) in bolts) Fill(d, (int)x, (int)y, 1, 2, Color.FromArgb(255, 107, 91));
         foreach (var z in zaps) z.Draw(d);
+        if (endMessage == null)
+            foreach (var ball in balls) ball.Crackle?.Draw(d);
         particles.Draw(d);
 
         foreach (var p in players.Where(p => p.InPlay))
@@ -689,7 +749,9 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
 
         foreach (var ball in balls)
         {
-            var color = ball.Fire > 0 ? ColorFx.Pulse(FireA, FireB, step, 2) : players[ball.Owner].Color;
+            var color = ball.Fire > 0 ? ColorFx.Pulse(FireA, FireB, step, 2)
+                : ball.Storm > 0 ? Color.FromArgb(205, 225, 255)
+                : players[ball.Owner].Color;
             if (ball.StuckTo == null) ball.Trail.Draw(d, color, Ball.Size);
             Fill(d, (int)MathF.Round(ball.X), (int)MathF.Round(ball.Y), Ball.Size, Ball.Size, ball.Smash ? Color.White : color);
         }
