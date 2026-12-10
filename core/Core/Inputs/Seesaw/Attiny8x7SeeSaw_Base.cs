@@ -9,6 +9,10 @@ namespace Core.Inputs.Seesaw
     public partial class Attiny8X7SeeSaw : IDisposable
     {
         private const byte Attiny8X7HwIdCode = 0x87;
+        private const int MaxInitAttempts = 5;
+
+        // The seesaw needs time to prepare its reply; reading too soon can return corrupted data.
+        private const short DefaultReadDelayMicroseconds = 250;
 
         /// <summary>
         /// I2C device used for communication
@@ -52,10 +56,23 @@ namespace Core.Inputs.Seesaw
         /// </summary>
         private void Initialize(I2cDevice i2CDevice)
         {
-            SoftwareReset();
-            DelayHelper.DelayMilliseconds(10, true);
+            byte hwid = 0;
+            for (var attempt = 1; attempt <= MaxInitAttempts; attempt++)
+            {
+                try
+                {
+                    SoftwareReset();
+                    DelayHelper.DelayMilliseconds(10 * attempt, true);
+                    hwid = ReadByte(Iot.Device.Seesaw.Seesaw.SeesawModule.Status, SeesawFunction.StatusHwId);
+                    if (hwid == Attiny8X7HwIdCode) break;
+                }
+                catch (IOException) when (attempt < MaxInitAttempts)
+                {
+                    // Transient bus error: wait, then reset and try again.
+                    DelayHelper.DelayMilliseconds(10 * attempt, true);
+                }
+            }
 
-            var hwid = ReadByte(Iot.Device.Seesaw.Seesaw.SeesawModule.Status, SeesawFunction.StatusHwId);
             if (hwid != Attiny8X7HwIdCode)
             {
                 throw new NotSupportedException(
@@ -116,7 +133,7 @@ namespace Core.Inputs.Seesaw
         /// <param name="functionAddress">A Seesaw_Function enum that represents the Seesaw function to be called.</param>
         /// <param name="readDelayMicroSeconds">The delay between sending the function and readinng the data in microseconds.</param>
         /// <returns>Returns the byte value from the Seesaw device.</returns>
-        private byte ReadByte(Iot.Device.Seesaw.Seesaw.SeesawModule moduleAddress, SeesawFunction functionAddress, short readDelayMicroSeconds = 0) => Read(moduleAddress, functionAddress, 1, readDelayMicroSeconds)[0];
+        private byte ReadByte(Iot.Device.Seesaw.Seesaw.SeesawModule moduleAddress, SeesawFunction functionAddress, short readDelayMicroSeconds = DefaultReadDelayMicroseconds) => Read(moduleAddress, functionAddress, 1, readDelayMicroSeconds)[0];
 
         /// <summary>
         /// Read a byte array from the I2cDevice connected to the Seesaw board.
@@ -126,7 +143,7 @@ namespace Core.Inputs.Seesaw
         /// <param name="length">The number of bytes that are expected to be returned from the Seesaw device.</param>
         /// <param name="readDelayMicroSeconds">The delay between sending the function and reading the data in microseconds.</param>
         /// <returns>Returns the byte array representing values from the Seesaw device.</returns>
-        private byte[] Read(Iot.Device.Seesaw.Seesaw.SeesawModule moduleAddress, SeesawFunction functionAddress, int length, short readDelayMicroSeconds = 0)
+        private byte[] Read(Iot.Device.Seesaw.Seesaw.SeesawModule moduleAddress, SeesawFunction functionAddress, int length, short readDelayMicroSeconds = DefaultReadDelayMicroseconds)
         {
             var retval = new byte[length];
 
