@@ -13,6 +13,7 @@
       <ProjectReference Include="..\Blitz\Blitz.csproj" />
       <ProjectReference Include="..\BomberMan\BomberMan.csproj" />
       <ProjectReference Include="..\Breakout\Breakout.csproj" />
+      <ProjectReference Include="..\CardSharp\CardSharp.csproj" />
       <ProjectReference Include="..\BuckRogers\BuckRogers.csproj" />
       <ProjectReference Include="..\Checkers\Checkers.csproj" />
       <ProjectReference Include="..\Chess\Chess.csproj" />

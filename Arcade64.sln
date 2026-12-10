@@ -123,6 +123,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MenuSim", "tests\MenuSim\Me
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DragonEgg", "DragonEgg\DragonEgg.csproj", "{2FD80BDE-254F-4134-AC7B-D2F24EF92A78}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CardSharp", "CardSharp\CardSharp.csproj", "{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -745,6 +747,18 @@ Global
 		{2FD80BDE-254F-4134-AC7B-D2F24EF92A78}.Release|x64.Build.0 = Release|Any CPU
 		{2FD80BDE-254F-4134-AC7B-D2F24EF92A78}.Release|x86.ActiveCfg = Release|Any CPU
 		{2FD80BDE-254F-4134-AC7B-D2F24EF92A78}.Release|x86.Build.0 = Release|Any CPU
+		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Debug|x64.Build.0 = Debug|Any CPU
+		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Debug|x86.Build.0 = Debug|Any CPU
+		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Release|Any CPU.Build.0 = Release|Any CPU
+		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Release|x64.ActiveCfg = Release|Any CPU
+		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Release|x64.Build.0 = Release|Any CPU
+		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Release|x86.ActiveCfg = Release|Any CPU
+		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
