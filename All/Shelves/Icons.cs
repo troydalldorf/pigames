@@ -650,6 +650,16 @@ public static class Icons
             else if (p < 1.6) Core.Cards.CardArt.Draw(g, 12, 8, king);
             else Core.Cards.CardArt.DrawFlip(g, 12, 8, king, (float)(1 - (p - 1.6) / 0.4));
         },
+        ["Poker"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#001e32");
+            Core.Cards.CardArt.Draw(g, 1, 6, new Core.Cards.PlayingCard(1, Core.Cards.Suit.Spades));
+            Core.Cards.CardArt.Draw(g, 7, 4, new Core.Cards.PlayingCard(1, Core.Cards.Suit.Hearts));
+            // The stack grows, chip by chip, and starts again: all in.
+            var n = F(t * 3) % 8;
+            for (var k = 0; k < Min(n, 6); k++) Core.Cards.Chips.DrawChip(g, 18, 21 - k * 2, Core.Cards.Chips.Denominations[k % 3 + 1].Color);
+            if (n >= 6) g.S(20, 8 - (n - 6), "#ffd23f");
+        },
         ["Speed"] = (g, t) =>
         {
             for (var k = 0; k < 4; k++)
