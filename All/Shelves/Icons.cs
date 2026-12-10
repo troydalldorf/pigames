@@ -723,6 +723,34 @@ public static class Icons
             var p = t * 0.7 % 1;
             Pc(4 + p * 12, 16 - p * 12 - Sin(p * PI) * 4, "#8a8fa0");
         },
+        ["Morris"] = (g, t) =>
+        {
+            // Three neon squares; a cyan man slides in to close the top line, which lights up and
+            // takes a magenta man.
+            const string line = "#1a2050";
+            foreach (var k in new[] { 1, 5, 8 })
+            {
+                var e = 23 - k;
+                g.L(k, k, e, k, line); g.L(k, e, e, e, line); g.L(k, k, k, e, line); g.L(e, k, e, e, line);
+            }
+            g.L(12, 1, 12, 8, line); g.L(12, 15, 12, 22, line); g.L(1, 12, 8, 12, line); g.L(15, 12, 22, 12, line);
+            void Man(double x, double y, string c) => g.R(x - 1, y - 1, 3, 3, c);
+            var phase = t % 3.0;
+            var slide = Min(1, phase / 0.6);
+            var milled = phase > 0.6;
+            if (milled)
+            {
+                var glow = phase < 0.9 ? "#ffffff" : "#1e9ad0";
+                g.L(1, 1, 22, 1, glow);
+            }
+            Man(1, 1, "#1ec8ff"); Man(12, 1, "#1ec8ff"); Man(22, 1 + 7 * (1 - slide), "#1ec8ff");
+            Man(5, 12, "#1ec8ff"); Man(15, 8, "#1ec8ff");
+            Man(8, 8, "#ff32a0"); Man(18, 12, "#ff32a0"); Man(12, 22, "#ff32a0");
+            if (phase < 1.2) Man(1, 22, phase > 0.9 && F(t * 20) % 2 == 0 ? "#ffffff" : "#ff32a0");
+            else if (phase < 1.6)
+                for (var i = 0; i < 5; i++) g.S(1 + (phase - 1.2) * 10 * Cos(i * 1.3), 22 - (phase - 1.2) * 12 * Abs(Sin(i * 1.3)), "#ff32a0");
+            if (phase is > 0.9 and < 1.2) g.L(12, 2, 1 + (F(t * 30) % 3), 21, "#bff6ff");
+        },
         ["Othello"] = (g, t) =>
         {
             g.R(0, 0, 24, 24, "#1e6b3a");
