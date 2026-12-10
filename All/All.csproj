@@ -29,6 +29,7 @@
       <ProjectReference Include="..\Jaywalker\Jaywalker.csproj" />
       <ProjectReference Include="..\Lanternfall\Lanternfall.csproj" />
       <ProjectReference Include="..\Runback\Runback.csproj" />
+      <ProjectReference Include="..\Morris\Morris.csproj" />
       <ProjectReference Include="..\Skyspring\Skyspring.csproj" />
       <ProjectReference Include="..\Emberhold\Emberhold.csproj" />
       <ProjectReference Include="..\Rivetrun\Rivetrun.csproj" />
