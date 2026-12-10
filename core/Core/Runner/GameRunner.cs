@@ -67,17 +67,25 @@ public class GameRunner : IDisposable
         WaitForButtonsReleased();
         var current = playing;
         Console.WriteLine($"Running {name} with initial state, {current.Name}...");
+        var timing = new FrameTiming(name);
         while (current.State != GameState.Exit)
         {
+            timing.Begin();
             current.Element.HandleInput(p1Console);
             if (current.Element is IDuoPlayableGameElement p2GameElement)
                 p2GameElement.Handle2PInput(p2Console);
+            timing.Mark(FrameTiming.Input);
             current.Element.Update();
+            timing.Mark(FrameTiming.Update);
             display.Clear();
             current.Element.Draw(display);
+            timing.Mark(FrameTiming.Draw);
             display.Update(frameIntervalMs);
+            timing.Mark(FrameTiming.Show);
 
             current = current.TryTransition();
+            timing.Mark(FrameTiming.Transitions);
+            timing.End();
         }
 
         Console.WriteLine($"Exiting {name}...");
