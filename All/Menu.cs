@@ -25,6 +25,7 @@ using PacMan;
 using PacificWings;
 using Undercut;
 using Pong;
+using Rallyquake;
 using RallyX;
 using RicochetTanks;
 using RootBeerTapper;
@@ -108,6 +109,8 @@ public class Menu : IPlayableGameElement
             new("Mine Sweeper", () => new MinesweeperGame(fontFactory)),
             new("Moonboot 1P", () => new MoonbootGame()),
             new("Pulse Pong 2P", () => new PongPlayableGame()),
+            new("Rallyquake 1P", () => new RallyquakeGame()),
+            new("Rallyquake 2P", () => new RallyquakeGame(RallyquakeMode.Versus)),
             new("Pac-Man 2P", () => new PacManGame()),
             new("Pacific Wings 1P", () => new PacificWingsGame(fontFactory)),
             new("Undercut 1P", () => new UndercutGame()),
