@@ -45,6 +45,7 @@ public sealed class TetrisField
     private readonly ScreenShake shake = new();
     private readonly HitStop hitStop = new();
     private readonly Random fxRandom = new();
+    private readonly List<Lightning> bolts = new();
     private int flashSteps;
     private string bannerText = "";
     private int bannerSteps;
@@ -63,6 +64,9 @@ public sealed class TetrisField
     }
 
     public TetrisBoard Board { get; }
+
+    /// <summary>Lightning on the board now (a quad sets some off): for tests and tools.</summary>
+    public IReadOnlyList<Lightning> Bolts => bolts;
     public int BoardTop { get; }
     public int BoardBottom => BoardTop + Board.Rows * Cell;   // The bottom border's y.
 
@@ -133,6 +137,9 @@ public sealed class TetrisField
     public List<BoardEvent> Step()
     {
         Steps++;
+        // Lightning keeps crackling through the freeze after a quad.
+        foreach (var bolt in bolts) bolt.Update();
+        bolts.RemoveAll(b => !b.Active);
         if (hitStop.Consume()) return new List<BoardEvent>();
         shake.Update();
         particles.Update();
@@ -236,6 +243,7 @@ public sealed class TetrisField
             hitStop.Trigger(6);
             Thud(6);
             flashSteps = 3;
+            if (c.Count == 4) Strike(c.Rows);
         }
         else if (c.TSpin)
         {
@@ -249,6 +257,25 @@ public sealed class TetrisField
                 particles.Add(BoardLeft + Rand(0, 30), BoardTop + Rand(0, Board.Rows * Cell), Rand(-1, 1), Rand(-1.4f, 0.2f),
                     Pieces.ColorOf(i % Pieces.Count), (int)Rand(18, 32));
         }
+    }
+
+    // A quad: a bolt strikes down from the top of the board into the cleared rows, and lightning
+    // crackles along each of them while they flash.
+    private void Strike(int[] rows)
+    {
+        var clip = new Rectangle(BoardLeft, BoardTop, Width - 2, Board.Rows * Cell);
+        var right = BoardLeft + TetrisBoard.Columns * Cell - 1;
+        foreach (var row in rows)
+        {
+            var y = BoardTop + row * Cell + 1;
+            bolts.Add(new Lightning(BoardLeft, y, right, y)
+            {
+                Roughness = 0.07f, Forks = 0, Glow = false, Life = 14, GlowColor = LevelColor, Clip = clip,
+            });
+        }
+        var bottom = BoardTop + rows.Max() * Cell + 1;
+        var landX = BoardLeft + (int)Rand(6, 24);
+        bolts.Add(new Lightning(landX + Rand(-6, 6), BoardTop, landX, bottom) { Forks = 3, Life = 14, Clip = clip });
     }
 
     private void ThrowCell(int x, int y)
@@ -295,6 +322,7 @@ public sealed class TetrisField
         streaks.Draw(d);
         DrawStack(d);
         DrawPiece(d);
+        foreach (var bolt in bolts) bolt.Draw(d);
         particles.Draw(display);
         pops.Draw(d);
         DrawBanner(d);

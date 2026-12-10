@@ -9,7 +9,8 @@ public enum PowerUpKind
     Laser,
     Catch,
     Fire,
-    Shrink,
+    Zap,
+    Shrink, // Keep last: gems drop anything but the last kind.
 }
 
 /// <summary>A falling power-up capsule.</summary>
@@ -39,6 +40,7 @@ public class Capsule
         PowerUpKind.Laser => Color.FromArgb(255, 59, 48),
         PowerUpKind.Catch => Color.FromArgb(255, 196, 0),
         PowerUpKind.Fire => Color.FromArgb(255, 138, 31),
+        PowerUpKind.Zap => Color.FromArgb(215, 225, 255),
         _ => Color.FromArgb(180, 107, 255),
     };
 
@@ -49,6 +51,7 @@ public class Capsule
         PowerUpKind.Laser => "LASER",
         PowerUpKind.Catch => "CATCH",
         PowerUpKind.Fire => "FIRE",
+        PowerUpKind.Zap => "ZAP",
         _ => "SHRINK",
     };
 }
