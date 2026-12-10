@@ -200,7 +200,7 @@ for (var s = 0; s < Catalog.Shelves.Count; s++)
     {
         Stick(JoystickDirection.Right);
         Frames(4);
-        if (menu.Selected.Name is "Root Beer Tapper" or "Tetris" or "Undercut") Snap("6-" + menu.Selected.Name.Replace(' ', '-'));
+        if (menu.Selected.Name is "Root Beer Tapper" or "Tetris" or "Undercut" or "Card Sharp" or "Dragon Egg") Snap("6-" + menu.Selected.Name.Replace(' ', '-'));
     }
     Stick(JoystickDirection.Down);
     Frames(4);
