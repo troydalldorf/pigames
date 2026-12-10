@@ -1,5 +1,6 @@
 using System.Drawing;
 using Core.Display;
+using Core.Effects;
 
 namespace Blindside;
 
@@ -43,6 +44,7 @@ internal sealed class Renderer
 
     private readonly Color[] buffer = new Color[W * Rows];
     private readonly double[] depth = new double[W];
+    private readonly int[] wallTop = new int[W];
     private BlindsideGame game = null!;
     private Player me = null!, foe = null!;
     private double hz, c, s, planeX, planeY;
@@ -66,6 +68,7 @@ internal sealed class Renderer
             planeX = -s * Fov;
             planeY = c * Fov;
             DrawRoom();
+            DrawBolt();
             DrawThings();
             DrawGlare();
             if (!me.Dead)
@@ -113,7 +116,8 @@ internal sealed class Renderer
                     + game.Light.Floor(other, fx, fy) + game.Light.Floor(Lighting.Shared, fx, fy);
                 if (!floor)
                 {
-                    Lit(x, y, Ceiling, light * 0.5);
+                    // Lightning comes in through the roof, so the ceiling takes it straight on.
+                    Lit(x, y, Ceiling, light * 0.5 + game.StormLight * 0.8);
                     continue;
                 }
                 // Marker lights set into the floor in the corner's colour: enough to find your way with
@@ -125,7 +129,7 @@ internal sealed class Renderer
                     continue;
                 }
                 bool odd = ((int)Math.Floor(fx * 2) + (int)Math.Floor(fy * 2) & 1) == 1;
-                Lit(x, y, odd ? Floor1 : Floor2, light);
+                Lit(x, y, odd ? Floor1 : Floor2, light + game.StormLight);
             }
         }
 
@@ -166,6 +170,7 @@ internal sealed class Renderer
             int slot = Lighting.WallSlot(mx, my, face, (int)(along * Lighting.Bins));
             double spill = game.Light.Wall(other, slot) + game.Light.Wall(Lighting.Shared, slot);
             double height = Scale / distance, top = hz - height / 2, ha = Math.Atan(cam * Fov);
+            wallTop[x] = Math.Max(0, (int)Math.Ceiling(top));
             var wall = SectorWalls[Maze.Sector(mx, my)];
             for (int y = Math.Max(0, (int)Math.Ceiling(top)); y < Math.Min(ViewH, top + height); y++)
             {
@@ -178,7 +183,7 @@ internal sealed class Renderer
                 else if (texX is 3 or 4 or 11 or 12) k = 1.3;     // pipes
                 else if (texY == 10) k = 0.55;
                 double fromMiddle = Math.Abs(y + 0.5 - hz) / (height / 2);
-                double light = Ambient * 1.5 + Own(ha, Math.Atan((y + 0.5 - hz) / Focal), distance / Math.Cos(ha)) + spill * (1 - 0.35 * fromMiddle);
+                double light = Ambient * 1.5 + Own(ha, Math.Atan((y + 0.5 - hz) / Focal), distance / Math.Cos(ha)) + spill * (1 - 0.35 * fromMiddle) + game.StormLight;
                 Lit(x, y, wall, light * k * (side ? 0.8 : 1));
             }
         }
@@ -198,7 +203,31 @@ internal sealed class Renderer
     {
         double dx = x - me.X, dy = y - me.Y, d = Math.Sqrt(dx * dx + dy * dy);
         double ha = BlindsideGame.AngleDiff(me.Angle, Math.Atan2(dy, dx));
-        return Ambient + Own(Math.Abs(ha), 0.15, d) + game.Light.Floor(other, x, y) + game.Light.Floor(Lighting.Shared, x, y);
+        return Ambient + Own(Math.Abs(ha), 0.15, d) + game.Light.Floor(other, x, y) + game.Light.Floor(Lighting.Shared, x, y) + game.StormLight;
+    }
+
+    // The storm's bolt, seen through the roof: drawn only on ceiling, so walls stand in front of it.
+    private void DrawBolt()
+    {
+        if (game.Bolt is { } bolt) bolt.Draw(new CeilingCanvas(this));
+    }
+
+    private sealed class CeilingCanvas : IDisplay
+    {
+        private readonly Renderer r;
+        public CeilingCanvas(Renderer r) => this.r = r;
+        public int Width => W;
+        public int Height => ViewH;
+        public void SetPixel(int x, int y, Color color)
+        {
+            if (x < 0 || x >= W || y < 1 || y >= r.wallTop[x] || y >= r.hz - 1) return;
+            r.Set(x, y, color);
+        }
+        public void Clear() { }
+        public void Update(int? frameIntervalMs) { }
+        public void DrawCircle(int x, int y, int radius, Color color, Color? fillColor = null) => throw new NotSupportedException();
+        public void DrawLine(int x0, int y0, int x1, int y1, Color color) => throw new NotSupportedException();
+        public void DrawRectangle(int x, int y, int width, int height, Color color, Color? fillColor = null) => throw new NotSupportedException();
     }
 
     // ---- Things in the maze ----
