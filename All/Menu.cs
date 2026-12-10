@@ -24,8 +24,9 @@ using MoonbootMechanic;
 using Othello;
 using PacMan;
 using PacificWings;
-using Pitstop;
+using Undercut;
 using Pong;
+using Rallyquake;
 using RallyX;
 using RicochetTanks;
 using RootBeerTapper;
@@ -80,7 +81,7 @@ public class Menu : IPlayableGameElement
             new("Asteroid", () => new AsteroidsGame(this.fontFactory)),
             new("Astro Chicken 1P", () => new AstroChicken.SoloAstroChicken()),
             new("Astro Chicken 2P", () => new AstroChicken.AstroChicken()),
-            new("Blitz", () => new BlitzGame(this.fontFactory)),
+            new("Blitz", () => new BlitzGame()),
             new("Bomber Man 1P", () => new BombermanGame(solo: true)),
             new("Bomber Man 2P", () => new BombermanGame(fontFactory)),
             new("Breakout 1P", () => new BreakoutGame(BreakoutMode.Solo)),
@@ -111,9 +112,13 @@ public class Menu : IPlayableGameElement
             new("Mine Sweeper", () => new MinesweeperGame(fontFactory)),
             new("Moonboot 1P", () => new MoonbootGame()),
             new("Pulse Pong 2P", () => new PongPlayableGame()),
+            new("Rallyquake 1P", () => new RallyquakeGame()),
+            new("Rallyquake 2P", () => new RallyquakeGame(RallyquakeMode.Versus)),
             new("Pac-Man 2P", () => new PacManGame()),
             new("Pacific Wings 1P", () => new PacificWingsGame(fontFactory)),
-            new("Pitstop 1P", () => new PitstopGame()),
+            new("Undercut 1P", () => new UndercutGame()),
+            new("Undercut 2P", () => new UndercutGame(UndercutMode.Versus)),
+            new("Undercut Co-op", () => new UndercutGame(UndercutMode.Coop)),
             new("Rally-X 1P", () => new RallyXGame()),
             new("Ricochet Tanks 2P", () => new RicochetTanksGame()),
             new("Root Beer Tapper", () => new RootBeerTapperGame()),
@@ -126,7 +131,8 @@ public class Menu : IPlayableGameElement
             new("Spike Rush 1P", () => new SpikeRushGame()),
             new("Spike Rush 2P", () => new SpikeRushGame(SpikeRushMode.Duel)),
             new("Speed 2P", () => new SpeedGame(fontFactory)),
-            new("Stacker 2P", () => new StackerGame2P(), 75),
+            new("Stacker 1P", () => new StackerGame()),
+            new("Stacker 2P", () => new StackerGame(StackerMode.Duel)),
             new("Tic Tac Toe 2P", () => new TicTacToeGame(fontFactory)),
             new("Tetris 1P", () => new TetrisGame()),
             new("Tetris Blitz", () => new TetrisGame(TetrisMode.Blitz)),

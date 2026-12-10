@@ -10,10 +10,4 @@
       <ProjectReference Include="..\core\Core\Core.csproj" />
     </ItemGroup>
 
-    <ItemGroup>
-      <None Remove="blitz.png" />
-      <EmbeddedResource Include="blitz.png" />
-      <None Remove="explode.png" />
-    </ItemGroup>
-
 </Project>

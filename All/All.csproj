@@ -32,8 +32,9 @@
       <ProjectReference Include="..\Othello\Othello.csproj" />
       <ProjectReference Include="..\PacMan\PacMan.csproj" />
       <ProjectReference Include="..\PacificWings\PacificWings.csproj" />
-      <ProjectReference Include="..\Pitstop\Pitstop.csproj" />
+      <ProjectReference Include="..\Undercut\Undercut.csproj" />
       <ProjectReference Include="..\Pong\Pong.csproj" />
+      <ProjectReference Include="..\Rallyquake\Rallyquake.csproj" />
       <ProjectReference Include="..\RallyX\RallyX.csproj" />
       <ProjectReference Include="..\RicochetTanks\RicochetTanks.csproj" />
       <ProjectReference Include="..\RootBeerTapper\RootBeerTapper.csproj" />
