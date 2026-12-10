@@ -94,6 +94,8 @@ internal sealed class Axolotl
     internal readonly int Gravity;
     internal float X, Y, SpeedY;
     internal int Facing, Walk, Protection, Cooldown;
+    // Ticks left of the foam puff at the mouth after blowing, and of the trail after a bounce.
+    internal int PuffTicks, TrailTicks;
     internal bool Grounded;
     internal bool Jump, Blow;
     internal Core.Buttons Held;
@@ -111,6 +113,7 @@ internal sealed class Axolotl
         Grounded = true;
         Protection = 60;
         Cooldown = 0;
+        PuffTicks = TrailTicks = 0;
         Jump = Blow = false;
     }
 }

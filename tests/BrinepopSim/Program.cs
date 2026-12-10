@@ -93,10 +93,65 @@ foreach (var hold in new[] { true, false })
     t.Step();
     chainView.Clear(); g.Draw(chainView); chainView.Snap("chain-popping");
     Check(!g.Bubbles.Contains(row[0]) && g.Bubbles.Contains(row[1]) && row[1].PopIn >= 0, "a touch pops one bubble and lights its neighbour");
-    t.Wait(11);
+    var chainMid = new Panel();
+    g.Draw(chainMid);
+    chainMid.Snap("chain-mid");
+    t.Wait(15);
     Check(row.All(b => !g.Bubbles.Contains(b)) && g.Bubbles.Contains(far), "the chain ripples down the row and stops at a gap");
     Check(g.Pearls.Select(x => x.Value).SequenceEqual(new[] { 100, 200, 400 }) && crabs.All(c => !g.Crabs.Contains(c)),
         "three crabs in one chain leave pearls worth 100, 200 and 400");
+}
+
+// --- High scores, extra hearts and the score readout ---
+{
+    var solo = new Table(BrinepopMode.Solo);
+    var coop = new Table(BrinepopMode.Coop);
+    Check(solo.Game.HighScoreKey == "brinepop-1p" && coop.Game.HighScoreKey == "brinepop-coop" &&
+          solo.Game.HighScoreTitle.Length <= 15 && coop.Game.HighScoreTitle.Length <= 15,
+        "1P and Co-op keep separate high-score tables");
+    var g = solo.Game;
+    var p = g.Players[0];
+    foreach (var c in g.Crabs) c.Trapped = true;  // parked
+    g.Pearls.Add(new Pearl(p.X, p.Y, 10000) { Age = 5 });
+    solo.Step();
+    Check(g.Score == 10000 && g.Hearts == 4 && g.ShownScore < g.Score, "10,000 points earns a heart, and the readout starts rolling up");
+    solo.Wait(30);
+    Check(g.ShownScore == g.Score, "the readout catches up within a second");
+    g.Pearls.Add(new Pearl(p.X, p.Y, 30000) { Age = 5 });
+    solo.Step();
+    Check(g.Hearts == BrinepopGame.MaxHearts && g.FinalScore == 40000, "hearts stop at five");
+    var hud = new Panel();
+    solo.Wait(30);
+    g.Draw(hud);
+    hud.Snap("hud");
+    Check(Enumerable.Range(20, 17).Any(x => Enumerable.Range(60, 4).Any(y => hud.Pixels[x, y] != Color.Empty)), "the score is drawn along the bottom edge");
+}
+
+// --- A quick clear earns a speed bonus, and the tide carries you to the next room ---
+{
+    var t = new Table(BrinepopMode.Coop);
+    var g = t.Game;
+    var p = g.Players[0];
+    var crab = g.Crabs.Single();
+    crab.Trapped = true;
+    var b = Table.FloatingBubble(g, p, 40, 30, crab);
+    t.Wait(60);
+    var expected = (g.HurryAt - g.RoomTicks - 1) / 30 * 20;
+    p.X = b.X; p.Y = b.Y; p.SpeedY = 0;
+    t.Step();
+    Check(g.Stage == Phase.Pickup && g.LastBonus == expected && g.Bonuses == expected && g.Score == expected,
+        $"clearing a room early pays 20 a second before the hurry-up (+{expected})");
+    while (g.Stage != Phase.Results) t.Step();
+    var tideView = new Panel();
+    float before = g.TideCover();
+    t.Wait(65);
+    g.Draw(tideView);
+    tideView.Snap("tide");
+    Check(before == 0 && g.TideCover() > 0.6f, "after the room-clear card the tide rises");
+    while (g.Stage != Phase.Intro) t.Step();
+    var full = g.TideCover();
+    t.Wait(31);
+    Check(g.Room == 1 && full > 0.95f && g.TideCover() == 0, "the next room starts under water and drains");
 }
 
 // --- Wrap-around through the floor gap ---
@@ -172,6 +227,14 @@ foreach (var seat in new[] { 0, 1 })
         unlucky.X = hazard.X; unlucky.Y = hazard.Y;
         loss.Step();
         Check(loss.Game.Hearts == remaining && unlucky.X == 7, "a free crab costs a heart and respawns the axolotl it hit");
+        if (remaining == 2)
+        {
+            loss.Wait(4);
+            var shatterView = new Panel();
+            loss.Game.Draw(shatterView);
+            shatterView.Snap("shatter");
+            Check(shatterView.Count(c => c == Color.FromArgb(144, 235, 102)) > 10, "the axolotl's own pixels fly apart where it was hit");
+        }
         if (remaining == 0) break;
         unlucky.X = hazard.X; unlucky.Y = hazard.Y;
         loss.Step();
@@ -306,7 +369,7 @@ foreach (var mode in new[] { BrinepopMode.Solo, BrinepopMode.Coop })
             for (int k = 0; k < 5; k++) { a.X = pearl.X; a.Y = pearl.Y; a.SpeedY = 0; campaign.Step(); }
             total += 100;
             popped++;
-            if (run.Score != total || run.Pearls.Count != 0) Check(false, $"{mode}: room {room + 1}: picking up the pearl scores it once");
+            if (run.Score != total + run.Bonuses || run.Pearls.Count != 0) Check(false, $"{mode}: room {room + 1}: picking up the pearl scores it once");
         }
         Console.WriteLine($"ok  {mode}: room {room + 1} {Grotto.Rooms[room].Name} cleared, {popped} crabs");
         for (int i = 0; i < 400 && run.Room == room && run.State == GameOverState.None; i++) campaign.Step();
@@ -314,7 +377,9 @@ foreach (var mode in new[] { BrinepopMode.Solo, BrinepopMode.Coop })
     }
     var won = mode == BrinepopMode.Coop ? GameOverState.TeamWins : GameOverState.Player1Wins;
     var crabsInAll = Grotto.Rooms.Sum(r => r.Crabs.Length);
-    Check(run.State == won && run.Score == 100 * crabsInAll && run.Hearts == 3, $"{mode}: clearing all {Grotto.Rooms.Length} rooms wins with the score kept");
+    Check(run.State == won && run.Score == 100 * crabsInAll + run.Bonuses && run.Bonuses > 0 && run.Hearts >= 3,
+        $"{mode}: clearing all {Grotto.Rooms.Length} rooms wins with the score kept ({run.Score}, of which {run.Bonuses} speed bonus)");
+    Check(run.FinalScore == run.Score, $"{mode}: the high-score table gets the final score");
 }
 
 // --- Mash both pads from spawn, drawing every frame ---
@@ -407,7 +472,7 @@ sealed class Table
     private double now;
     internal readonly BrinepopGame Game;
     private readonly Pad p1 = new(), p2 = new();
-    internal Table(BrinepopMode mode, int seed = 1) { Game = new BrinepopGame(mode, () => now, seed); Wait(75); }
+    internal Table(BrinepopMode mode, int seed = 1) { Game = new BrinepopGame(mode, () => now, seed); Wait(90); }
     internal void Step(Buttons buttons1 = Buttons.None, Buttons buttons2 = Buttons.None,
         JoystickDirection stick = JoystickDirection.None, JoystickDirection stick2 = JoystickDirection.None)
     {
@@ -439,6 +504,7 @@ sealed class Pad : IPlayerConsole
 sealed class Panel : IDisplay
 {
     internal readonly Color[,] Pixels = new Color[64, 64];
+    internal int Count(Func<Color, bool> match) { int n = 0; foreach (var c in Pixels) if (match(c)) n++; return n; }
     public int Width => 64;
     public int Height => 64;
     public void Clear() => Array.Clear(Pixels);

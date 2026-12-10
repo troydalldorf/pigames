@@ -68,7 +68,9 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
         Whirlpool = null;
         hurryBanner = 0;
         Stage = Phase.Intro;
-        phaseTicks = Room == 0 ? 75 : 42;
+        // The tide drains for the first second, then the room's card shows.
+        phaseTicks = Room == 0 ? 90 : 60;
+        introLength = phaseTicks;
     }
 
     public void HandleInput(IPlayerConsole console) => ReadConsole(console, Players[0]);
@@ -117,10 +119,9 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
     {
         if (State != GameOverState.None) return;
         tick++;
-        foam.Update();
-        foreach (var note in notes) note.Update();
-        foreach (var ring in rings) ring.Update();
-        rings.RemoveAll(r => !r.Active);
+        TickEffects();
+        // A big chain freezes the action for a beat; the effects keep moving.
+        if (hitStop.Consume()) return;
 
         if (Stage == Phase.Intro)
         {
@@ -141,6 +142,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
         if (Stage == Phase.Playing)
         {
             Hurry();
+            TickAmbience();
             MoveCrabs();
             AdvanceBubbles();
             TouchBubbles();
@@ -151,7 +153,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
                 var hitByCrab = Crabs.Any(c => !c.Trapped && Touching(player, c.X, c.Y, 4));
                 var hitByUndertow = Whirlpool != null && Touching(player, Whirlpool.X, Whirlpool.Y, 4);
                 if (!hitByCrab && !hitByUndertow) continue;
-                foam.Burst(player.X - 2, player.Y - 2, 5, 5, PlayerColor(player), 14);
+                ShatterPlayer(player);
                 player.Respawn();
                 // A lost heart sends the Undertow away and restarts the room's clock; angry crabs stay angry.
                 SendUndertowAway();
@@ -164,6 +166,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
                 // Leftover bubbles fizz away so the pearls are easy to reach.
                 foreach (var b in Bubbles) Fizz(b);
                 Bubbles.Clear();
+                AwardSpeedBonus();
                 Stage = Phase.Pickup;
                 phaseTicks = 60;
             }
@@ -176,16 +179,23 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
     {
         if (p.Protection > 0) p.Protection--;
         if (p.Cooldown > 0) p.Cooldown--;
+        if (p.PuffTicks > 0) p.PuffTicks--;
         if (p.Walk != 0) p.Facing = p.Walk;
         var inWall = p.Y < Grotto.Top || p.Y > Grotto.Bottom;
         p.X = Slide(p.X, 1.1f * p.Walk, inWall);
         if (p.Jump && p.Grounded) p.SpeedY = -3.2f * p.Gravity;
         p.Jump = false;
         p.Y = Fall(p.X, p.Y, ref p.SpeedY, p.Gravity, Grotto.PlayerFeet, out p.Grounded);
+        if (p.TrailTicks > 0)
+        {
+            p.TrailTicks--;
+            trails.Add((int)MathF.Round(p.X) - 2, (int)MathF.Round(p.Y) - 3, 5, 7, PlayerColor(p), 6);
+        }
         if (p.Blow && p.Cooldown == 0 && Stage == Phase.Playing && !inWall && Bubbles.Count < MaxBubbles)
         {
             Bubbles.Add(new Bubble(p));
             p.Cooldown = 9;
+            p.PuffTicks = 5;
         }
         p.Blow = false;
     }
@@ -375,6 +385,8 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
                     p.SpeedY = -3.4f * p.Gravity;
                     p.Grounded = false;
                     b.Flash = 4;
+                    p.TrailTicks = 8;
+                    rings.Add(new Ring(b.X, b.Y, 0.8f, 4) { Color = Foam, AltColor = Color.White });
                     break;
                 }
                 if (across <= 4 && Math.Abs(p.Y - b.Y) <= 4)
@@ -398,8 +410,9 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
     {
         Bubbles.Remove(b);
         var chain = b.Chain!;
-        foam.Burst(b.X - 3, b.Y - 3, 7, 7, Foam, 8);
-        rings.Add(new Ring(b.X, b.Y, 1.4f, 6) { Color = Foam, AltColor = Color.White });
+        // The bubble's own rim flies apart, pixel by pixel.
+        PopRim(b.X, b.Y, b.Floating ? 3 : 2, 0.7f, Foam, 9);
+        rings.Add(new Ring(b.X, b.Y, 1.4f, 6) { Color = ColorFx.Dim(Foam, 0.5f), AltColor = Foam });
         if (b.Catch != null)
         {
             Crabs.Remove(b.Catch);
@@ -407,7 +420,13 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
             chain.Crabs++;
             Pearls.Add(new Pearl(b.X, b.Y, value));
             foam.Burst(b.X - 2, b.Y - 1, 5, 3, CrabRed, 6);
-            if (chain.Crabs > 1) Note(chain.Popper, "X" + (1 << (chain.Crabs - 1)), b.X, b.Y, Gold);
+            if (chain.Crabs > 1)
+            {
+                Note(chain.Popper, "X" + (1 << (chain.Crabs - 1)), b.X, b.Y, Gold);
+                shake.Start(4 + 2 * chain.Crabs, chain.Crabs >= 4 ? 2 : 1);
+                Edge(Gold, 6 + 2 * chain.Crabs);
+            }
+            if (chain.Crabs >= 3) hitStop.Trigger(3);
         }
         foreach (var o in Bubbles)
         {
@@ -417,7 +436,8 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
         }
     }
 
-    private void Fizz(Bubble b) => foam.Burst(b.X - 2, b.Y - 2, 5, 5, ColorFx.Dim(Foam, 0.5f), 4);
+    // An expired bubble just sags apart, slowly and dimly.
+    private void Fizz(Bubble b) => PopRim(b.X, b.Y, b.Floating ? 3 : 2, 0.25f, ColorFx.Dim(Foam, 0.45f), 8);
 
     private static bool Touching(Axolotl p, float x, float y, int reach) =>
         Math.Abs(p.X - x) <= reach && Math.Abs(p.Y - y) <= reach;
@@ -431,9 +451,11 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
             var collector = pearl.Age >= 5 ? Players.FirstOrDefault(p => Touching(p, pearl.X, pearl.Y, 5)) : null;
             if (collector != null)
             {
-                Score += pearl.Value;
+                AddScore(pearl.Value);
                 Note(collector, "+" + pearl.Value, pearl.X, pearl.Y, Color.White);
-                foam.Burst(pearl.X - 1, pearl.Y - 1, 3, 3, Gold, 6);
+                // Gold flies off the pearl into this seat's score readout.
+                var (toX, toY) = ScoreSpot(collector);
+                foam.Fling(pearl.X, pearl.Y, toX, toY, Gold, 5, spread: 3, altColor: Color.White);
                 Pearls.RemoveAt(i);
             }
             else if (pearl.Age >= Pearl.Life) Pearls.RemoveAt(i);
