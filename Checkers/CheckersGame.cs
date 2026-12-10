@@ -1,279 +1,213 @@
 using System.Drawing;
 using Checkers.Bits;
 using Core;
-using Core.Display;
-using Core.Display.Sprites;
 using Core.Fonts;
+using Core.Inputs;
 
 namespace Checkers;
 
-public class CheckersGame : IDuoPlayableGameElement
+public enum CheckersMode { Versus, VsComputer }
+
+public partial class CheckersGame : IDuoPlayableGameElement, IOwnButtonLights
 {
-    private const int BoardSize = 8;
-    private const int CellSize = 8;
-    private const int Padding = 0;
+    private const int SlideMs = 250;
+    private readonly CheckersMode mode;
+    private readonly Func<long> clock;
+    private readonly Dictionary<string, int> repetitions = new();
+    private readonly Buttons?[] shownLights = new Buttons?[3];
+    private readonly long[] refreshLightsAt = new long[3];
+    private CheckersBoard board;
+    private Point cursor;
+    private Point? selected;
+    private Buttons previousButtons;
+    private JoystickDirection heldStick;
+    private long repeatAt;
+    private long bumpUntil;
+    private long computerAt;
+    private Task<Move>? thinking;
+    private Move? computerMove;
+    private Slide? slide;
+    private GameOverState outcome;
 
-    private CheckerPiece[,] board;
-    private CheckerPiece selectedPiece;
-    private bool isPlayer1Turn;
-    private int cursorX;
-    private int cursorY;
-    private readonly ISprite pieces;
+    private sealed record Slide(Move Move, CheckerPiece Piece, CheckerPiece Captured, long Start);
 
-    public CheckersGame(IFontFactory fontFactory)
+    public CheckersGame(IFontFactory fontFactory) : this(CheckersMode.Versus) { }
+
+    public CheckersGame(CheckersMode mode = CheckersMode.Versus)
+        : this(mode, new CheckersBoard(), () => Environment.TickCount64) { }
+
+    internal CheckersGame(CheckersMode mode, CheckersBoard board, Func<long> clock)
     {
-        var image = SpriteImage.FromResource("c4.png", new Point(1, 1));
-        pieces = image.GetSpriteAnimation(1, 1, 8, 8, 5, 1);
-        
-        InitializeBoard();
+        this.mode = mode;
+        this.clock = clock;
+        this.board = board;
+        repetitions[board.RepetitionKey()] = 1;
+        cursor = board.Moves[0].From;
     }
 
-    private void InitializeBoard()
-    {
-        board = new CheckerPiece[BoardSize, BoardSize];
-        isPlayer1Turn = true;
+    internal CheckersBoard Board => board;
+    public GameOverState State { get; private set; }
+    private bool ComputerTurn => mode == CheckersMode.VsComputer && board.Turn == 2;
+    private bool Ready => slide == null && outcome == GameOverState.None;
 
-        for (int y = 0; y < BoardSize; y++)
-        {
-            for (int x = 0; x < BoardSize; x++)
-            {
-                if ((x + y) % 2 == 1)
-                {
-                    if (y < 3)
-                    {
-                        board[x, y] = new CheckerPiece(false, false, x, y);
-                    }
-                    else if (y > 4)
-                    {
-                        board[x, y] = new CheckerPiece(true, false, x, y);
-                    }
-                }
-            }
-        }
+    public void HandleInput(IPlayerConsole console) => ReadSeat(1, console);
+
+    public void Handle2PInput(IPlayerConsole console)
+    {
+        if (mode == CheckersMode.Versus) ReadSeat(2, new PlayerConsoleInversionDecorator(console));
+        else ShowLights(2, console, Buttons.None);
     }
 
-
-    public void HandleInput(IPlayerConsole player1Console)
+    private void ReadSeat(int player, IPlayerConsole console)
     {
-        var direction = player1Console.ReadJoystick();
-        var buttons = player1Console.ReadButtons();
-
-        if (!isPlayer1Turn)
+        if (player != board.Turn || outcome != GameOverState.None)
         {
+            ShowLights(player, console, Buttons.None);
             return;
         }
 
-        HandlePlayerInput(direction, buttons, true);
+        var buttons = console.ReadButtons();
+        var pressed = buttons & ~previousButtons;
+        previousButtons = buttons;
+        if (Ready)
+        {
+            MoveCursor(console.ReadJoystick());
+            if (pressed.IsBluePushed()) Blue();
+            else if (pressed.IsGreenPushed()) Green();
+        }
+
+        var lights = Buttons.None;
+        if (Ready && player == board.Turn)
+        {
+            lights = Buttons.Blue;
+            if (CanPick(cursor) || board.Moves.Any(m => m.From == selected && m.To == cursor))
+                lights |= Buttons.Green;
+        }
+        ShowLights(player, console, lights);
     }
 
-    public void Handle2PInput(IPlayerConsole player2Console)
+    private void ShowLights(int player, IPlayerConsole console, Buttons lights)
     {
-        var direction = player2Console.ReadJoystick();
-        var buttons = player2Console.ReadButtons();
+        var now = clock();
+        if (shownLights[player] == lights && now < refreshLightsAt[player]) return;
+        console.LightButtons(false, lights.IsGreenPushed(), lights.IsBluePushed(), false);
+        shownLights[player] = lights;
+        refreshLightsAt[player] = now + 600;
+    }
 
-        if (isPlayer1Turn)
+    private void MoveCursor(JoystickDirection stick)
+    {
+        var now = clock();
+        var changed = stick != heldStick;
+        heldStick = stick;
+        if (stick == JoystickDirection.None || (!changed && now < repeatAt)) return;
+        repeatAt = now + (changed ? 320 : 130);
+        var dx = stick.IsLeft() ? -1 : stick.IsRight() ? 1 : 0;
+        var dy = stick.IsUp() ? -1 : stick.IsDown() ? 1 : 0;
+        if (selected is not Point from)
         {
+            cursor = new(Math.Clamp(cursor.X + dx, 0, 7), Math.Clamp(cursor.Y + dy, 0, 7));
             return;
         }
 
-        HandlePlayerInput(direction, buttons, false);
+        // Aim from the piece. A single push can switch landing squares even on a long jump.
+        var destinations = board.Moves.Where(m => m.From == from &&
+            (dx == 0 || Math.Sign(m.To.X - from.X) == dx) &&
+            (dy == 0 || Math.Sign(m.To.Y - from.Y) == dy));
+        cursor = destinations.OrderBy(m => Math.Abs(m.To.X - cursor.X) + Math.Abs(m.To.Y - cursor.Y))
+            .Select(m => m.To).FirstOrDefault(cursor);
     }
 
-    private void HandlePlayerInput(JoystickDirection direction, Buttons buttons, bool isPlayer1)
+    private bool CanPick(Point p) => board.MustContinue == null && board.Moves.Any(m => m.From == p);
+
+    private void Green()
     {
-        int dx = 0, dy = 0;
-        switch (direction)
+        foreach (var move in board.Moves)
         {
-            case JoystickDirection.Up:
-                dy = -1;
-                break;
-            case JoystickDirection.Down:
-                dy = 1;
-                break;
-            case JoystickDirection.Left:
-                dx = -1;
-                break;
-            case JoystickDirection.Right:
-                dx = 1;
-                break;
+            if (move.From != selected || move.To != cursor) continue;
+            Play(move);
+            return;
         }
-
-        var newX = cursorX + dx;
-        var newY = cursorY + dy;
-
-        if (newX >= 0 && newX < BoardSize && newY >= 0 && newY < BoardSize)
+        if (CanPick(cursor))
         {
-            cursorX = newX;
-            cursorY = newY;
+            selected = cursor;
+            cursor = board.Moves.First(m => m.From == selected).To;
         }
-
-        if (buttons == Buttons.Green)
-        {
-            var piece = board[cursorX, cursorY];
-            if (piece != null && piece.IsPlayer1 == isPlayer1)
-            {
-                selectedPiece = piece;
-            }
-            else if (selectedPiece != null)
-            {
-                TryToMovePiece(isPlayer1);
-            }
-        }
-        else if (buttons == Buttons.Blue)
-        {
-            selectedPiece = null;
-        }
+        else bumpUntil = clock() + 200;
     }
 
-    private void TryToMovePiece(bool isPlayer1)
+    private void Blue()
     {
-        int dxMove = Math.Abs(cursorX - selectedPiece.X);
-        int dyMove = cursorY - selectedPiece.Y;
-        bool simpleMove = (dxMove == 1 && Math.Abs(dyMove) == 1 && board[cursorX, cursorY] == null) && 
-                          ((isPlayer1 && dyMove < 0) || (!isPlayer1 && dyMove > 0));
-        bool validMove = simpleMove || (dxMove == 2 && Math.Abs(dyMove) == 2);
-
-        if (validMove)
+        if (selected is Point from && board.MustContinue == null)
         {
-            bool isCaptureMove = dxMove == 2;
-            int captureX = (cursorX + selectedPiece.X) / 2;
-            int captureY = (cursorY + selectedPiece.Y) / 2;
-
-            if (isCaptureMove && board[captureX, captureY]?.IsPlayer1 != isPlayer1)
-            {
-                board[captureX, captureY] = null; // Remove the captured piece
-                selectedPiece.HasCaptured = true; // Set flag for multi-jump move
-            }
-            else if (isCaptureMove)
-            {
-                // Invalid capture move
-                return;
-            }
-
-            board[selectedPiece.X, selectedPiece.Y] = null;
-            selectedPiece.X = cursorX;
-            selectedPiece.Y = cursorY;
-            board[cursorX, cursorY] = selectedPiece;
-
-            if (cursorY == 0 || cursorY == BoardSize - 1)
-            {
-                selectedPiece.IsKing = true;
-            }
-
-            if (isCaptureMove && CanCaptureAgain(selectedPiece, isPlayer1))
-            {
-                // Allow multiple captures
-                return;
-            }
-
-            // Reset the HasCaptured flag if the piece did not make a capture
-            if (!isCaptureMove)
-            {
-                selectedPiece.HasCaptured = false;
-            }
-
-            selectedPiece = null;
-            isPlayer1Turn = !isPlayer1Turn;
-
-            if (IsGameOver())
-            {
-                Console.WriteLine("Game over!");
-            }
+            cursor = from;
+            selected = null;
+            return;
         }
+        var targets = board.MustContinue != null
+            ? board.Moves.Select(m => m.To).ToList()
+            : board.Moves.Select(m => m.From).Distinct().ToList();
+        cursor = targets[(targets.IndexOf(cursor) + 1) % targets.Count];
     }
 
-
-    private bool CanCaptureAgain(CheckerPiece piece, bool isPlayer1)
+    private void Play(Move move)
     {
-        int[] directions = { -1, 1 };
-        foreach (int dx in directions)
+        var piece = board[move.From];
+        var now = clock();
+        slide = new(move, piece, move.IsJump ? board[move.Middle] : default, now);
+        board = board.After(move);
+        selected = board.MustContinue;
+        heldStick = JoystickDirection.None;
+        bumpUntil = 0;
+
+        if (board.Moves.Count == 0)
+            outcome = piece.Player == 1 ? GameOverState.Player1Wins :
+                mode == CheckersMode.VsComputer ? GameOverState.EndOfGame : GameOverState.Player2Wins;
+        else if (selected != null)
+            cursor = board.Moves[0].To;
+        else
         {
-            foreach (int dy in directions)
-            {
-                int x = piece.X + dx * 2;
-                int y = piece.Y + dy * 2;
-                int captureX = piece.X + dx;
-                int captureY = piece.Y + dy;
-
-                if (x >= 0 && x < BoardSize && y >= 0 && y < BoardSize)
-                {
-                    CheckerPiece targetPiece = board[x, y];
-                    CheckerPiece capturePiece = board[captureX, captureY];
-
-                    if (targetPiece == null && capturePiece?.IsPlayer1 != isPlayer1)
-                    {
-                        if (piece.IsKing == true || (isPlayer1 && dy > 0) || (!isPlayer1 && dy < 0))
-                        {
-                            return true;
-                        }
-                    }
-                }
-            }
+            // Captures and forward man moves can never revisit a previous position.
+            if (move.IsJump || !piece.IsKing) repetitions.Clear();
+            var key = board.RepetitionKey();
+            repetitions[key] = repetitions.GetValueOrDefault(key) + 1;
+            if (repetitions[key] >= 3 || board.QuietTurns >= 80) outcome = GameOverState.Draw;
+            cursor = board.Moves.MinBy(m => Math.Abs(m.From.X - move.To.X) + Math.Abs(m.From.Y - move.To.Y)).From;
+            previousButtons = Buttons.Green | Buttons.Blue;
         }
 
-        return false;
-    }
-
-    private bool IsGameOver()
-    {
-        int player1Pieces = 0;
-        int player2Pieces = 0;
-
-        for (int y = 0; y < BoardSize; y++)
-        {
-            for (int x = 0; x < BoardSize; x++)
-            {
-                CheckerPiece piece = board[x, y];
-                if (piece != null)
-                {
-                    if (piece.IsPlayer1)
-                    {
-                        player1Pieces++;
-                    }
-                    else
-                    {
-                        player2Pieces++;
-                    }
-                }
-            }
-        }
-
-        return player1Pieces == 0 || player2Pieces == 0;
+        computerAt = now + SlideMs + 300;
     }
 
     public void Update()
     {
-        // Add game logic/movement here
-    }
-
-    public void Draw(IDisplay display)
-    {
-        for (var y = 0; y < BoardSize; y++)
+        var now = clock();
+        if (slide != null && now - slide.Start >= SlideMs)
         {
-            for (var x = 0; x < BoardSize; x++)
+            if (outcome != GameOverState.None)
             {
-                var xPos = x * CellSize + Padding;
-                var yPos = y * CellSize + Padding;
-
-                var cellColor = (x + y) % 2 == 0 ? Color.Black : Color.FromArgb(20, 20, 20);
-                display.DrawRectangle(xPos, yPos, CellSize, CellSize, cellColor, cellColor);
-                
-                // cursor
-                if (x == cursorX && y == cursorY)
-                {
-                    var cursorColor = isPlayer1Turn ? Color.Red : Color.Blue;
-                    display.DrawRectangle(cursorX * CellSize, cursorY * CellSize, CellSize, CellSize, cursorColor);
-                }
-
-                var piece = board[x, y];
-                if (piece != null)
-                {
-                    var pieceColor = (piece.IsPlayer1 ? 2 : 1) + (selectedPiece == piece ? 2 : 0);
-                    this.pieces.Draw(display, xPos, yPos, pieceColor);
-                }
+                if (now - slide.Start >= SlideMs + 1300) State = outcome;
+                return;
             }
+            slide = null;
+        }
+        if (!Ready || !ComputerTurn) return;
+
+        if (computerMove == null)
+        {
+            var position = board;
+            thinking ??= Task.Run(() => CheckersAi.Choose(position));
+            if (!thinking.IsCompleted || now < computerAt) return;
+            computerMove = thinking.GetAwaiter().GetResult();
+            thinking = null;
+            selected = computerMove.Value.From;
+            cursor = computerMove.Value.To;
+            computerAt = now + 350;
+        }
+        else if (now >= computerAt)
+        {
+            Play(computerMove.Value);
+            computerMove = null;
         }
     }
-
-    public GameOverState State => GameOverState.None;
 }
