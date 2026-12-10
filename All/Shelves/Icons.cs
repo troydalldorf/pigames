@@ -326,6 +326,29 @@ public static class Icons
             g.R(10, py, 4, 3, "#ff7aa2"); g.S(12, py + 1, "#ffffff"); g.S(13, py + 1, "#1a1030");
             g.R(11, py + 3, 2, 1, "#c9d1dc");
         },
+        ["Rivetrun"] = (g, t) =>
+        {
+            // Nib the otter sprints across scrolling scrap at dusk, Overdrive trail behind, a rivet flying ahead.
+            for (var y = 0; y < 24; y++) g.R(0, y, 24, 1, y < 10 ? "#1a0f22" : y < 17 ? "#2a1420" : "#3a1c16");
+            g.C(17, 11, 3, "#5a2814");
+            var scroll = F(t * 14) % 8;
+            for (var x = 0; x < 24; x++)
+            {
+                var h = 3 + (x + scroll) % 8 / 3;
+                g.R(x, 20 - h, 1, h, "#2e2026");
+            }
+            g.R(0, 20, 24, 4, "#3a3640"); g.L(0, 20, 23, 20, "#77707e");
+            for (var x = -scroll; x < 24; x += 8) g.S(x + 3, 22, "#56505e");
+            var bob = F(t * 8) % 2;
+            for (var k = 1; k <= 3; k++) g.R(8 - k * 3, 14 + bob, 2, 4, k == 1 ? "#a8520e" : k == 2 ? "#6a340a" : "#3a1c08");
+            g.R(8, 14 + bob, 4, 4, "#96603a"); g.R(9, 12 + bob, 3, 2, "#96603a");
+            g.S(11, 13 + bob, "#3cd2dc"); g.S(12, 13 + bob, "#3cd2dc"); g.S(11, 15 + bob, "#ebcd96");
+            g.R(12, 16 + bob, 2, 1, "#afafbe"); g.S(7, 17 + bob, "#5a371c");
+            g.S(9, 18 + bob, "#5a371c"); g.S(11, 18 + bob, "#5a371c");
+            var sx = 14 + F(t * 30) % 10;
+            g.S(sx, 16 + bob, "#ffebaa"); g.S(sx - 1, 16 + bob, "#8a7a50");
+            g.S(20, 6, "#e6b93c"); g.S(4, 4, "#e6b93c");
+        },
         ["Lanternfall"] = (g, t) =>
         {
             g.R(0, 0, 24, 24, "#0a0812");
