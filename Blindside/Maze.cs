@@ -23,7 +23,13 @@ public sealed class Maze
         var fromA = DistancesFrom(a.X, a.Y);
         var b = open.MaxBy(t => fromA[t.X, t.Y]);
         Spawns = new[] { a, b };
+        PadSpots = rooms.Distinct().Where(r => r != a && r != b).ToArray();
     }
+
+    /// <summary>Room centres, where gadget pads sit.</summary>
+    public (int X, int Y)[] PadSpots { get; }
+
+    private readonly List<(int X, int Y)> rooms = new();
 
     /// <summary>Two floor tiles as far apart as the maze allows, one per player.</summary>
     public (int X, int Y)[] Spawns { get; }
@@ -127,6 +133,7 @@ public sealed class Maze
             for (int j = 0; j < 3; j++)
                 for (int i = 0; i < 3; i++)
                     tiles[x + i, y + j] = 0;
+            rooms.Add((x + 1, y + 1));
         }
 
         for (int y = 0; y < Size; y++)

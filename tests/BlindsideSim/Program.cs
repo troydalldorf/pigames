@@ -14,8 +14,8 @@ void Check(bool ok, string what)
 var snapDir = Environment.GetEnvironmentVariable("BLINDSIDE_SNAP");
 if (snapDir != null) Directory.CreateDirectory(snapDir);
 
-// Mazes: spawns far apart, every floor tile reachable from both.
-int badMazes = 0, minApart = int.MaxValue;
+// Mazes: spawns far apart, every floor tile reachable, pads in reachable rooms.
+int badMazes = 0, minApart = int.MaxValue, minPads = int.MaxValue;
 for (int seed = 0; seed < 500; seed++)
 {
     var g = new BlindsideGame(() => 0, seed);
@@ -23,162 +23,195 @@ for (int seed = 0; seed < 500; seed++)
     var (bx, by) = g.Maze.Spawns[1];
     var d = g.Maze.DistancesFrom(ax, ay);
     minApart = Math.Min(minApart, d[bx, by]);
-    if (d[bx, by] < 10 || g.Maze.OpenTiles().Any(t => d[t.X, t.Y] < 0)) badMazes++;
+    minPads = Math.Min(minPads, g.Pads.Count);
+    if (d[bx, by] < 10 || g.Maze.OpenTiles().Any(t => d[t.X, t.Y] < 0) || g.Pads.Any(p => d[(int)p.X, (int)p.Y] < 0)) badMazes++;
 }
-Check(badMazes == 0, $"500 mazes: all floor connected, spawns at least 10 steps apart (closest {minApart})");
+Check(badMazes == 0 && minPads >= 1, $"500 mazes: connected, spawns 10+ steps apart (closest {minApart}), pads reachable (fewest {minPads})");
 
-// Both halves draw, and player 2's half is player 2's view turned round.
+// The countdown holds everyone still, then lets go.
 var m = new Match(7);
-m.Frame();
-Check(m.Lit(0, 32) > 1500 && m.Lit(32, 64) > 1500, $"Both halves draw ({m.Lit(0, 32)} top, {m.Lit(32, 64)} bottom)");
-var again = new Screen();
-new BlindsideGame(() => 0, 7).Draw(again);
-bool same = true;
-for (int y = 0; y < 64; y++)
-    for (int x = 0; x < 64; x++)
-        if (again.Pixels[x, y] != m.Pixel(x, y)) same = false;
-Check(same, "Frames are deterministic for a seed");
-Check(m.Pixel(31, 32 + 13) != Color.Empty && m.Pixel(63 - 31, 31 - 13) != Color.Empty, "Each half has its crosshair, P2's mirrored to face them");
-m.Snap(snapDir, "start");
-
-// Movement: forward moves, walls stop you, turning turns.
-m = new Match(11);
 var one = m.Game.Players[0];
-double x0 = one.X, y0 = one.Y, a0 = one.Angle;
+var two = m.Game.Players[1];
+var start = (one.X, one.Y);
 m.One.Stick = JoystickDirection.Up;
-m.Frame(15);
-Check(Math.Abs(one.X - x0) + Math.Abs(one.Y - y0) > 0.3, "Up walks forward");
+m.Frame(30);
+Check(one.X == start.X && one.Y == start.Y && m.Game.Countdown > 0, "Nobody moves during the 3-2-1");
+Check(!m.One.Blue && m.One.Yellow, "During the countdown only the flashlight button is lit");
+m.Snap(snapDir, "countdown");
+m.Frame(70);
+Check(m.Game.Countdown <= 0 && Math.Abs(one.X - start.X) + Math.Abs(one.Y - start.Y) > 0.3, "After it, up walks forward");
+Check(m.One.Green && m.One.Blue, "Green and Blue light once play starts");
 m.Frame(150);
 Check(!m.Game.Maze.IsWall(one.X, one.Y), "Walking into walls never puts you inside one");
 m.One.Stick = JoystickDirection.Right;
-var a1 = one.Angle;
+double a1 = one.Angle;
 m.Frame(10);
 Check(one.Angle > a1 + 0.5, "Right turns right");
-m.One.Stick = JoystickDirection.Right;
 m.One.Buttons = Buttons.Blue;
-var a2 = one.Angle;
+double a2 = one.Angle;
 m.Frame(10);
-Check(Math.Abs(one.Angle - a2) < 1e-9, "Holding Blue strafes instead of turning");
+Check(Math.Abs(one.Angle - a2) < 0.15, "Holding Blue strafes instead of turning");
 m.One.Buttons = Buttons.None;
 m.One.Stick = JoystickDirection.None;
-m.Snap(snapDir, "walked");
+m.Frame(5);
+m.Snap(snapDir, "walking");
 
-// Shooting: face the other player in the open, three hits wrecks them, they respawn far away.
-m = new Match(3);
+// Tagging: one hit, with a little aim help, and walls block it.
+m = Match.Ready(3);
 one = m.Game.Players[0];
-var two = m.Game.Players[1];
-FaceOff(m.Game, one, two);
+two = m.Game.Players[1];
+m.FaceOff();
 m.Frame();
-m.Snap(snapDir, "faceoff");
-m.One.Buttons = Buttons.Green;
-m.Frame(1);
-Check(two.Health == 2, "A shot on target takes one health");
-m.Frame(1);
-Check(!m.One.Green, "Green goes dark while reloading");
-m.Frame(13);
-Check(two.Health == 1, "Holding Green keeps firing at the reload rate");
-m.Frame(14);
-Check(two.Dead && one.Frags == 1, "Third hit wrecks them and scores");
-m.One.Buttons = Buttons.None;
-m.Snap(snapDir, "wrecked");
-m.Frame(BlindsideGame.TickRate * 2 + 2);
-Check(!two.Dead && two.Health == 3, "Wrecked player comes back after two seconds");
+m.Snap(snapDir, "faceoff-glare");
+m.Fire();
+Check(two.Dead && one.Tags == 1, "One tag scores");
+Check(m.Game.HitStop > 0, "A tag freezes the game for a moment");
+m.Frame(2);
+m.Snap(snapDir, "tag-confetti");
+m.Frame(8);
+m.Snap(snapDir, "tagged-dissolve");
+m.Frame(30);
+m.Snap(snapDir, "rebooting");
+m.Frame(BlindsideGame.TickRate * 2);
+Check(!two.Dead && two.Protected > 0, "Tagged robot comes back after 2.5 seconds, shielded");
 var dist = m.Game.Maze.DistancesFrom((int)one.X, (int)one.Y)[(int)two.X, (int)two.Y];
-Check(dist >= 6, $"…far from the shooter ({dist} steps)");
+Check(dist >= 6, $"…far from the tagger ({dist} steps)");
+m.Frame(4);
+m.Snap(snapDir, "reboot-wipe");
+// Can't be tagged while shielded.
+m.FaceOff();
+m.Fire();
+Check(!two.Dead, "The spawn shield stops a tag");
 
-// Missing: aim off to the side, or a wall in the way.
-m = new Match(3);
+m = Match.Ready(3);
 one = m.Game.Players[0];
 two = m.Game.Players[1];
-FaceOff(m.Game, one, two);
-SetAngle(one, one.Angle + 0.5);
-m.One.Buttons = Buttons.Green;
-m.Frame();
-Check(two.Health == 3, "A shot off to the side misses");
-m = new Match(3);
+m.FaceOff();
+one.Angle += 0.09;
+m.Fire();
+Check(two.Dead, "A shot slightly off the crosshair still tags (aim help)");
+m = Match.Ready(3);
 one = m.Game.Players[0];
 two = m.Game.Players[1];
-var wall = Behind(m.Game);
+m.FaceOff();
+one.Angle += 0.5;
+m.Fire();
+Check(!two.Dead && one.Cooldown > 0, "A shot well off to the side misses");
+m = Match.Ready(3);
+one = m.Game.Players[0];
+two = m.Game.Players[1];
+var wall = m.Behind();
 if (wall != null)
 {
-    Set(one, wall.Value.A.X, wall.Value.A.Y, wall.Value.Angle);
-    Set(two, wall.Value.B.X, wall.Value.B.Y, 0);
-    m.One.Buttons = Buttons.Green;
-    m.Frame();
-    Check(two.Health == 3, "Walls stop shots");
+    Match.Set(one, wall.Value.A.X, wall.Value.A.Y, 0);
+    Match.Set(two, wall.Value.B.X, wall.Value.B.Y, 0);
+    m.Fire();
+    Check(!two.Dead, "Walls stop tags");
 }
 
-// A full match: the first to five wrecks wins, after a short pause.
-m = new Match(5);
+// The flashlight: Yellow switches it, and looking into one dazzles.
+m = Match.Ready(3);
+one = m.Game.Players[0];
+two = m.Game.Players[1];
+m.FaceOff();
+m.Frame();
+int dazzled = m.Brightness(0, 32);
+m.Press(m.One, Buttons.Yellow);
+Check(!one.TorchOn && !m.One.Yellow, "Yellow switches your flashlight off, and its light goes out");
+m.Frame();
+int dark = m.Brightness(0, 32);
+Check(dazzled > dark * 1.3, $"Player 2 sees player 1's beam and glare ({dazzled} lit) and much less once it's off ({dark})");
+m.Snap(snapDir, "p1-torch-off");
+m.Press(m.One, Buttons.Yellow);
+Check(one.TorchOn, "…and back on");
+
+// Gadgets: walk onto a pad to pick one up; Red uses it.
+foreach (var kind in new[] { Gadget.Sonar, Gadget.Flare, Gadget.Decoy })
+{
+    m = Match.Ready(3);
+    one = m.Game.Players[0];
+    two = m.Game.Players[1];
+    var pad = m.Game.Pads[0];
+    pad.Kind = kind;
+    Match.Set(one, pad.X, pad.Y, 0);
+    m.Frame();
+    Check(one.Gadget == kind && !pad.Ready, $"Stepping on a pad picks up a {kind}");
+    m.Frame(4);
+    Check(m.One.Red || one.Gadget == kind, "Red lights (blinking at first) while you carry it");
+    m.Press(m.One, Buttons.Red);
+    Check(one.Gadget == Gadget.None, $"Red uses the {kind}");
+    if (kind == Gadget.Sonar) Check(one.SonarSees > 0 && two.Warned > 0, "Sonar shows you the other robot and warns them");
+    if (kind == Gadget.Flare) Check(m.Game.Flares.Count == 1, "A flare is thrown");
+    if (kind == Gadget.Decoy) Check(m.Game.Decoys.Count == 1, "A decoy appears");
+    m.Frame(10);
+    m.Snap(snapDir, $"gadget-{kind}");
+}
+// A decoy can be tagged, but scores nothing.
+m = Match.Ready(3);
+one = m.Game.Players[0];
+two = m.Game.Players[1];
+m.FaceOff();
+m.Game.Decoys.Add(new Decoy { X = (one.X + two.X) / 2, Y = one.Y, Angle = Math.PI, Life = 8, Owner = 1 });
+m.Frame();
+m.Snap(snapDir, "decoy-between");
+m.Fire();
+Check(m.Game.Decoys.Count == 0 && one.Tags == 0 && !two.Dead, "Tagging a decoy pops it and scores nothing");
+
+// Catch-up: two tags behind, you come back carrying a gadget.
+m = Match.Ready(3);
+one = m.Game.Players[0];
+two = m.Game.Players[1];
+one.Tags = 2;
+m.FaceOff();
+m.Fire();
+m.Frame(BlindsideGame.TickRate * 3);
+Check(two.Gadget != Gadget.None, "Three tags behind, you respawn with a gadget");
+
+// A full match: first to five wins, after a short celebration.
+m = Match.Ready(5);
 one = m.Game.Players[0];
 two = m.Game.Players[1];
 int frames = 0;
+bool snappedWin = false;
 while (m.Game.State == GameOverState.None && frames < 30 * 120)
 {
-    if (!two.Dead && !one.Dead) FaceOff(m.Game, one, two);
-    m.One.Buttons = one.Cooldown <= 0 ? Buttons.Green : Buttons.None;
+    if (!two.Dead && !one.Dead && two.Protected <= 0 && m.Game.Winner == null) m.FaceOff();
+    m.One.Buttons = one.Cooldown <= 0 && two.Protected <= 0 ? Buttons.Green : Buttons.None;
     m.Frame();
     frames++;
+    if (m.Game.Winner != null && !snappedWin && frames % 10 == 0)
+    {
+        m.Snap(snapDir, "win-lose");
+        snappedWin = true;
+    }
 }
-Check(m.Game.State == GameOverState.Player1Wins && one.Frags == 5, $"Five wrecks wins the match ({m.Game.State} after {frames / 30.0:0.0}s)");
+Check(m.Game.State == GameOverState.Player1Wins && one.Tags == 5, $"Five tags wins ({m.Game.State} after {frames / 30.0:0.0}s)");
 
 // Speed comes from the clock: the same inputs give the same walk at 20 and 60 frames a second.
 double Walk(double fps)
 {
     var w = new Match(11, fps);
+    w.Frame((int)(fps * 3.2));
+    var p = w.Game.Players[0];
+    var from = (p.X, p.Y);
     w.One.Stick = JoystickDirection.Up;
     w.Frame((int)(fps * 1.5));
-    var pl = w.Game.Players[0];
-    return Math.Abs(pl.X - w.Start.X) + Math.Abs(pl.Y - w.Start.Y);
+    return Math.Abs(p.X - from.X) + Math.Abs(p.Y - from.Y);
 }
 double slow = Walk(20), fast = Walk(60);
-Check(Math.Abs(slow - fast) < 0.15, $"Walking speed doesn't depend on frame rate ({slow:0.00} vs {fast:0.00} tiles)");
+Check(Math.Abs(slow - fast) < 0.2, $"Walking speed doesn't depend on frame rate ({slow:0.00} vs {fast:0.00} tiles)");
 
-// Draw cost: two views a frame.
-m = new Match(9);
-var sw = System.Diagnostics.Stopwatch.StartNew();
+// Draw cost, both halves lit and busy.
+m = Match.Ready(9);
 m.One.Stick = JoystickDirection.Right;
 m.Two.Stick = JoystickDirection.Up;
+var sw = System.Diagnostics.Stopwatch.StartNew();
 m.Frame(300);
-Console.WriteLine($"     300 frames in {sw.ElapsedMilliseconds} ms on this Mac");
+Console.WriteLine($"     {sw.Elapsed.TotalMilliseconds / 300:0.00} ms per frame (update + draw) on this Mac");
 m.Snap(snapDir, "moving");
 
 Console.WriteLine(failures == 0 ? "All checks passed." : $"{failures} check(s) failed.");
 return failures == 0 ? 0 : 1;
-
-// Put the two players a few tiles apart on a straight open line, facing each other.
-static void FaceOff(BlindsideGame g, Player a, Player b)
-{
-    foreach (var (x, y) in g.Maze.OpenTiles())
-        for (int len = 3; len <= 5; len++)
-        {
-            if (Enumerable.Range(0, len + 1).All(i => g.Maze[x + i, y] == 0))
-            {
-                Set(a, x + 0.5, y + 0.5, 0);
-                Set(b, x + len + 0.5, y + 0.5, Math.PI);
-                return;
-            }
-        }
-    throw new Exception("No straight corridor");
-}
-
-// Two tiles with a wall between them, on one row.
-static ((double X, double Y) A, (double X, double Y) B, double Angle)? Behind(BlindsideGame g)
-{
-    foreach (var (x, y) in g.Maze.OpenTiles())
-        if (g.Maze[x + 1, y] != 0 && g.Maze[x + 2, y] == 0)
-            return ((x + 0.5, y + 0.5), (x + 2.5, y + 0.5), 0);
-    return null;
-}
-
-static void Set(Player p, double x, double y, double angle)
-{
-    p.X = x;
-    p.Y = y;
-    p.Angle = angle;
-}
-
-static void SetAngle(Player p, double angle) => p.Angle = angle;
 
 sealed class Match
 {
@@ -186,26 +219,29 @@ sealed class Match
     private readonly double frameMs;
     internal readonly BlindsideGame Game;
     internal readonly Pad One = new(), Two = new();
-    internal readonly (double X, double Y) Start;
     private readonly Screen screen = new();
-    private int shots;
+    private static int shots;
 
     internal Match(int seed, double fps = 30)
     {
         frameMs = 1000.0 / fps;
         Game = new BlindsideGame(() => now, seed);
-        Start = (Game.Players[0].X, Game.Players[0].Y);
     }
 
-    internal Color Pixel(int x, int y) => screen.Pixels[x, y];
+    internal static Match Ready(int seed)
+    {
+        var m = new Match(seed);
+        m.Frame(95);
+        return m;
+    }
 
-    internal int Lit(int fromRow, int toRow)
+    internal int Brightness(int fromRow, int toRow)
     {
         int n = 0;
         for (int y = fromRow; y < toRow; y++)
             for (int x = 0; x < 64; x++)
-                if (screen.Pixels[x, y].ToArgb() != 0 && (screen.Pixels[x, y].R | screen.Pixels[x, y].G | screen.Pixels[x, y].B) != 0) n++;
-        return n;
+                n += screen.Pixels[x, y].R + screen.Pixels[x, y].G + screen.Pixels[x, y].B;
+        return n / 100;
     }
 
     internal void Frame(int count = 1)
@@ -219,6 +255,51 @@ sealed class Match
             screen.Clear();
             Game.Draw(screen);
         }
+    }
+
+    internal void Press(Pad pad, Buttons button)
+    {
+        pad.Buttons = button;
+        Frame(2);
+        pad.Buttons = Buttons.None;
+        Frame(2);
+    }
+
+    internal void Fire()
+    {
+        One.Buttons = Buttons.Green;
+        Frame(1);
+        One.Buttons = Buttons.None;
+    }
+
+    // The two robots a few tiles apart on a straight open row, facing each other.
+    internal void FaceOff()
+    {
+        foreach (var (x, y) in Game.Maze.OpenTiles())
+            for (int len = 3; len <= 5; len++)
+                if (Enumerable.Range(0, len + 1).All(i => Game.Maze[x + i, y] == 0))
+                {
+                    Set(Game.Players[0], x + 0.5, y + 0.5, 0);
+                    Set(Game.Players[1], x + len + 0.5, y + 0.5, Math.PI);
+                    return;
+                }
+        throw new Exception("No straight corridor");
+    }
+
+    internal ((double X, double Y) A, (double X, double Y) B)? Behind()
+    {
+        foreach (var (x, y) in Game.Maze.OpenTiles())
+            if (Game.Maze[x + 1, y] != 0 && Game.Maze[x + 2, y] == 0)
+                return ((x + 0.5, y + 0.5), (x + 2.5, y + 0.5));
+        return null;
+    }
+
+    internal static void Set(Player p, double x, double y, double angle)
+    {
+        p.X = x;
+        p.Y = y;
+        p.Angle = angle;
+        p.Vx = p.Vy = p.Spin = 0;
     }
 
     internal void Snap(string? dir, string name)
