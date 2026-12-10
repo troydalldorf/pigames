@@ -1,0 +1,536 @@
+using static System.Math;
+
+namespace All.Shelves;
+
+/// <summary>
+/// One animated 24×24 picture per game, keyed by the catalog name. Each draws into a 24×24
+/// canvas at time <c>t</c> seconds; anything drawn past the edge is clipped. A game with no icon
+/// here gets <see cref="Fallback"/>: its first letter on a tile in its shelf colour.
+/// </summary>
+public static class Icons
+{
+    private static int F(double v) => (int)Floor(v);
+
+    private static readonly Dictionary<string, Action<PixelCanvas, double>> All = new()
+    {
+        // ---- Shooters
+        ["Asteroid"] = (g, t) =>
+        {
+            g.C(15, 8, 6, "#5f5a6b"); g.C(13, 6, 2, "#8d889a"); g.C(4, 19, 3, "#5f5a6b"); g.S(3, 18, "#8d889a");
+            var a = t * 1.6; double x = 15, y = 18;
+            double tx = x + 5 * Cos(a), ty = y + 5 * Sin(a);
+            g.L(tx, ty, x + 4 * Cos(a + 2.5), y + 4 * Sin(a + 2.5), "#e8f0ff");
+            g.L(tx, ty, x + 4 * Cos(a - 2.5), y + 4 * Sin(a - 2.5), "#e8f0ff");
+            var k = t * 2 % 1;
+            g.S(tx + Cos(a) * k * 10, ty + Sin(a) * k * 10, "#ffffff");
+        },
+        ["Swarmfall"] = (g, t) =>
+        {
+            int sh = (int)Round(Sin(t * 2) * 2), f = F(t * 3) % 2;
+            string[] cs = { "#ff5ca8", "#ffb03b", "#5cf2a0" };
+            for (var r = 0; r < 3; r++)
+            for (var c = 0; c < 4; c++)
+            {
+                int x = 3 + c * 5 + sh, y = 2 + r * 5;
+                g.R(x, y, 3, 2, cs[r]); g.S(x - 1 + f * 2, y + 2, cs[r]); g.S(x + 1, y - 1, cs[r]);
+            }
+            g.R(10, 21, 5, 2, "#7fd0ff"); g.S(12, 20, "#7fd0ff"); g.S(12, 19 - t * 22 % 12, "#ffffff");
+        },
+        ["Geometry Wars"] = (g, t) =>
+        {
+            for (var i = 0; i < 24; i += 6) { g.L(i, 0, i, 23, "#141838"); g.L(0, i, 23, i, "#141838"); }
+            g.L(12, 8, 8, 15, "#ffffff"); g.L(12, 8, 16, 15, "#ffffff"); g.L(8, 15, 12, 12, "#ffffff"); g.L(16, 15, 12, 12, "#ffffff");
+            for (var i = 0; i < 4; i++)
+            {
+                var a = t * 1.3 + i * PI / 2;
+                double x = 12 + Cos(a) * 9, y = 12 + Sin(a) * 9;
+                var c = i % 2 == 1 ? "#33e1ff" : "#ff3df0";
+                g.S(x, y - 2, c); g.S(x - 2, y, c); g.S(x + 2, y, c); g.S(x, y + 2, c);
+                g.S(x - 1, y - 1, c); g.S(x + 1, y - 1, c); g.S(x - 1, y + 1, c); g.S(x + 1, y + 1, c);
+            }
+        },
+        ["Pacific Wings"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#0b3157");
+            for (var k = 0; k < 6; k++)
+            {
+                var y = (k * 5 + t * 10) % 24;
+                g.S(k * 9 % 22, y, "#3f7fb3"); g.S(k * 9 % 22 + 1, y, "#3f7fb3");
+            }
+            g.R(11, 5, 2, 13, "#c8ced6"); g.R(4, 10, 16, 3, "#9aa4b1"); g.R(9, 16, 6, 2, "#9aa4b1");
+            g.S(11 + F(t * 12) % 2, 4, "#ffffff");
+            var b = t * 30 % 12;
+            g.S(7, 8 - b, "#ffd23f"); g.S(16, 8 - b, "#ffd23f");
+        },
+        ["Buck Rogers"] = (g, t) =>
+        {
+            g.R(0, 12, 24, 12, "#1c0a2b");
+            for (var i = 0; i < 9; i++) g.S(i * 3 % 23, i * 7 % 10, "#6d6a8a");
+            for (var x = -12; x <= 36; x += 8) g.L(12, 12, x, 23, "#5a1fb0");
+            for (var k = 0; k < 3; k++)
+            {
+                var p = (k / 3.0 + t * 0.5) % 1;
+                var y = 12 + (int)Round(p * p * 11);
+                g.L(0, y, 23, y, "#3a1670");
+            }
+            var sx = 12 + (int)Round(Sin(t * 1.5) * 5);
+            g.R(sx - 3, 19, 7, 2, "#ffd23f"); g.S(sx, 18, "#ffd23f"); g.S(sx, 17 - t * 16 % 6, "#ffffff");
+        },
+        ["Round 42"] = (g, t) =>
+        {
+            for (var i = 0; i < 10; i++) g.S(i * 11 % 24, i * 7 % 14, "#4b4870");
+            g.C(19, 21, 8, "#1f5f7a"); g.O(19, 21, 8, "#3fa0c0");
+            var x = 12 + (int)Round(Sin(t * 2) * 7);
+            g.R(x - 2, 5, 5, 2, "#ff6b6b"); g.S(x, 4, "#ffb0b0");
+            g.R(5, 15, 3, 3, "#e8f0ff"); g.S(6, 14, "#e8f0ff"); g.S(6, 13 - t * 20 % 8, "#ffd23f");
+        },
+        ["Ricochet Tanks"] = (g, t) =>
+        {
+            g.B(0, 0, 24, 24, "#3a4a5a"); g.R(10, 8, 4, 8, "#3a4a5a");
+            g.R(2, 17, 5, 4, "#3cb84a"); g.S(4, 18, "#9cf5b0"); g.L(6, 18, 9, 18, "#9cf5b0");
+            g.R(17, 3, 5, 4, "#d0344b"); g.S(19, 4, "#ffb0b0"); g.L(19, 7, 19, 9, "#ffb0b0");
+            (double X, double Y)[] path = { (9, 18), (22, 11), (15, 1), (2, 7) };
+            var p = t * 0.9 % 1 * (path.Length - 1);
+            for (var k = 0; k < 3; k++)
+            {
+                var q = Max(0, p - k * 0.08);
+                int qs = F(q);
+                var qf = q - qs;
+                var x = path[qs].X + (path[qs + 1].X - path[qs].X) * qf;
+                var y = path[qs].Y + (path[qs + 1].Y - path[qs].Y) * qf;
+                g.S(x, y, k == 0 ? "#ffd23f" : "#6a5a20");
+            }
+        },
+
+        // ---- Action
+        ["Astro Chicken"] = (g, t) =>
+        {
+            var y = (int)Round(Sin(t * 3));
+            g.R(5, 10 + y, 3, 6, "#8a8a99");
+            g.R(5, 16 + y, 3, 1 + F(t * 14) % 3, F(t * 14) % 2 == 1 ? "#ff7a1a" : "#ffd23f");
+            g.C(12, 13 + y, 5, "#f2f2f2"); g.C(15, 8 + y, 3, "#ffffff");
+            g.R(14, 4 + y, 3, 1, "#ff3b3b"); g.S(15, 3 + y, "#ff3b3b"); g.S(16, 7 + y, "#000000");
+            g.S(18, 8 + y, "#ffa62b"); g.S(19, 8 + y, "#ffa62b");
+            g.L(10, 18 + y, 9, 21 + y, "#ffa62b"); g.L(14, 18 + y, 15, 21 + y, "#ffa62b");
+        },
+        ["Bomber Man"] = (g, t) =>
+        {
+            foreach (var (x, y) in new[] { (0, 0), (18, 0), (0, 18), (18, 18) })
+            {
+                g.R(x, y, 6, 6, "#7a4a2f"); g.L(x, y + 2, x + 5, y + 2, "#4a2a18"); g.L(x + 3, y, x + 3, y + 2, "#4a2a18");
+            }
+            g.C(11, 13, 5, "#2a2b35"); g.S(9, 11, "#8a8fa0"); g.S(10, 10, "#8a8fa0"); g.L(14, 8, 16, 6, "#c9a27e");
+            var f = F(t * 10) % 2;
+            g.S(17, 5, f == 1 ? "#ffd23f" : "#ff7a1a"); g.S(18, 4 - f, "#ffd23f"); g.S(16 + f * 2, 3, "#ff7a1a");
+        },
+        ["Dig Dug"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 6, "#13305a"); g.R(0, 6, 24, 6, "#9c5b2a"); g.R(0, 12, 24, 6, "#7a4a24"); g.R(0, 18, 24, 6, "#5c351a");
+            g.R(1, 12, 22, 3, "#000000"); g.R(10, 6, 3, 7, "#000000"); g.R(15, 15, 3, 6, "#000000");
+            var x = 2 + (int)Round((Sin(t * 1.4) + 1) * 7);
+            g.R(x, 12, 3, 3, "#e8f0ff"); g.S(x + 1, 11, "#3fa9ff");
+            g.C(17, 20, 2 + F(t * 2) % 2, "#ff4b4b"); g.S(16, 19, "#ffffff");
+        },
+        ["Fire Brigade"] = (g, t) =>
+        {
+            g.R(3, 4, 12, 20, "#4d5260");
+            for (var r = 0; r < 4; r++)
+            for (var c = 0; c < 3; c++)
+                g.R(5 + c * 3, 6 + r * 4, 2, 2, (r + c + F(t * 6)) % 3 != 0 ? "#ff7a1a" : "#ffd23f");
+            g.L(17, 23, 21, 5, "#cfd6df"); g.L(19, 23, 23, 5, "#cfd6df");
+            for (var k = 0; k < 4; k++) g.L(17 + k, 23 - k * 5, 19 + k, 23 - k * 5, "#cfd6df");
+            for (var k = 0; k < 5; k++)
+            {
+                var p = (t * 2 + k / 5.0) % 1;
+                g.S(20 - p * 8, 6 + p * 4 - Sin(p * 3) * 3, "#5cc8ff");
+            }
+        },
+        ["Root Beer Tapper"] = (g, t) =>
+        {
+            g.R(0, 18, 24, 6, "#6b3e1f"); g.L(0, 18, 23, 18, "#a8683a");
+            g.R(19, 3, 4, 3, "#b8bcc6"); g.R(20, 6, 2, 4, "#b8bcc6");
+            var x = 20 - (int)Round(t * 12 % 28);
+            g.R(x, 11, 6, 7, "#c47a2c"); g.R(x, 10, 6, 2, "#fff4d6");
+            g.S(x + 6, 13, "#e0a060"); g.S(x + 6, 15, "#e0a060"); g.S(x + 7, 14, "#e0a060");
+        },
+        ["Snake"] = (g, t) =>
+        {
+            g.C(18, 5, 2, "#ff3b3b"); g.S(18, 2, "#5cd65c");
+            for (var i = 0; i < 15; i++)
+            {
+                var y = 14 + (int)Round(Sin((i - t * 8) / 2.5) * 3);
+                g.S(3 + i, y, i % 2 == 1 ? "#36d46b" : "#25a852");
+                g.S(3 + i, y + 1, i % 2 == 1 ? "#25a852" : "#1a7a3c");
+            }
+            var hy = 14 + (int)Round(Sin((14 - t * 8) / 2.5) * 3);
+            g.S(18, hy, "#7cff9c"); g.S(18, hy - 1, "#000000");
+        },
+        ["Maze"] = (g, t) =>
+        {
+            const string w = "#2f6bff";
+            g.B(1, 1, 22, 22, w); g.L(1, 7, 14, 7, w); g.L(9, 7, 9, 13, w); g.L(15, 13, 22, 13, w);
+            g.L(6, 13, 6, 22, w); g.L(14, 13, 14, 18, w); g.L(18, 1, 18, 8, w);
+            (int X, int Y)[] p = { (4, 4), (15, 4), (15, 10), (20, 10), (20, 19), (10, 19), (10, 16) };
+            var k = t * 0.6 % (p.Length - 1);
+            var i = F(k);
+            var f = k - i;
+            g.S(p[i].X + (p[i + 1].X - p[i].X) * f, p[i].Y + (p[i + 1].Y - p[i].Y) * f, "#ffd23f");
+            g.S(20, 4, "#ff4d7d");
+        },
+        ["Jaywalker"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 4, "#1f6b33"); g.R(0, 20, 24, 4, "#1f6b33"); g.R(0, 4, 24, 16, "#26262e");
+            for (var x = 0; x < 24; x += 6) g.R((x + F(t * 8)) % 24, 11, 3, 1, "#c8a800");
+            double a = t * 14 % 36 - 8, b = 24 - t * 10 % 36 + 4;
+            g.R(a, 6, 6, 3, "#ff4b6e"); g.R(a + 4, 6, 2, 1, "#ffd0d8");
+            g.R(b, 15, 6, 3, "#4bc0ff"); g.R(b, 15, 2, 1, "#d0f0ff");
+            var py = 21 - (int)Round((Sin(t * 1.2) + 1) * 1.5);
+            g.R(11, py, 2, 2, "#ffd23f"); g.S(11, py - 1, "#ffe8a0");
+        },
+        ["Pac-Man"] = (g, t) =>
+        {
+            const string w = "#2f4bff";
+            g.B(0, 6, 24, 13, w); g.L(0, 9, 7, 9, w); g.L(16, 9, 23, 9, w); g.L(0, 15, 7, 15, w); g.L(16, 15, 23, 15, w);
+            var x = 2 + t * 8 % 22;
+            for (var d = 3; d < 23; d += 3) if (d > x + 2) g.S(d, 12, "#ffd8a8");
+            var open = F(t * 8) % 2 == 0;
+            for (var y = -3; y <= 3; y++)
+            for (var dx = -3; dx <= 3; dx++)
+                if (dx * dx + y * y <= 10 && !(open && dx > 0 && Abs(y) <= dx * 0.8))
+                    g.S(x + dx, 12 + y, "#ffd23f");
+            var gy = 2 + (int)Round(Sin(t * 3));
+            g.R(17, gy, 5, 3, "#ff5ca8"); g.S(17, gy + 3, "#ff5ca8"); g.S(19, gy + 3, "#ff5ca8"); g.S(21, gy + 3, "#ff5ca8");
+            g.S(18, gy + 1, "#ffffff"); g.S(20, gy + 1, "#ffffff");
+        },
+        ["Metro Rush"] = (g, t) =>
+        {
+            g.L(9, 0, 1, 23, "#5a5f6b"); g.L(14, 0, 22, 23, "#5a5f6b");
+            for (var k = 0; k < 4; k++)
+            {
+                var p = (k / 4.0 + t * 0.8) % 1;
+                var y = (int)Round(p * p * 23);
+                var half = 2.5 + p * 8;
+                g.L(11.5 - half, y, 11.5 + half, y, "#3a3020");
+            }
+            var q = t * 0.6 % 1;
+            var w = 4 + (int)Round(q * 14);
+            var h = 3 + (int)Round(q * 10);
+            var tx = 12 - w / 2;
+            var ty = 1 + (int)Round(q * 6);
+            g.R(tx, ty, w, h, "#3f8cff"); g.R(tx + 1, ty + 1, w - 2, Max(1, h / 3), "#9fd0ff");
+            g.S(tx + 1, ty + h - 1, "#ffd23f"); g.S(tx + w - 2, ty + h - 1, "#ffd23f");
+            var jump = (int)Round(Abs(Sin(t * 3)) * 3);
+            g.R(17, 18 - jump, 2, 4, "#ff8a2a"); g.S(17, 17 - jump, "#ffd0a0");
+        },
+
+        // ---- Platform
+        ["Spike Rush"] = (g, t) =>
+        {
+            for (var x = 0; x < 24; x += 4)
+            {
+                g.S(x + 1, 2, "#ff3d6e"); g.R(x, 0, 3, 2, "#ff3d6e");
+                g.S(x + 1, 21, "#ff3d6e"); g.R(x, 22, 3, 2, "#ff3d6e");
+            }
+            var y = 12 + (int)Round(Sin(t * 4) * 6);
+            g.R(10, y - 1, 3, 3, "#e8f0ff"); g.S(11, y - 2, "#ffd23f");
+            for (var k = 1; k < 5; k++) g.S(10 - k * 2, 12 + (int)Round(Sin((t - k * 0.06) * 4) * 6), "#6a6680");
+        },
+        ["Moonboot"] = (g, t) =>
+        {
+            for (var i = 0; i < 6; i++) g.S(i * 9 % 23, i * 5 % 7, "#4b4870");
+            g.R(0, 9, 9, 2, "#6a6680"); g.L(0, 9, 8, 9, "#9a96b0");
+            g.R(14, 17, 10, 2, "#6a6680"); g.L(14, 17, 23, 17, "#9a96b0");
+            g.R(4, 21, 5, 2, "#8a8fa0"); g.L(5, 20, 7, 18, "#ffd23f"); g.L(7, 18, 5, 16, "#ffd23f");
+            var p = t * 0.7 % 1;
+            var x = 3 + p * 15;
+            var y = 13 - Sin(p * PI) * 11 + p * 2;
+            g.R(x, y, 3, 3, "#e8f0ff"); g.S(x + 1, y, "#3fa9ff"); g.R(x, y + 3, 4, 1, "#ff8a2a");
+        },
+        ["Donkey Kong"] = (g, t) =>
+        {
+            for (var k = 0; k < 3; k++)
+            {
+                var y = 6 + k * 7;
+                var up = k % 2 == 1;
+                g.L(0, y + (up ? 0 : 2), 23, y + (up ? 2 : 0), "#d0344b");
+                g.L(0, y + 1 + (up ? 0 : 2), 23, y + 1 + (up ? 2 : 0), "#8a1f30");
+            }
+            g.L(18, 8, 18, 13, "#4bc0ff"); g.L(20, 8, 20, 13, "#4bc0ff"); g.S(19, 10, "#4bc0ff");
+            var bx = t * 0.45 % 1 * 22;
+            g.C(bx + 1, 4 + Round(bx / 23 * 2), 1.5, "#c8793a");
+            g.R(4, 17, 2, 3, "#4bc0ff"); g.S(4, 16, "#ffd0a0");
+        },
+        ["Bubble Bobble"] = (g, t) =>
+        {
+            for (var k = 0; k < 5; k++)
+            {
+                var y = 24 - (t * 6 + k * 5) % 28;
+                var x = 4 + k * 4 + (int)Round(Sin(t * 2 + k));
+                g.O(x, y, 2, "#7fe7ff"); g.S(x - 1, y - 1, "#ffffff");
+            }
+            g.C(8, 19, 3, "#4ee06e"); g.S(9, 18, "#ffffff"); g.S(10, 18, "#000000");
+            g.S(5, 17, "#9cf5b0"); g.S(6, 16, "#9cf5b0"); g.R(0, 23, 24, 1, "#3a6b4a");
+        },
+        ["Geometry Dash"] = (g, t) =>
+        {
+            g.R(0, 19, 24, 5, "#1f2a6b"); g.L(0, 19, 23, 19, "#5cc8ff");
+            for (var k = 0; k < 2; k++)
+            {
+                var x = (int)Round(((k * 12 - t * 14) % 24 + 24) % 24);
+                g.S(x + 1, 16, "#e8f0ff"); g.R(x, 17, 3, 1, "#e8f0ff"); g.R(x - 1, 18, 5, 1, "#e8f0ff");
+            }
+            var y = (int)Round(15 - Abs(Sin(t * 3.5)) * 7);
+            g.R(5, y, 4, 4, "#ffd23f"); g.R(6, y + 1, 2, 2, "#ff7a1a");
+        },
+
+        // ---- Bat & ball
+        ["Breakout"] = (g, t) =>
+        {
+            string[] cs = { "#ff4d7d", "#ffb03b", "#22d3a6", "#3fa9ff" };
+            for (var r = 0; r < 4; r++)
+            for (var c = 0; c < 4; c++)
+                if (!(r == 3 && c == 1)) g.R(c * 6, 2 + r * 3, 5, 2, cs[r]);
+            int bx = 12 + (int)Round(Sin(t * 2.3) * 9), by = 17 + (int)Round(Cos(t * 3.1) * 3);
+            g.S(bx, by, "#ffffff"); g.R(bx - 3, 22, 7, 1, "#e8f0ff");
+        },
+        ["Pulse Pong"] = (g, t) =>
+        {
+            for (var y = 0; y < 24; y += 3) g.S(12, y, "#2f6b5f");
+            int bx = 12 + (int)Round(Sin(t * 2) * 8), by = 12 + (int)Round(Sin(t * 3.3) * 8);
+            g.R(2, by - 3 + (int)Round(Sin(t * 2.2)), 1, 6, "#22d3a6"); g.R(21, by - 3, 1, 6, "#22d3a6");
+            g.O(bx, by, (int)Round(t * 6 % 4) + 1, "#1b7d66"); g.S(bx, by, "#ffffff");
+        },
+        ["Rallyquake"] = (g, t) =>
+        {
+            var shake = F(t * 14) % 2 == 0 && F(t * 1.5) % 2 == 0 ? 1 : 0;
+            g.OffsetX += shake;
+            g.L(2, 12, 7, 9, "#7a4a24"); g.L(7, 9, 10, 13, "#7a4a24"); g.L(10, 13, 16, 8, "#7a4a24"); g.L(16, 8, 21, 12, "#7a4a24");
+            g.L(10, 13, 11, 19, "#5c351a"); g.L(16, 8, 15, 3, "#5c351a");
+            g.R(10, 1, 5, 1, "#ff8a2a"); g.R(9, 22, 6, 1, "#ff8a2a");
+            g.OffsetX -= shake;
+            int bx = 12 + (int)Round(Sin(t * 2.4) * 8), by = 12 + (int)Round(Cos(t * 1.7) * 9);
+            g.S(bx, by, "#ffffff");
+            if (F(t * 4) % 3 == 0) { g.S(bx - 1, by, "#ffb03b"); g.S(bx + 1, by, "#ffb03b"); g.S(bx, by - 1, "#ffb03b"); g.S(bx, by + 1, "#ffb03b"); }
+        },
+        ["Dragon Egg"] = (g, t) =>
+        {
+            g.L(1, 3, 4, 20, "#6a6680"); g.L(22, 3, 19, 20, "#6a6680");
+            g.L(4, 20, 10, 22 - F(t * 2) % 2 * 2, "#e8f0ff"); g.L(19, 20, 13, 22, "#e8f0ff");
+            for (var y = -5; y <= 5; y++)
+            {
+                var w = (int)Round(Sqrt(1 - Pow(y / 5.6, 2)) * 3.6 * (y < 0 ? 0.85 : 1));
+                g.R(12 - w, 9 + y, 2 * w + 1, 1, "#f2e6c9");
+            }
+            g.S(11, 7, "#d94f3d"); g.S(13, 10, "#d94f3d"); g.S(10, 11, "#d94f3d");
+            g.S(12 + Round(Sin(t * 2.6) * 6), 17 - Round(Abs(Sin(t * 3)) * 3), "#cfd6df");
+        },
+
+        // ---- Drive & fly
+        ["Rally-X"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#1a1d24");
+            foreach (var (x, y) in new[] { (3, 3), (15, 3), (3, 15), (15, 15) }) g.R(x, y, 6, 6, "#1d6b3a");
+            (int X, int Y)[] pts = { (11, 1), (11, 11), (1, 11), (11, 11), (11, 1) };
+            var p = t * 0.5 % 4;
+            var s = F(p);
+            var f = p - s;
+            g.R(pts[s].X + (pts[s + 1].X - pts[s].X) * f, pts[s].Y + (pts[s + 1].Y - pts[s].Y) * f, 2, 2, "#4bc0ff");
+            g.L(21, 10, 21, 14, "#cccccc"); g.R(22, 10, 2, 2, "#ffd23f");
+            g.S(1, 21, "#ff4b4b"); g.S(2, 21, "#ff4b4b");
+        },
+        ["Undercut"] = (g, t) =>
+        {
+            for (var y = 0; y < 4; y++)
+            for (var x = 0; x < 8; x++)
+                if ((x + y) % 2 == 1) g.S(8 + x, 1 + y, "#e8e8e8");
+            for (var k = 0; k < 4; k++)
+            {
+                var x = 23 - (t * 30 + k * 7) % 24;
+                g.L(x, 9 + k * 3, x + 3, 9 + k * 3, "#3a3a48");
+            }
+            g.R(3, 13, 18, 4, "#ff3b3b"); g.R(11, 11, 4, 2, "#202028"); g.R(19, 12, 3, 2, "#ff3b3b"); g.R(2, 12, 3, 1, "#ff3b3b");
+            foreach (var wx in new[] { 7, 17 })
+            {
+                g.C(wx, 18, 2, "#111111");
+                g.S(wx + (F(t * 10) % 2 == 1 ? 1 : -1), 18, "#9aa0aa");
+            }
+        },
+        ["Lunar Lander"] = (g, t) =>
+        {
+            g.L(0, 20, 5, 16, "#7a8292"); g.L(5, 16, 10, 21, "#7a8292"); g.L(10, 21, 19, 21, "#7a8292"); g.L(19, 21, 23, 14, "#7a8292");
+            g.R(12, 21, 7, 1, "#ffd23f");
+            for (var i = 0; i < 6; i++) g.S(i * 9 % 23, i * 5 % 9, "#4b4870");
+            var y = (int)Round(3 + t * 2.5 % 13);
+            g.R(14, y, 5, 4, "#d8dde6"); g.S(15, y + 1, "#3fa9ff"); g.S(13, y + 4, "#d8dde6"); g.S(19, y + 4, "#d8dde6");
+            if (F(t * 14) % 2 == 1) { g.S(16, y + 5, "#ff7a1a"); g.S(16, y + 6, "#ffd23f"); }
+        },
+        ["Flappy Bird"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#123c63");
+            var x = 24 - t * 8 % 32;
+            g.R(x, 0, 4, 8, "#2f9e3e"); g.R(x - 1, 7, 6, 1, "#3cc84a"); g.R(x, 16, 4, 8, "#2f9e3e"); g.R(x - 1, 15, 6, 1, "#3cc84a");
+            var y = 10 + (int)Round(Sin(t * 4) * 2);
+            g.R(6, y, 4, 3, "#ffd23f"); g.S(9, y, "#000000"); g.S(10, y + 1, "#ff7a1a"); g.S(6, y + 1 + F(t * 8) % 2, "#fff0a0");
+        },
+        ["Blitz"] = (g, t) =>
+        {
+            int[] hs = { 8, 14, 10, 17, 6, 12 };
+            for (var i = 0; i < hs.Length; i++)
+            {
+                var h = hs[i];
+                g.R(i * 4, 24 - h, 4, h, "#3f4756");
+                for (var y = 24 - h + 2; y < 23; y += 3) g.S(i * 4 + 1 + y % 2, y, (i + y) % 3 != 0 ? "#ffd23f" : "#2a3040");
+            }
+            var x = (int)Round(t * 9 % 30) - 6;
+            g.R(x, 3, 6, 2, "#e0e6ee"); g.S(x, 2, "#e0e6ee"); g.S(x + 5, 5, "#9aa0aa");
+            g.S(x + 2, 6 + t * 9 % 14, "#ff7a1a");
+        },
+
+        // ---- Puzzle
+        ["Tetris"] = (g, t) =>
+        {
+            void Cell(int x, int y, string c) { g.R(x * 3, y * 3, 3, 3, c); g.S(x * 3, y * 3, "#ffffff"); }
+            (int, int, string)[] st =
+            {
+                (0, 7, "#ff4d7d"), (1, 7, "#ff4d7d"), (2, 7, "#3fa9ff"), (3, 7, "#3fa9ff"), (5, 7, "#ffd23f"), (6, 7, "#ffd23f"),
+                (7, 7, "#22d3a6"), (0, 6, "#b77bff"), (1, 6, "#b77bff"), (6, 6, "#22d3a6"), (7, 6, "#22d3a6"), (0, 5, "#b77bff"),
+            };
+            foreach (var (x, y, c) in st) Cell(x, y, c);
+            var fy = F(t * 3 % 6);
+            Cell(3, fy, "#ff8a2a"); Cell(4, fy, "#ff8a2a"); Cell(5, fy, "#ff8a2a"); Cell(4, fy + 1, "#ff8a2a");
+        },
+        ["Stacker"] = (g, t) =>
+        {
+            int[] ws = { 18, 16, 14, 12 };
+            string[] cs = { "#5a2a8a", "#7a3ab0", "#9a4ad0", "#b77bff" };
+            for (var i = 0; i < 4; i++) g.R((24 - ws[i]) / 2, 20 - i * 3, ws[i], 2, cs[i]);
+            var x = (int)Round(7 + Sin(t * 2.5) * 7);
+            g.R(x, 8, 10, 2, "#ff4d7d"); g.S(x, 7, "#ffb0c8");
+        },
+        ["Mine Sweeper"] = (g, t) =>
+        {
+            for (var r = 0; r < 4; r++)
+            for (var c = 0; c < 4; c++)
+            {
+                int x = c * 6, y = r * 6;
+                g.R(x, y, 5, 5, "#5d6371"); g.L(x, y, x + 4, y, "#9aa0ae"); g.L(x, y, x, y + 4, "#9aa0ae");
+            }
+            g.R(6, 6, 5, 5, "#22242c"); g.C(8, 8, 1, "#000000");
+            g.S(8, 6, "#cfd6df"); g.S(6, 8, "#cfd6df"); g.S(10, 8, "#cfd6df"); g.S(8, 10, "#cfd6df");
+            g.R(12, 12, 5, 5, "#22242c"); g.L(15, 13, 15, 16, "#cfd6df");
+            if (F(t * 2) % 2 == 1) g.R(13, 13, 2, 2, "#ff3b3b");
+        },
+        ["Master Mind"] = (g, t) =>
+        {
+            string[] cs = { "#ff4d7d", "#ffd23f", "#3fa9ff", "#22d3a6", "#ff8a2a", "#b77bff" };
+            for (var r = 0; r < 4; r++)
+            {
+                for (var c = 0; c < 4; c++)
+                {
+                    var hole = r == 3 && F(t * 3) % 4 == c;
+                    g.R(2 + c * 4, 2 + r * 5, 3, 3, hole ? "#2a2436" : cs[(r * 3 + c * 5) % 6]);
+                }
+                g.S(19, 2 + r * 5, r < 3 ? "#ffffff" : "#3a3449");
+                g.S(21, 2 + r * 5, r < 2 ? "#ff3b3b" : "#3a3449");
+                g.S(19, 4 + r * 5, r < 1 ? "#ffffff" : "#3a3449");
+            }
+        },
+        ["Memory"] = (g, t) =>
+        {
+            var up = F(t / 1.2) % 4;
+            var cards = new[] { (1, 1), (13, 1), (1, 13), (13, 13) };
+            for (var i = 0; i < 4; i++)
+            {
+                var (x, y) = cards[i];
+                if (i == up)
+                {
+                    g.R(x, y, 10, 10, "#f2f2f2");
+                    g.S(x + 5, y + 2, "#ffd23f"); g.R(x + 3, y + 4, 5, 1, "#ffd23f"); g.R(x + 4, y + 5, 3, 2, "#ffd23f");
+                    g.S(x + 3, y + 7, "#ffd23f"); g.S(x + 7, y + 7, "#ffd23f");
+                }
+                else
+                {
+                    g.R(x, y, 10, 10, "#3b4cca"); g.B(x + 1, y + 1, 8, 8, "#6a7aff");
+                }
+            }
+        },
+
+        // ---- Tabletop
+        ["Chess"] = (g, t) =>
+        {
+            for (var y = 0; y < 8; y++)
+            for (var x = 0; x < 8; x++)
+                g.R(x * 3, y * 3, 3, 3, (x + y) % 2 == 1 ? "#1a1830" : "#26233f");
+            var lift = (int)Round(Max(0, Sin(t * 1.5)) * 2);
+            g.R(7, 18 - lift, 10, 3, "#f2f2f2"); g.R(9, 10 - lift, 6, 8, "#f2f2f2"); g.R(13, 10 - lift, 2, 8, "#b8bcc6");
+            g.R(7, 6 - lift, 10, 3, "#f2f2f2"); g.S(9, 6 - lift, "#26233f"); g.S(14, 6 - lift, "#26233f"); g.R(11, 6 - lift, 2, 1, "#26233f");
+        },
+        ["Checkers"] = (g, t) =>
+        {
+            for (var y = 0; y < 8; y++)
+            for (var x = 0; x < 8; x++)
+                g.R(x * 3, y * 3, 3, 3, (x + y) % 2 == 1 ? "#4a2f1c" : "#1a120c");
+            void Pc(double cx, double cy, string c) { g.C(cx, cy, 1, c); g.S(cx - 1, cy - 1, "#ffffff"); }
+            Pc(4, 4, "#e0344b"); Pc(10, 4, "#e0344b"); Pc(16, 10, "#e0344b"); Pc(4, 16, "#8a8fa0"); Pc(10, 22, "#8a8fa0");
+            var p = t * 0.7 % 1;
+            Pc(4 + p * 12, 16 - p * 12 - Sin(p * PI) * 4, "#8a8fa0");
+        },
+        ["Othello"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#1e6b3a");
+            for (var i = 0; i < 24; i += 6) { g.L(i, 0, i, 23, "#12502a"); g.L(0, i, 23, i, "#12502a"); }
+            void D(int x, int y, string c) => g.C(x * 6 + 3, y * 6 + 3, 2, c);
+            D(1, 1, "#111111"); D(2, 1, "#eeeeee"); D(1, 2, "#eeeeee"); D(2, 2, "#111111"); D(3, 2, "#111111"); D(0, 3, "#eeeeee");
+            D(2, 3, F(t * 2) % 2 == 1 ? "#111111" : "#eeeeee");
+        },
+        ["Connect Four"] = (g, t) =>
+        {
+            g.R(1, 5, 22, 18, "#2048c8");
+            for (var r = 0; r < 5; r++)
+            for (var c = 0; c < 7; c++)
+                g.C(3 + c * 3, 8 + r * 3, 1, "#08070d");
+            foreach (var (c, r, k) in new[] { (0, 4, "#ff3b3b"), (1, 4, "#ffd23f"), (2, 4, "#ff3b3b"), (2, 3, "#ffd23f"), (4, 4, "#ffd23f"), (3, 4, "#ff3b3b"), (3, 3, "#ffd23f") })
+                g.C(3 + c * 3, 8 + r * 3, 1, k);
+            g.C(12, Min(14, (int)Round(t * 14 % 24) - 2), 1, "#ff3b3b");
+        },
+        ["Tic Tac Toe"] = (g, t) =>
+        {
+            const string l = "#b9b2cc";
+            g.L(9, 2, 9, 21, l); g.L(15, 2, 15, 21, l); g.L(2, 8, 21, 8, l); g.L(2, 15, 21, 15, l);
+            void X(int x, int y) { g.L(x, y, x + 4, y + 4, "#ff4b5c"); g.L(x + 4, y, x, y + 4, "#ff4b5c"); }
+            X(3, 2); X(10, 10); g.O(18, 4, 2, "#3fa9ff"); g.O(5, 18, 2, "#3fa9ff");
+            if (F(t * 2) % 2 == 1) X(17, 16);
+        },
+        ["Speed"] = (g, t) =>
+        {
+            for (var k = 0; k < 4; k++)
+            {
+                var x = (k * 7 + t * 20) % 26 - 2;
+                g.L(x, 3 + k * 5, x + 3, 3 + k * 5, "#5a4a10");
+            }
+            var s = (int)Round(Sin(t * 5));
+            g.R(3, 5, 10, 14, "#f2f2f2"); g.S(5, 7, "#ff3b3b"); g.S(10, 16, "#ff3b3b"); g.C(8, 11, 1, "#ff3b3b");
+            g.R(11 + s, 3, 10, 14, "#e8e8e8"); g.B(11 + s, 3, 10, 14, "#a0a0a8");
+            g.S(13 + s, 5, "#111111"); g.C(16 + s, 9, 1, "#111111"); g.S(18 + s, 14, "#111111");
+        },
+    };
+
+    public static bool Has(string name) => All.ContainsKey(name);
+
+    /// <summary>Draws the game's icon into a cleared 24×24 canvas at time <paramref name="t"/>.</summary>
+    public static void Draw(PixelCanvas canvas, string name, double t, System.Drawing.Color shelfColour)
+    {
+        canvas.Clear();
+        canvas.ResetState();
+        if (All.TryGetValue(name, out var draw)) draw(canvas, t);
+        else Fallback(canvas, name, shelfColour);
+        canvas.ResetState();
+    }
+
+    public static void Fallback(PixelCanvas canvas, string name, System.Drawing.Color shelfColour)
+    {
+        canvas.R(0, 0, 24, 24, PixelCanvas.Scale(shelfColour, 0.25f));
+        canvas.B(2, 2, 20, 20, PixelCanvas.Scale(shelfColour, 0.6f));
+        BigFont.Draw(canvas, 10, 9, shelfColour, name.Length > 0 ? name[..1] : "?");
+    }
+}
