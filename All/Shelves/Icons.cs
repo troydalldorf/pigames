@@ -308,6 +308,23 @@ public static class Icons
             var hop = (int)Round(Abs(Sin(t * 3)) * 2);
             g.C(17, 19 - hop, 2, "#4ee06e"); g.S(18, 18 - hop, "#ffffff");
         },
+        ["Scaffold"] = (g, t) =>
+        {
+            // Night site: two sloped beams, an orange ladder, a cable spool rolling toward the climber.
+            g.R(0, 0, 24, 24, "#0c1020");
+            for (var x = 0; x < 24; x++)
+            {
+                g.S(x, 8 + x / 8, "#8096b0");
+                g.S(x, 19 - x / 8, "#8096b0");
+            }
+            g.R(4, 10, 1, 7, "#ff8c24"); g.R(7, 10, 1, 7, "#ff8c24");
+            for (var y = 11; y < 17; y += 2) g.R(5, y, 2, 1, "#ff8c24");
+            var sx = 20 - F(t * 5) % 12;
+            var sy = 17 - sx / 8;
+            g.R(sx - 1, sy - 2, 3, 3, "#b86834"); g.S(sx - 2, sy - 1, "#ffc043"); g.S(sx + 2, sy - 1, "#ffc043");
+            g.R(10, 2, 5, 3, "#fad428"); g.S(12, 3, "#1e3e56"); g.R(9, 5, 7, 1, "#282c34");
+            g.R(2, 14, 3, 1, "#fad428"); g.S(3, 15, "#e8aa78"); g.R(2, 16, 3, 1, "#ff7014"); g.S(2, 17, "#344a80"); g.S(4, 17, "#344a80");
+        },
         ["Skyspring"] = (g, t) =>
         {
             // Dusk sky scrolling down past Pip, who bounces from ledge to ledge.
@@ -576,7 +593,7 @@ public static class Icons
                 g.S(19, 4 + r * 5, r < 1 ? "#ffffff" : "#3a3449");
             }
         },
-        ["Memory"] = (g, t) =>
+        ["Pairs"] = (g, t) =>
         {
             var up = F(t / 1.2) % 4;
             var cards = new[] { (1, 1), (13, 1), (1, 13), (13, 13) };
@@ -596,15 +613,51 @@ public static class Icons
             }
         },
 
+        ["Echo"] = (g, t) =>
+        {
+            string[] on = { "#ff2a1a", "#ffd000", "#18e040", "#1a6cff" };
+            string[] off = { "#3a0c08", "#3a3000", "#06361a", "#081c40" };
+            var lit = new[] { 0, 3, 1, 1, 2, 0 }[F(t * 2.5) % 6];
+            for (var i = 0; i < 4; i++)
+            {
+                int x = i % 2 * 13, y = i / 2 * 13;
+                g.R(x, y, 11, 11, i == lit ? on[i] : off[i]);
+            }
+            g.R(9, 9, 6, 6, "#000000");
+        },
+        ["Glimpse"] = (g, t) =>
+        {
+            var showing = F(t / 1.1) % 2 == 0;
+            var cells = new[] { 1, 7, 8, 12, 18, 23 };
+            for (var c = 0; c < 25; c++)
+            {
+                var col = showing && cells.Contains(c) ? "#ffc400" : "#141c2c";
+                g.R(c % 5 * 5, c / 5 * 5, 4, 4, col);
+            }
+            var cur = new[] { 6, 7, 12, 13 }[F(t * 3) % 4];
+            if (!showing) g.B(cur % 5 * 5, cur / 5 * 5, 4, 4, "#ffffff");
+        },
+
         // ---- Tabletop
         ["Chess"] = (g, t) =>
         {
-            for (var y = 0; y < 8; y++)
-            for (var x = 0; x < 8; x++)
-                g.R(x * 3, y * 3, 3, 3, (x + y) % 2 == 1 ? "#1a1830" : "#26233f");
-            var lift = (int)Round(Max(0, Sin(t * 1.5)) * 2);
-            g.R(7, 18 - lift, 10, 3, "#f2f2f2"); g.R(9, 10 - lift, 6, 8, "#f2f2f2"); g.R(13, 10 - lift, 2, 8, "#b8bcc6");
-            g.R(7, 6 - lift, 10, 3, "#f2f2f2"); g.S(9, 6 - lift, "#26233f"); g.S(14, 6 - lift, "#26233f"); g.R(11, 6 - lift, 2, 1, "#26233f");
+            ChessBoard(g);
+            // Gold king against ice king; the ice king's square flashes red: check.
+            if (F(t * 2) % 2 == 1) g.R(12, 0, 12, 12, "#5a1a12");
+            ChessPiece(g, ChessKing, 13, 0, "#5ac8ff", flip: true);
+            ChessPiece(g, ChessKing, 1, 11, "#ffd696");
+        },
+        ["Chess Rush"] = (g, t) =>
+        {
+            ChessBoard(g);
+            ChessPiece(g, ChessKnight, 13, 0, "#5ac8ff", flip: true);
+            // A gold rook glides across, then waits while its cooldown bar refills.
+            var p = t * 0.6 % 1;
+            var slide = Min(1, p * 4);
+            var x = (int)Round(1 + slide * 11);
+            if (slide < 1) g.R(1, 15, x, 8, "#3a2f22");
+            ChessPiece(g, ChessRook, x, 11, p < 0.25 ? "#ffd696" : "#6b5a40");
+            if (p >= 0.25) g.R(x, 9, (int)Round(10 * Min(1, (p - 0.25) / 0.7)), 1, "#ffd696");
         },
         ["Checkers"] = (g, t) =>
         {
@@ -642,6 +695,28 @@ public static class Icons
             X(3, 2); X(10, 10); g.O(18, 4, 2, "#3fa9ff"); g.O(5, 18, 2, "#3fa9ff");
             if (F(t * 2) % 2 == 1) X(17, 16);
         },
+        ["Blackjack"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#002c16");
+            for (var k = 0; k < 3; k++) Core.Cards.Chips.DrawChip(g, 1, 21 - k * 2, Core.Cards.Chips.Denominations[4].Color);
+            Core.Cards.CardArt.Draw(g, 4, 3, new Core.Cards.PlayingCard(1, Core.Cards.Suit.Spades));
+            // The king turns over, rests face up, and turns back.
+            var p = t * 0.6 % 2;
+            var king = new Core.Cards.PlayingCard(13, Core.Cards.Suit.Hearts);
+            if (p < 0.4) Core.Cards.CardArt.DrawFlip(g, 12, 8, king, (float)(p / 0.4));
+            else if (p < 1.6) Core.Cards.CardArt.Draw(g, 12, 8, king);
+            else Core.Cards.CardArt.DrawFlip(g, 12, 8, king, (float)(1 - (p - 1.6) / 0.4));
+        },
+        ["Poker"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#001e32");
+            Core.Cards.CardArt.Draw(g, 1, 6, new Core.Cards.PlayingCard(1, Core.Cards.Suit.Spades));
+            Core.Cards.CardArt.Draw(g, 7, 4, new Core.Cards.PlayingCard(1, Core.Cards.Suit.Hearts));
+            // The stack grows, chip by chip, and starts again: all in.
+            var n = F(t * 3) % 8;
+            for (var k = 0; k < Min(n, 6); k++) Core.Cards.Chips.DrawChip(g, 18, 21 - k * 2, Core.Cards.Chips.Denominations[k % 3 + 1].Color);
+            if (n >= 6) g.S(20, 8 - (n - 6), "#ffd23f");
+        },
         ["Speed"] = (g, t) =>
         {
             for (var k = 0; k < 4; k++)
@@ -673,5 +748,24 @@ public static class Icons
         canvas.R(0, 0, 24, 24, PixelCanvas.Scale(shelfColour, 0.25f));
         canvas.B(2, 2, 20, 20, PixelCanvas.Scale(shelfColour, 0.6f));
         BigFont.Draw(canvas, 10, 9, shelfColour, name.Length > 0 ? name[..1] : "?");
+    }
+
+    // ---- Chess pieces at double size, the same shapes the game draws.
+    private static readonly string[] ChessKing = { "..#..", ".###.", "..#..", "#####", ".###.", "#####" };
+    private static readonly string[] ChessRook = { "#.#.#", "#####", ".###.", ".###.", ".###.", "#####" };
+    private static readonly string[] ChessKnight = { "..##.", ".####", "##.##", "...##", "..###", ".####" };
+
+    private static void ChessBoard(PixelCanvas g)
+    {
+        for (var y = 0; y < 8; y++)
+        for (var x = 0; x < 8; x++)
+            g.R(x * 3, y * 3, 3, 3, (x + y) % 2 == 0 ? "#2e261c" : "#0c0a0e");
+    }
+
+    private static void ChessPiece(PixelCanvas g, string[] rows, int x, int y, string c, bool flip = false)
+    {
+        for (var j = 0; j < 6; j++)
+        for (var i = 0; i < 5; i++)
+            if ((flip ? rows[5 - j][4 - i] : rows[j][i]) == '#') g.R(x + i * 2, y + j * 2, 2, 2, c);
     }
 }
