@@ -133,6 +133,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Skyspring", "Skyspring\Skys
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SkyspringSim", "tests\SkyspringSim\SkyspringSim.csproj", "{63A720F1-A139-4D8A-B81C-5E33EE59D9C0}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Blindside", "Blindside\Blindside.csproj", "{95C5D15D-C96F-4F83-857C-0B70A7133888}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -815,6 +817,18 @@ Global
 		{63A720F1-A139-4D8A-B81C-5E33EE59D9C0}.Release|x64.Build.0 = Release|Any CPU
 		{63A720F1-A139-4D8A-B81C-5E33EE59D9C0}.Release|x86.ActiveCfg = Release|Any CPU
 		{63A720F1-A139-4D8A-B81C-5E33EE59D9C0}.Release|x86.Build.0 = Release|Any CPU
+		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Debug|x64.Build.0 = Debug|Any CPU
+		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Debug|x86.Build.0 = Debug|Any CPU
+		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Release|Any CPU.Build.0 = Release|Any CPU
+		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Release|x64.ActiveCfg = Release|Any CPU
+		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Release|x64.Build.0 = Release|Any CPU
+		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Release|x86.ActiveCfg = Release|Any CPU
+		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

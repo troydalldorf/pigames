@@ -1,5 +1,6 @@
 using System.Drawing;
 using Asteroids;
+using Blindside;
 using Blitz;
 using BomberMan;
 using Breakout;
@@ -78,6 +79,7 @@ public static class Catalog
         Game("Pacific Wings", Shelf.Shooters, M("1P", () => new PacificWingsGame(fonts))),
         Game("Buck Rogers", Shelf.Shooters, M("1P", () => new BuckRogersGame())),
         Game("Round 42", Shelf.Shooters, M("1P", () => new Round42Game())),
+        Game("Blindside", Shelf.Shooters, M("2P", () => new BlindsideGame())),
         Game("Ricochet Tanks", Shelf.Shooters, M("2P", () => new RicochetTanksGame())),
 
         Game("Astro Chicken", Shelf.Action, M("1P", () => new AstroChicken.SoloAstroChicken()), M("2P", () => new AstroChicken.AstroChicken())),

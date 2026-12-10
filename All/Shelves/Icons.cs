@@ -84,6 +84,36 @@ public static class Icons
             g.R(x - 2, 5, 5, 2, "#ff6b6b"); g.S(x, 4, "#ffb0b0");
             g.R(5, 15, 3, 3, "#e8f0ff"); g.S(6, 14, "#e8f0ff"); g.S(6, 13 - t * 20 % 8, "#ffd23f");
         },
+        ["Blindside"] = (g, t) =>
+        {
+            // A flashlight beam sweeps a dark corridor. The robot hiding at the back only shows when
+            // the beam finds it, but its eyes glow all the time.
+            var a = Sin(t * 1.4) * 0.7;
+            var beam = PixelCanvas.H("#ffdc5a");
+            g.L(0, 23, 7, 14, "#22222b");
+            g.L(23, 23, 16, 14, "#22222b");
+            for (var y = 3; y < 22; y++)
+                for (var x = 0; x < 24; x++)
+                {
+                    double dx = x - 12, dy = 22 - y, off = Abs(Atan2(dx, dy) - a), d = Sqrt(dx * dx + dy * dy);
+                    if (off > 0.34 || d > 21) continue;
+                    var k = (1 - d / 21) * (off < 0.2 ? 1 : 0.5);
+                    if (((x + y) & 1) == 0 || k > 0.5) g.S(x, y, PixelCanvas.Scale(beam, (float)(0.2 + k * 0.7)));
+                }
+            if (Abs(Atan2(-5, 13) - a) < 0.32)
+            {
+                g.R(5, 8, 5, 4, "#ff4fa0");
+                g.S(7, 6, "#ff4fa0");
+                g.S(7, 7, "#7a2850");
+            }
+            if (F(t * 2) % 6 != 0)
+            {
+                g.S(6, 9, "#ffffff");
+                g.S(8, 9, "#ffffff");
+            }
+            g.R(11, 21, 3, 3, "#36d6e7");
+            g.S(12, 20, "#ffffff");
+        },
         ["Ricochet Tanks"] = (g, t) =>
         {
             g.B(0, 0, 24, 24, "#3a4a5a"); g.R(10, 8, 4, 8, "#3a4a5a");
