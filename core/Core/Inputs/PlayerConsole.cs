@@ -33,6 +33,7 @@ public class PlayerConsole : IDisposable, IPlayerConsole
     public PlayerConsole(int joystickAddress, int buttonsAddress, ConsoleOptions? options = null)
     {
         this.options = options ?? new ConsoleOptions(true);
+        LightButtonOnPress = this.options.LightButtonOnPress;
         
         joystickDevice = I2cDevice.Create(new I2cConnectionSettings(BusId, joystickAddress));
         joystickSeesaw = new Attiny8X7SeeSaw(joystickDevice);
@@ -43,6 +44,12 @@ public class PlayerConsole : IDisposable, IPlayerConsole
         buttonsSeesaw.SetGpioPinModeBulk(AllButtonPins, PinMode.InputPullUp);
         buttonsSeesaw.SetGpioPinModeBulk(AllLeds, PinMode.Output);
     }
+
+    /// <summary>
+    /// Light each button while it's held, on every <see cref="ReadButtons"/>. The runner turns this
+    /// off for games that set the lights themselves (<see cref="IOwnButtonLights"/>).
+    /// </summary>
+    public bool LightButtonOnPress { get; set; }
 
     public virtual JoystickDirection ReadJoystick()
     {
@@ -76,7 +83,7 @@ public class PlayerConsole : IDisposable, IPlayerConsole
         if (result == AllButtons)
             return Buttons.None;
 
-        if (this.options.LightButtonOnPress)
+        if (LightButtonOnPress)
         {
             LightButtons(result.IsRedPushed(), result.IsGreenPushed(), result.IsBluePushed(), result.IsYellowPushed());
         }

@@ -51,6 +51,8 @@ public sealed class TetrisField
     private int levelFlash;
     private bool crumbled;
     private bool stopped;
+    private (bool Red, bool Green)? lightsShown;
+    private int lightsWrittenAt = int.MinValue;
 
     /// <param name="board">The rules for this player.</param>
     /// <param name="boardTop">The y of the board's first row of cells; its top border is the row above.</param>
@@ -112,15 +114,19 @@ public sealed class TetrisField
         redWas = red;
     }
 
-    /// <summary>Red is lit while Hold is available; Green blinks while <paramref name="warn"/> holds.</summary>
+    /// <summary>
+    /// Red is lit while Hold is available; Green blinks while <paramref name="warn"/> holds.
+    /// Each light write is a slow I2C transfer, so the lights are only written when they change,
+    /// and every half second in case something else (the pause screen) changed them.
+    /// </summary>
     public void LightButtons(IPlayerConsole console, bool warn)
     {
         var playing = !IsToppedOut && !stopped;
-        console.LightButtons(
-            red: playing && Board.Current != null && Board.CanHold,
-            green: playing && warn && Steps % 10 < 6,
-            blue: false,
-            yellow: false);
+        var lights = (Red: playing && Board.Current != null && Board.CanHold, Green: playing && warn && Steps % 10 < 6);
+        if (lights == lightsShown && Steps - lightsWrittenAt < TetrisBoard.StepsPerSecond / 2) return;
+        console.LightButtons(red: lights.Red, green: lights.Green, blue: false, yellow: false);
+        lightsShown = lights;
+        lightsWrittenAt = Steps;
     }
 
     /// <summary>Runs one 1/30 s step. Returns what the board did, for the game to react to (rubble, top-out).</summary>

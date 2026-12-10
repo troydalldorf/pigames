@@ -71,6 +71,9 @@ public class GameRunner : IDisposable
         while (current.State != GameState.Exit)
         {
             timing.Begin();
+            var lightOnPress = current.Element is not IOwnButtonLights;
+            p1Console.LightButtonOnPress = lightOnPress;
+            p2Console.LightButtonOnPress = lightOnPress;
             current.Element.HandleInput(p1Console);
             if (current.Element is IDuoPlayableGameElement p2GameElement)
                 p2GameElement.Handle2PInput(p2Console);

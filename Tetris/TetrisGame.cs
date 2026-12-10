@@ -25,7 +25,7 @@ public enum TetrisMode
 /// Like Breakout, the game runs in fixed 30-per-second steps timed by a clock, so its speed
 /// doesn't depend on how long a frame takes.
 /// </summary>
-public class TetrisGame : IPlayableGameElement, IHighScoreGame
+public class TetrisGame : IPlayableGameElement, IHighScoreGame, IOwnButtonLights
 {
     public const int BlitzSteps = 120 * TetrisBoard.StepsPerSecond;
     private const double StepMs = 1000.0 / TetrisBoard.StepsPerSecond;
