@@ -35,6 +35,7 @@ using RallyX;
 using RicochetTanks;
 using RootBeerTapper;
 using Round42;
+using Scaffold;
 using Snake;
 using Speed;
 using SpikeRush;
@@ -102,6 +103,7 @@ public static class Catalog
         Game("Brinepop", Shelf.Platform, M("1P", () => new BrinepopGame()), M("CO-OP", () => new BrinepopGame(BrinepopMode.Coop))),
         Game("Lanternfall", Shelf.Platform, M("1P", () => new LanternfallGame()), M("RELAY", () => new LanternfallGame(LanternfallMode.Relay))),
         Game("Cinderdeep", Shelf.Platform, M("1P", () => new CinderdeepGame()), M("RACE", () => new CinderdeepGame(CinderdeepMode.Race))),
+        Game("Scaffold", Shelf.Platform, M("1P", () => new ScaffoldGame()), M("2P", () => new ScaffoldGame(versus: true))),
         Game("Skyspring", Shelf.Platform, M("1P", () => new SkyspringGame()), M("2P", () => new SkyspringGame(SkyspringMode.Duel))),
 
         Game("Breakout", Shelf.BatAndBall, M("1P", () => new BreakoutGame(BreakoutMode.Solo)), M("2P", () => new BreakoutGame(BreakoutMode.Versus)), M("CO-OP", () => new BreakoutGame(BreakoutMode.Coop))),

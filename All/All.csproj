@@ -27,6 +27,7 @@
       <ProjectReference Include="..\Jaywalker\Jaywalker.csproj" />
       <ProjectReference Include="..\Lanternfall\Lanternfall.csproj" />
       <ProjectReference Include="..\Skyspring\Skyspring.csproj" />
+      <ProjectReference Include="..\Scaffold\Scaffold.csproj" />
       <ProjectReference Include="..\LunarLander\LunarLander.csproj" />
       <ProjectReference Include="..\Mastermind\Mastermind.csproj" />
       <ProjectReference Include="..\Maze\Maze.csproj" />
