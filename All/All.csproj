@@ -29,6 +29,7 @@
       <ProjectReference Include="..\Pong\Pong.csproj" />
       <ProjectReference Include="..\Snake\Snake.csproj" />
       <ProjectReference Include="..\Swarmfall\Swarmfall.csproj" />
+      <ProjectReference Include="..\SpikeRush\SpikeRush.csproj" />
       <ProjectReference Include="..\Speed\Speed.csproj" />
       <ProjectReference Include="..\Stacker\Stacker.csproj" />
       <ProjectReference Include="..\Tetris\Tetris.csproj" />

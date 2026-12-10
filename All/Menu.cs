@@ -22,6 +22,7 @@ using PacificWings;
 using ePong;
 using Pong;
 using Snake;
+using SpikeRush;
 using Swarmfall;
 using Speed;
 using Stacker;
@@ -95,6 +96,8 @@ public class Menu : IPlayableGameElement
             new("Swarmfall 1P", () => new SwarmfallGame()),
             new("Swarmfall Co-op", () => new SwarmfallGame(SwarmfallMode.Coop)),
             new("Swarmfall 2P", () => new SwarmfallGame(SwarmfallMode.Versus)),
+            new("Spike Rush 1P", () => new SpikeRushGame()),
+            new("Spike Rush 2P", () => new SpikeRushGame(SpikeRushMode.Duel)),
             new("Speed 2P", () => new SpeedGame(fontFactory)),
             new("Stacker 2P", () => new StackerGame2P(), 75),
             new("Tic Tac Toe 2P", () => new TicTacToeGame(fontFactory)),
