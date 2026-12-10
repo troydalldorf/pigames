@@ -211,6 +211,26 @@ public static class Icons
             var hy = 14 + (int)Round(Sin((14 - t * 8) / 2.5) * 3);
             g.S(18, hy, "#7cff9c"); g.S(18, hy - 1, "#000000");
         },
+        ["Emberhold"] = (g, t) =>
+        {
+            // A hammer-and-shield hero swings at a club fighter on a road at night, a roof burning behind, embers rising.
+            for (var y = 0; y < 14; y++) g.R(0, y, 24, 1, y < 7 ? "#0a0814" : "#24101a");
+            g.R(14, 8, 8, 6, "#2a1a16"); g.L(13, 8, 18, 3, "#3a2218"); g.L(18, 3, 22, 8, "#3a2218");
+            for (var x = 14; x < 22; x++) if (F(t * 8 + x * 3) % 3 != 0) g.S(x, 7 - Abs(x - 18) / 2 - F(t * 6 + x) % 2, x % 2 == 0 ? "#ff8a20" : "#ffc040");
+            g.R(0, 14, 24, 10, "#1e1e28"); g.R(0, 14, 24, 1, "#2c2834");
+            for (var i = 0; i < 4; i++) { var k = (t * 0.6 + i * 0.25) % 1; g.S(3 + i * 6 + Sin(t * 3 + i) * 1.5, 13 - k * 12, "#ff9a30"); }
+            var swing = F(t * 2.5) % 2 == 1;
+            // Hero: grey helm, green tunic, round shield behind.
+            g.R(4, 15, 2, 4, "#966028"); g.R(6, 12, 3, 2, "#8c96a5"); g.S(7, 14, "#dca078"); g.R(6, 15, 3, 4, "#287848"); g.R(6, 19, 1, 3, "#5a3c28"); g.R(8, 19, 1, 3, "#5a3c28");
+            if (swing) { g.L(9, 16, 12, 16, "#6e4623"); g.R(12, 15, 2, 3, "#aab4c0"); g.S(14, 15, "#ffffff"); }
+            else { g.L(9, 16, 10, 12, "#6e4623"); g.R(9, 10, 3, 2, "#aab4c0"); }
+            // Club fighter, flinching when struck.
+            var fx = swing ? 17 : 16;
+            g.R(fx, 12, 3, 2, "#783c28"); g.S(fx, 14, "#ff5014"); g.R(fx, 15, 3, 4, "#6e4632"); g.R(fx, 19, 1, 3, "#463228"); g.R(fx + 2, 19, 1, 3, "#463228");
+            g.L(fx + 3, 16, fx + 4, 13, "#5a371e");
+            // Ember meter.
+            for (var i = 0; i < 4; i++) g.R(1 + i * 3, 22, 2, 1, i < 1 + F(t) % 4 ? "#ff7a22" : "#3c1808");
+        },
         ["Threadlight"] = (g, t) =>
         {
             // Dim stone walls, a coral thread paying out along the halls, the lamp at its end, an ember waiting.
@@ -722,6 +742,34 @@ public static class Icons
             Pc(4, 4, "#e0344b"); Pc(10, 4, "#e0344b"); Pc(16, 10, "#e0344b"); Pc(4, 16, "#8a8fa0"); Pc(10, 22, "#8a8fa0");
             var p = t * 0.7 % 1;
             Pc(4 + p * 12, 16 - p * 12 - Sin(p * PI) * 4, "#8a8fa0");
+        },
+        ["Morris"] = (g, t) =>
+        {
+            // Three neon squares; a cyan man slides in to close the top line, which lights up and
+            // takes a magenta man.
+            const string line = "#1a2050";
+            foreach (var k in new[] { 1, 5, 8 })
+            {
+                var e = 23 - k;
+                g.L(k, k, e, k, line); g.L(k, e, e, e, line); g.L(k, k, k, e, line); g.L(e, k, e, e, line);
+            }
+            g.L(12, 1, 12, 8, line); g.L(12, 15, 12, 22, line); g.L(1, 12, 8, 12, line); g.L(15, 12, 22, 12, line);
+            void Man(double x, double y, string c) => g.R(x - 1, y - 1, 3, 3, c);
+            var phase = t % 3.0;
+            var slide = Min(1, phase / 0.6);
+            var milled = phase > 0.6;
+            if (milled)
+            {
+                var glow = phase < 0.9 ? "#ffffff" : "#1e9ad0";
+                g.L(1, 1, 22, 1, glow);
+            }
+            Man(1, 1, "#1ec8ff"); Man(12, 1, "#1ec8ff"); Man(22, 1 + 7 * (1 - slide), "#1ec8ff");
+            Man(5, 12, "#1ec8ff"); Man(15, 8, "#1ec8ff");
+            Man(8, 8, "#ff32a0"); Man(18, 12, "#ff32a0"); Man(12, 22, "#ff32a0");
+            if (phase < 1.2) Man(1, 22, phase > 0.9 && F(t * 20) % 2 == 0 ? "#ffffff" : "#ff32a0");
+            else if (phase < 1.6)
+                for (var i = 0; i < 5; i++) g.S(1 + (phase - 1.2) * 10 * Cos(i * 1.3), 22 - (phase - 1.2) * 12 * Abs(Sin(i * 1.3)), "#ff32a0");
+            if (phase is > 0.9 and < 1.2) g.L(12, 2, 1 + (F(t * 30) % 3), 21, "#bff6ff");
         },
         ["Othello"] = (g, t) =>
         {

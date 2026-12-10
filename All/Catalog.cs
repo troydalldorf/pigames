@@ -1,5 +1,6 @@
 using System.Drawing;
 using Asteroids;
+using Emberhold;
 using Blackjack;
 using Blindside;
 using Blitz;
@@ -29,6 +30,7 @@ using MoonbootMechanic;
 using Othello;
 using Recall;
 using Rivetrun;
+using Morris;
 using Runback;
 using PacMan;
 using PacificWings;
@@ -125,6 +127,7 @@ public static class Catalog
         Game("Root Beer Tapper", Shelf.Action, M("1P", () => new RootBeerTapperGame())),
         Game("Snake", Shelf.Action, M("1P", () => new SnakePlayableGame()), M("2P", () => new SnakeGame2P())),
         Game("Threadlight", Shelf.Action, M("1P", () => new ThreadlightGame()), M("RACE", () => new ThreadlightGame(ThreadlightMode.Race)), M("TAG", () => new ThreadlightGame(ThreadlightMode.Hunt), play: PlayStyle.Versus)),
+        Game("Emberhold", Shelf.Action, M("1P", () => new EmberholdGame()), M("CO-OP", () => new EmberholdGame(EmberholdMode.Coop))),
         Game("Jaywalker", Shelf.Action, M("1P", () => new JaywalkerGame()), M("2P", () => new JaywalkerGame(JaywalkerMode.Crossfire))),
 
         Game("Spike Rush", Shelf.Platform, M("1P", () => new SpikeRushGame()), M("2P", () => new SpikeRushGame(SpikeRushMode.Duel))),
@@ -166,6 +169,7 @@ public static class Catalog
         Game("Chess Rush", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Rush1P)), M("2P", () => new ChessGame(ChessMode.Rush2P))),
         Game("Frontline", Shelf.Tabletop, M("1P", () => new FrontlineGame(FrontlineMode.VsComputer)), M("2P", () => new FrontlineGame())),
         Game("Checkers", Shelf.Tabletop, M("1P", () => new CheckersGame(CheckersMode.VsComputer)), M("2P", () => new CheckersGame())),
+        Game("Morris", Shelf.Tabletop, M("1P", () => new MorrisGame(MorrisMode.VsComputer)), M("2P", () => new MorrisGame())),
         Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),
         Game("Connect Four", Shelf.Tabletop, M("1P", () => new ConnectFourGame(solo: true)), M("2P", () => new ConnectFourGame())),
         Game("Salvo Rush", Shelf.Tabletop, M("1P", () => new SalvoRushGame(SalvoMode.VsComputer)), M("2P", () => new SalvoRushGame())),
