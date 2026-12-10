@@ -4,7 +4,7 @@ using Core;
 
 namespace RicochetTanks;
 
-public sealed partial class RicochetTanksGame : IDuoPlayableGameElement, IOwnButtonLights
+public sealed partial class RicochetTanksGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     private const int TickRate = 60;
     private const int WinningScore = 5;

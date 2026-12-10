@@ -51,7 +51,7 @@ public sealed record MineLevel(string Name, int Width, int Height, int Mines, in
 ///
 /// Runs in fixed 30-per-second steps timed by a clock, like Tic Tac Toe and Othello.
 /// </summary>
-public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights
+public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
 {
     public const int StepsPerSecond = 30;
     private const double StepMs = 1000.0 / StepsPerSecond;

@@ -4,7 +4,7 @@ using Core.Inputs;
 
 namespace Snake;
 
-public sealed class SnakeGame2P : IDuoPlayableGameElement, IOwnButtonLights
+public sealed class SnakeGame2P : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     private readonly ViperArena arena = new(duel: true);
 

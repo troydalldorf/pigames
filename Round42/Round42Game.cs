@@ -6,7 +6,7 @@ using Core.Scores;
 
 namespace Round42;
 
-public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, IOwnButtonLights
+public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
 {
     private enum Phase { Title, Approach, Combat, Warp, Cleared, Won, Lost }
     private const int LastRound = 42;

@@ -38,7 +38,7 @@ public enum RacePhase { Select, Grid, Race, Over }
 /// player 2 is the crew chief, with a strip of race information at their end.
 /// Runs in fixed 30-per-second steps timed by a clock.
 /// </summary>
-public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights
+public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
 {
     public const int StepsPerSecond = 30;
     public const int Laps = 4;

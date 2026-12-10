@@ -33,7 +33,7 @@ public enum RunbackPhase { Intro, Opening, Rolling, Move, NoMoves, GameEnd, Matc
 ///
 /// Runs in fixed 30-per-second steps timed by a clock, like Tic Tac Toe and Boomtown.
 /// </summary>
-public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights
+public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     public const int StepsPerSecond = 30;
     private const double StepMs = 1000.0 / StepsPerSecond;

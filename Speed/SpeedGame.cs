@@ -6,7 +6,7 @@ using Core.Display;
 
 namespace Speed;
 
-public class SpeedGame : IDuoPlayableGameElement
+public class SpeedGame : IDuoPlayableGameElement, IClockTimed
 {
     private const int TimeoutSeconds = 5;
     private DateTime timeout = DateTime.Now.AddSeconds(TimeoutSeconds);

@@ -30,7 +30,7 @@ public enum SwarmfallMode
 ///
 /// Runs in fixed 30-per-second steps timed by a clock, like the other rebuilt games.
 /// </summary>
-public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights
+public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
 {
     public const int StepsPerSecond = 30;
     private const double StepMs = 1000.0 / StepsPerSecond;

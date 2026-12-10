@@ -26,7 +26,7 @@ public enum CinderdeepMode
 ///
 /// Runs in fixed 30-per-second ticks timed by a clock, so its speed doesn't depend on the frame rate.
 /// </summary>
-public class CinderdeepGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights
+public class CinderdeepGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
 {
     public const int TicksPerSecond = 30;
     public const int StartLives = 3;

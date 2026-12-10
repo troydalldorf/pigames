@@ -28,7 +28,7 @@ public enum OthelloMode
 ///
 /// Runs in fixed 30-per-second steps timed by a clock, like Breakout and Tetris.
 /// </summary>
-public class OthelloGame : IDuoPlayableGameElement, IOwnButtonLights
+public class OthelloGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     public const int StepsPerSecond = 30;
     private const double StepMs = 1000.0 / StepsPerSecond;

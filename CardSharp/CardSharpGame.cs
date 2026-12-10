@@ -12,7 +12,7 @@ namespace CardSharp;
 /// Royal; roll through the four suit lanes to raise the bonus multiplier. Two players take turns
 /// ball by ball, and the table turns to face whoever is shooting.
 /// </summary>
-public sealed partial class CardSharpGame : IDuoPlayableGameElement, IOwnButtonLights, IHighScoreGame
+public sealed partial class CardSharpGame : IDuoPlayableGameElement, IOwnButtonLights, IHighScoreGame, IClockTimed
 {
     private const double StepMs = 1000.0 / 30;
     internal const int BallsPerGame = 3;

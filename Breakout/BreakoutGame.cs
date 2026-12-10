@@ -25,7 +25,7 @@ public enum BreakoutMode
 /// The game runs in fixed 30-per-second steps timed by a clock, not one step per frame, so its
 /// speed doesn't change when a frame takes longer (two players' controllers, busy effects).
 /// </summary>
-public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame
+public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
 {
     private const double StepMs = 1000.0 / 30;
     private const int PlayTop = 6;        // The dotted line under the score row.

@@ -8,7 +8,7 @@ using Core.Inputs;
 
 namespace BomberMan;
 
-public sealed partial class BombermanGame : IDuoPlayableGameElement, IOwnButtonLights
+public sealed partial class BombermanGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     private enum Phase { Ready, Playing, Result }
     private const double StepMs = 1000.0 / 30;

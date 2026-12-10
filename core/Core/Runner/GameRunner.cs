@@ -14,6 +14,8 @@ public class GameRunner : IDisposable
     private readonly IFontFactory fontFactory;
     private readonly Player1Console p1Console;
     private readonly Player2Console p2Console;
+    private readonly PolledConsole polled1, polled2;
+    private readonly InputPoller poller = new();
     private readonly PlayableGameOverElement gameOverElement;
     private readonly PauseElement pauseElement;
     private readonly Leaderboard leaderboardElement = new();
@@ -27,6 +29,8 @@ public class GameRunner : IDisposable
         this.fontFactory = fontFactory;
         p1Console = new Player1Console();
         p2Console = new Player2Console();
+        polled1 = new PolledConsole(p1Console);
+        polled2 = new PolledConsole(p2Console);
         this.pauseElement = new PauseElement(fontFactory);
         this.gameOverElement = new PlayableGameOverElement(fontFactory);
     }
@@ -50,7 +54,7 @@ public class GameRunner : IDisposable
                 ge => ge.State != GameOverState.None && ge is IHighScoreGame hs && Leaderboard.Qualifies(hs),
                 () => leaderboardElement.Begin((IHighScoreGame)playing.Element))
             .AddTransition(gameOver, ge => ge.State != GameOverState.None)
-            .AddTransition(paused, _ => canPause && p1Console.ReadButtons().IsYellowPushed());
+            .AddTransition(paused, _ => canPause && (poller.Running ? polled1.Held : p1Console.ReadButtons()).IsYellowPushed());
         gameOver
             .AddTransition(playing, ge => gameOverElement.GameOverAction == GameOverAction.PlayAgain, () =>
             {
@@ -71,16 +75,31 @@ public class GameRunner : IDisposable
         WaitForButtonsReleased();
         var current = playing;
         Console.WriteLine($"Running {name} with initial state, {current.Name}...");
-        var timing = new FrameTiming(name);
+        var timing = new FrameTiming(name) { Extra = PollRate() };
         while (current.State != GameState.Exit)
         {
             timing.Begin();
+            // A clock-timed game, while playing, reads the controllers from the background poller.
+            var background = current == playing && current.Element is IClockTimed;
             var lightOnPress = current.Element is not IOwnButtonLights;
-            p1Console.LightButtonOnPress = lightOnPress;
-            p2Console.LightButtonOnPress = lightOnPress;
-            current.Element.HandleInput(p1Console);
+            // While polling, only the poller writes lights: the real consoles mustn't light on their reads too.
+            p1Console.LightButtonOnPress = lightOnPress && !background;
+            p2Console.LightButtonOnPress = lightOnPress && !background;
+            polled1.LightButtonOnPress = lightOnPress;
+            polled2.LightButtonOnPress = lightOnPress;
+            var duo = current.Element is IDuoPlayableGameElement;
+            if (background && !poller.Running)
+            {
+                polled1.Reset();
+                polled2.Reset();
+                if (duo) poller.Start(polled1, polled2);
+                else poller.Start(polled1);
+            }
+            else if (!background && poller.Running) poller.Stop();
+
+            current.Element.HandleInput(background ? polled1 : p1Console);
             if (current.Element is IDuoPlayableGameElement p2GameElement)
-                p2GameElement.Handle2PInput(p2Console);
+                p2GameElement.Handle2PInput(background ? polled2 : p2Console);
             timing.Mark(FrameTiming.Input);
             current.Element.Update();
             timing.Mark(FrameTiming.Update);
@@ -95,6 +114,7 @@ public class GameRunner : IDisposable
             timing.End();
         }
 
+        poller.Stop();
         Console.WriteLine($"Exiting {name}...");
         DisposeGame(playing.Element);
     }
@@ -113,6 +133,21 @@ public class GameRunner : IDisposable
         }
     }
 
+    // Reports the poller's polls per second alongside the frame timing, while it's running.
+    private Func<string> PollRate()
+    {
+        long lastPolls = poller.Polls;
+        var since = System.Diagnostics.Stopwatch.StartNew();
+        return () =>
+        {
+            var polls = poller.Polls;
+            var rate = (polls - lastPolls) / Math.Max(0.001, since.Elapsed.TotalSeconds);
+            lastPolls = polls;
+            since.Restart();
+            return rate > 0 ? $"; controllers polled {rate:0}/s in the background" : "";
+        };
+    }
+
     private void DisposeGame(IPlayableGameElement? game)
     {
         if (game is IDisposable disposable)
@@ -121,6 +156,7 @@ public class GameRunner : IDisposable
 
     public void Dispose()
     {
+        poller.Dispose();
         p1Console.Dispose();
         p2Console.Dispose();
     }

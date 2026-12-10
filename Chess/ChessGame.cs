@@ -34,7 +34,7 @@ public enum ChessMode
 ///
 /// Runs in fixed 30-per-second steps timed by a clock, so its speed doesn't depend on frame time.
 /// </summary>
-public partial class ChessGame : IDuoPlayableGameElement, IOwnButtonLights, IDisposable
+public partial class ChessGame : IDuoPlayableGameElement, IOwnButtonLights, IDisposable, IClockTimed
 {
     public const int StepsPerSecond = 30;
     private const double StepMs = 1000.0 / StepsPerSecond;

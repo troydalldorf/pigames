@@ -20,7 +20,7 @@ public enum Phase { Ready, Play, Dead, Over, Clear }
 ///
 /// Runs in fixed 60-per-second ticks timed by a clock, so its speed doesn't depend on the frame rate.
 /// </summary>
-public partial class RivetrunGame : IPlayableGameElement, IHighScoreGame, IOwnButtonLights
+public partial class RivetrunGame : IPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
 {
     public const int TicksPerSecond = 60;
     private const double TickMs = 1000.0 / TicksPerSecond;

@@ -17,7 +17,7 @@ namespace Tetris;
 ///
 /// Each player's strip above their board shows score, hold, next and rounds won.
 /// </summary>
-public class DuoTetrisGame : IDuoPlayableGameElement, IOwnButtonLights
+public class DuoTetrisGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     public const int Rows = 18;
     public const int SpeedUpEvery = 40 * TetrisBoard.StepsPerSecond;

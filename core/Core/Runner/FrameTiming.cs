@@ -25,6 +25,9 @@ internal sealed class FrameTiming
         this.game = game;
     }
 
+    /// <summary>Added to the end of each report line (the runner adds the poller's rate).</summary>
+    public Func<string>? Extra { get; init; }
+
     private double Now => clock.Elapsed.TotalMilliseconds;
 
     public void Begin() => frameStart = lastMark = Now;
@@ -45,7 +48,7 @@ internal sealed class FrameTiming
         var elapsed = clock.ElapsedMilliseconds - reportedAt;
         var parts = string.Join(", ", Names.Select((n, i) => $"{n} {totals[i] / frames:0.0}"));
         Console.WriteLine($"Frames in {game}: {frames * 1000.0 / elapsed:0.0}/s, {elapsed / (double)frames:0.0} ms each " +
-                          $"(longest {longest:0}); ms per frame: {parts}");
+                          $"(longest {longest:0}); ms per frame: {parts}{Extra?.Invoke()}");
         Array.Clear(totals);
         frames = 0;
         longest = 0;

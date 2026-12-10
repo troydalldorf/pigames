@@ -26,7 +26,7 @@ public enum ThreadlightMode
 ///
 /// Runs in fixed 60-per-second ticks timed by a clock, so the speed doesn't depend on how long a frame takes.
 /// </summary>
-public partial class ThreadlightGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights
+public partial class ThreadlightGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
 {
     public const int TicksPerSecond = 60, Lives = 3, Flares = 2, Snips = 3;
     /// <summary>Pixels a tick. Walking is 30 LEDs (7.5 cells) a second; the Warden on your thread is 80% of that.</summary>

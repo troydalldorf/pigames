@@ -17,10 +17,11 @@ namespace Pong;
 /// rate is twice the 21 frames a second it measured on the box, with every speed halved, so it
 /// plays as it did when it moved per frame.
 /// </summary>
-public class PongPlayableGame : IDuoPlayableGameElement
+public class PongPlayableGame : IDuoPlayableGameElement, IClockTimed
 {
     public const int TicksPerSecond = 42;
     private const double TickMs = 1000.0 / TicksPerSecond;
+    private const double EffectMs = 50;
     private const int CourtSize = 64;
     private const int FullPaddleWidth = 11;
     private const int NarrowestPaddle = 7;
@@ -111,16 +112,26 @@ public class PongPlayableGame : IDuoPlayableGameElement
         trail.Clear();
     }
 
+    private double effectMs;
+
     public void Update()
     {
-        // Effects keep their per-frame timing; only the play runs on the clock.
-        particles.Update();
-        wave?.Update();
-
         var now = clockMs();
         if (double.IsNaN(lastMs)) lastMs = now - TickMs;
-        accumulatedMs += Math.Min(200, now - lastMs);
+        var elapsed = Math.Min(200, now - lastMs);
+        accumulatedMs += elapsed;
         lastMs = now;
+
+        // Effects step 20 times a second, the frame rate they were tuned at on the box.
+        effectMs += elapsed;
+        for (var e = 0; effectMs >= EffectMs && e < 4; e++)
+        {
+            effectMs -= EffectMs;
+            particles.Update();
+            wave?.Update();
+        }
+        effectMs = Math.Min(effectMs, EffectMs);
+
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();

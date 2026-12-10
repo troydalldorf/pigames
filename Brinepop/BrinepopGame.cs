@@ -12,7 +12,7 @@ internal enum Phase { Intro, Playing, Pickup, Results }
 // Two axolotls share one grotto from opposite seats: player 2 lives upside down on the
 // undersides of the shelves. Bubbles trap crabs, float off toward the far seat, and burst
 // in chains; popped crabs leave pearls.
-public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLights
+public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     private const double StepMs = 1000.0 / 30;
     internal const int MaxBubbles = 14;

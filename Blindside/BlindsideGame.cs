@@ -19,7 +19,7 @@ namespace Blindside;
 /// A storm rolls overhead: every 10-18 seconds lightning cracks across the ceiling and, for half
 /// a second, lights the whole maze, so no robot is hidden. A faint flicker gives a second's warning.
 /// </summary>
-public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights
+public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     public const int TickRate = 30;
     public const double Step = 1.0 / TickRate;

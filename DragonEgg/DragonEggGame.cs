@@ -7,7 +7,7 @@ using Core.Scores;
 
 namespace DragonEgg;
 
-public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonLights, IHighScoreGame
+public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonLights, IHighScoreGame, IClockTimed
 {
     private const double StepMs = 1000.0 / 30;
     private const int BurstAt = 18, SneezeAt = 34;

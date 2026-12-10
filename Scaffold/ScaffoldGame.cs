@@ -4,7 +4,7 @@ using Core.Scores;
 
 namespace Scaffold;
 
-public sealed partial class ScaffoldGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights
+public sealed partial class ScaffoldGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
 {
     // Rows count up from the ground. Coordinates are sprite centers in X and soles in Y.
     private readonly record struct Girder(int Left, int Right, int Top, int Slope)

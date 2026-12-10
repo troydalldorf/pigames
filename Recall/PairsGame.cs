@@ -39,7 +39,7 @@ public enum PairsPhase
 ///
 /// Runs in fixed 30-per-second steps from a clock and writes its own button lights.
 /// </summary>
-public sealed class PairsGame : IDuoPlayableGameElement, IOwnButtonLights, IHighScoreGame
+public sealed class PairsGame : IDuoPlayableGameElement, IOwnButtonLights, IHighScoreGame, IClockTimed
 {
     private const int Pitch = 10;
     private const int CardSize = 9;

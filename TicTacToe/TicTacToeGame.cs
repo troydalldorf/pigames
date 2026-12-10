@@ -45,7 +45,7 @@ public enum TicTacToePhase
 ///
 /// Runs in fixed 30-per-second steps timed by a clock, like Othello, Breakout and Tetris.
 /// </summary>
-public class TicTacToeGame : IDuoPlayableGameElement, IOwnButtonLights
+public class TicTacToeGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     public const int StepsPerSecond = 30;
     private const double StepMs = 1000.0 / StepsPerSecond;

@@ -39,7 +39,7 @@ public enum GlimpsePhase
 /// Both see the same pattern; the first to paint it correctly takes the point. A wrong answer locks
 /// you out of that round. First to five points wins.
 /// </summary>
-public sealed class GlimpseGame : IDuoPlayableGameElement, IOwnButtonLights, IHighScoreGame
+public sealed class GlimpseGame : IDuoPlayableGameElement, IOwnButtonLights, IHighScoreGame, IClockTimed
 {
     public const int Lives = 3;
     public const int PointsToWin = 5;

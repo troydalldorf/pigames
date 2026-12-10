@@ -37,7 +37,7 @@ public enum BoomPhase { Intro, Roll, Rolling, Moving, Auction, Buyout, Card, Pau
 ///
 /// Runs in fixed 30-per-second steps timed by a clock, like Tic Tac Toe and Othello.
 /// </summary>
-public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights
+public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     public const int StepsPerSecond = 30;
     private const double StepMs = 1000.0 / StepsPerSecond;

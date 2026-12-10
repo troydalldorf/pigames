@@ -25,7 +25,7 @@ public enum HoldemPhase { Intro, Dealing, Act, Cpu, Between, Over }
 /// Chips fly from stacks to bets, bets sweep into the pot at the end of each street, the pot flies
 /// to the winner. At a showdown the computer's cards turn over and the winning five cards glint.
 /// </summary>
-public class HoldemGame : IPlayableGameElement, IOwnButtonLights
+public class HoldemGame : IPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     public const int StepsPerSecond = 30;
     private const double StepMs = 1000.0 / StepsPerSecond;

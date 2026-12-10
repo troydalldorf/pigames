@@ -30,7 +30,7 @@ public enum KartPhase { Select, Racing, Results, Final }
 /// Stick steers (up is gas too), Green gas, Blue brake, Red hop and drift, Yellow item.
 /// Runs in fixed 60-per-second ticks timed by a clock, so its speed doesn't depend on the frame rate.
 /// </summary>
-public partial class KartwheelGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights
+public partial class KartwheelGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
 {
     public const int TicksPerSecond = 60;
     private const double TickMs = 1000.0 / TicksPerSecond;

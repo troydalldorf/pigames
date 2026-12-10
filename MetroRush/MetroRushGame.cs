@@ -5,7 +5,7 @@ using Core.Scores;
 
 namespace MetroRush;
 
-public sealed partial class MetroRushGame : IPlayableGameElement, IHighScoreGame, IDisposable
+public sealed partial class MetroRushGame : IPlayableGameElement, IHighScoreGame, IDisposable, IClockTimed
 {
     private enum Phase { Ready, Running, Result }
     private const int JumpTicks = 44, SlideTicks = 42;

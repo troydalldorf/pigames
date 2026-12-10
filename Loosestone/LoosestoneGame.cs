@@ -23,7 +23,7 @@ public enum LoosestoneMode
 ///
 /// Runs in fixed 60-per-second ticks timed by a clock; the world moves every eighth tick.
 /// </summary>
-public partial class LoosestoneGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights
+public partial class LoosestoneGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
 {
     public const int TicksPerSecond = 60, StepEvery = 8, Lives = 3;
     private const double TickMs = 1000.0 / TicksPerSecond;

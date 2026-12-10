@@ -30,6 +30,12 @@ public class PlayerConsole : IDisposable, IPlayerConsole
     private const Buttons AllButtons = Buttons.Red | Buttons.Yellow | Buttons.Green | Buttons.Blue;
     private long lastErrorLoggedAt = long.MinValue / 2;
 
+    /// <summary>
+    /// Held for every transfer on the controllers' I2C bus, so the background poller
+    /// (<see cref="InputPoller"/>) and the main loop never talk over each other.
+    /// </summary>
+    internal static readonly object BusLock = new();
+
     public PlayerConsole(int joystickAddress, int buttonsAddress, ConsoleOptions? options = null)
     {
         this.options = options ?? new ConsoleOptions(true);
@@ -97,10 +103,13 @@ public class PlayerConsole : IDisposable, IPlayerConsole
         // bus traffic in each frame; skipping unchanged writes made them run too fast.
         try
         {
-            buttonsSeesaw.WriteGpioDigital(12, red);
-            buttonsSeesaw.WriteGpioDigital(13, yellow);
-            buttonsSeesaw.WriteGpioDigital(1, blue);
-            buttonsSeesaw.WriteGpioDigital(0, green);
+            lock (BusLock)
+            {
+                buttonsSeesaw.WriteGpioDigital(12, red);
+                buttonsSeesaw.WriteGpioDigital(13, yellow);
+                buttonsSeesaw.WriteGpioDigital(1, blue);
+                buttonsSeesaw.WriteGpioDigital(0, green);
+            }
         }
         catch (IOException ex)
         {
@@ -118,7 +127,7 @@ public class PlayerConsole : IDisposable, IPlayerConsole
         {
             try
             {
-                data = seesaw.ReadGpioDigitalBulk(pins);
+                lock (BusLock) data = seesaw.ReadGpioDigitalBulk(pins);
                 return true;
             }
             catch (IOException ex) when (attempt == 2)

@@ -4,7 +4,7 @@ using Core.Scores;
 
 namespace Snake;
 
-public sealed class SnakePlayableGame : IPlayableGameElement, IOwnButtonLights, IHighScoreGame
+public sealed class SnakePlayableGame : IPlayableGameElement, IOwnButtonLights, IHighScoreGame, IClockTimed
 {
     private readonly ViperArena arena = new(duel: false);
 

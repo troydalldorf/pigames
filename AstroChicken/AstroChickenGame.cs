@@ -14,7 +14,7 @@ public sealed class SoloAstroChicken : AstroChicken, IHighScoreGame
     public int FinalScore => Deliveries;
 }
 
-public partial class AstroChicken : IDuoPlayableGameElement, IOwnButtonLights
+public partial class AstroChicken : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     private const int HomeX = 32, HomeY = 58;
     private const int RaceGoal = 3, BoostTicks = 5, RechargeTicks = 38;

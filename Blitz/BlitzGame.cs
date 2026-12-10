@@ -21,7 +21,7 @@ namespace Blitz;
 ///
 /// Runs in fixed 30-per-second steps timed by a clock, like the other rebuilt games.
 /// </summary>
-public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButtonLights
+public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
 {
     public const int StepsPerSecond = 30;
     private const double StepMs = 1000.0 / StepsPerSecond;

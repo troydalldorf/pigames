@@ -8,7 +8,7 @@ namespace Checkers;
 
 public enum CheckersMode { Versus, VsComputer }
 
-public partial class CheckersGame : IDuoPlayableGameElement, IOwnButtonLights
+public partial class CheckersGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
 {
     private const int SlideMs = 250;
     private readonly CheckersMode mode;
