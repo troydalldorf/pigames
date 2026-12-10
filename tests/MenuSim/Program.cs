@@ -26,7 +26,7 @@ if (snapDir != null) Directory.CreateDirectory(snapDir);
 // ---- Catalog
 {
     var modes = catalog.Sum(g => g.Modes.Count);
-    Check(catalog.Count == 42 && modes == 65, $"42 games carry the old list's 61 entries plus both pinball tables ({catalog.Count} games, {modes} modes)");
+    Check(catalog.Count == 43 && modes == 68, $"43 games carry the old list's 61 entries plus both pinball tables, Tic Tac Toe 1P and Skyspring 1P/2P ({catalog.Count} games, {modes} modes)");
     Check(catalog.Select(g => g.Name).Distinct().Count() == catalog.Count, "game names are unique");
     var noIcon = catalog.Where(g => !Icons.Has(g.Name)).Select(g => g.Name).ToList();
     Check(noIcon.Count == 0, $"every game has its own icon{(noIcon.Count > 0 ? ": missing " + string.Join(", ", noIcon) : "")}");
@@ -200,7 +200,7 @@ for (var s = 0; s < Catalog.Shelves.Count; s++)
     {
         Stick(JoystickDirection.Right);
         Frames(4);
-        if (menu.Selected.Name is "Root Beer Tapper" or "Tetris" or "Undercut") Snap("6-" + menu.Selected.Name.Replace(' ', '-'));
+        if (menu.Selected.Name is "Root Beer Tapper" or "Tetris" or "Undercut" or "Card Sharp" or "Dragon Egg") Snap("6-" + menu.Selected.Name.Replace(' ', '-'));
     }
     Stick(JoystickDirection.Down);
     Frames(4);
