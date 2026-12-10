@@ -34,11 +34,21 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
     private readonly Particles foam = new(gravity: 0.015f);
     private readonly FloatingText[] notes = { new(), new() };
     private readonly List<Ring> rings = new();
+    private readonly Random rng;
+    private int hurryBanner;
+    // Ticks spent in this room (restarted when a heart is lost); drives the hurry-up.
+    internal int RoomTicks { get; private set; }
+    internal Undertow? Whirlpool { get; private set; }
     public GameOverState State { get; private set; }
 
-    public BrinepopGame(BrinepopMode mode = BrinepopMode.Solo, Func<double>? clockMs = null)
+    // After this long in a room every crab gets angry; the Undertow arrives UndertowDelay later.
+    internal int HurryAt => 900 - Math.Min(Room * 12, 300);
+    internal const int UndertowDelay = 300;
+
+    public BrinepopGame(BrinepopMode mode = BrinepopMode.Solo, Func<double>? clockMs = null, int? seed = null)
     {
         Mode = mode;
+        rng = seed is int s ? new Random(s) : new Random();
         Players = mode == BrinepopMode.Coop ? new[] { new Axolotl(1), new Axolotl(-1) } : new[] { new Axolotl(1) };
         clock = clockMs ?? (() => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency);
         lastMs = clock();
@@ -52,9 +62,11 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
         Bubbles.Clear();
         Pearls.Clear();
         Crabs.Clear();
-        foreach (var shelf in Here.Shelves)
-            if (shelf.PatrolFace != 0) Crabs.Add(new Crab(shelf));
+        foreach (var start in Here.Crabs) Crabs.Add(new Crab(start) { ThinkIn = 20 + rng.Next(40) });
         foreach (var player in Players) player.Respawn();
+        RoomTicks = 0;
+        Whirlpool = null;
+        hurryBanner = 0;
         Stage = Phase.Intro;
         phaseTicks = Room == 0 ? 75 : 42;
     }
@@ -128,21 +140,27 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
         foreach (var player in Players) MovePlayer(player);
         if (Stage == Phase.Playing)
         {
-            Patrol();
+            Hurry();
+            MoveCrabs();
             AdvanceBubbles();
             TouchBubbles();
             ResolvePops();
             foreach (var player in Players)
             {
-                if (player.Protection == 0 && Crabs.Any(c => !c.Trapped && Touching(player, c.X, c.Y, 4)))
-                {
-                    foam.Burst(player.X - 2, player.Y - 2, 5, 5, PlayerColor(player), 14);
-                    player.Respawn();
-                    if (--Hearts == 0) { ShowResults(); return; }
-                }
+                if (player.Protection > 0) continue;
+                var hitByCrab = Crabs.Any(c => !c.Trapped && Touching(player, c.X, c.Y, 4));
+                var hitByUndertow = Whirlpool != null && Touching(player, Whirlpool.X, Whirlpool.Y, 4);
+                if (!hitByCrab && !hitByUndertow) continue;
+                foam.Burst(player.X - 2, player.Y - 2, 5, 5, PlayerColor(player), 14);
+                player.Respawn();
+                // A lost heart sends the Undertow away and restarts the room's clock; angry crabs stay angry.
+                SendUndertowAway();
+                RoomTicks = 0;
+                if (--Hearts == 0) { ShowResults(); return; }
             }
             if (Crabs.Count == 0 && Bubbles.All(b => b.PopIn < 0))
             {
+                SendUndertowAway();
                 // Leftover bubbles fizz away so the pearls are easy to reach.
                 foreach (var b in Bubbles) Fizz(b);
                 Bubbles.Clear();
@@ -159,39 +177,11 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
         if (p.Protection > 0) p.Protection--;
         if (p.Cooldown > 0) p.Cooldown--;
         if (p.Walk != 0) p.Facing = p.Walk;
-        var gap = Here.Gap;
         var inWall = p.Y < Grotto.Top || p.Y > Grotto.Bottom;
-        // Inside the floor or ceiling the only way on is straight through the gap.
-        p.X = inWall ? Math.Clamp(p.X + 1.1f * p.Walk, gap.Left + 2, gap.Right - 2)
-                     : Math.Clamp(p.X + 1.1f * p.Walk, 3, 60);
+        p.X = Slide(p.X, 1.1f * p.Walk, inWall);
         if (p.Jump && p.Grounded) p.SpeedY = -3.2f * p.Gravity;
         p.Jump = false;
-        p.SpeedY = Math.Clamp(p.SpeedY + 0.32f * p.Gravity, -3.5f, 3.5f);
-        var next = p.Y + p.SpeedY;
-        p.Grounded = false;
-        if (p.SpeedY * p.Gravity >= 0)
-        {
-            foreach (var shelf in Here.Shelves)
-            {
-                if (p.X + 2 < shelf.Left || p.X - 2 > shelf.Right) continue;
-                var landing = p.Gravity > 0 ? shelf.Y - 4 : shelf.Y + 5;
-                if ((p.Y - landing) * p.Gravity <= 0 && (next - landing) * p.Gravity >= 0)
-                {
-                    next = landing;
-                    p.Grounded = true;
-                }
-            }
-        }
-        if (!gap.Fits(p.X) && (next <= Grotto.Top || next >= Grotto.Bottom))
-        {
-            p.Grounded = p.Gravity > 0 ? next >= Grotto.Bottom : next <= Grotto.Top;
-            next = Math.Clamp(next, Grotto.Top, Grotto.Bottom);
-            p.SpeedY = 0;
-        }
-        if (p.Grounded) p.SpeedY = 0;
-        if (next > Grotto.WrapBelow) next -= Grotto.WrapBelow - Grotto.WrapAbove;
-        else if (next < Grotto.WrapAbove) next += Grotto.WrapBelow - Grotto.WrapAbove;
-        p.Y = next;
+        p.Y = Fall(p.X, p.Y, ref p.SpeedY, p.Gravity, Grotto.PlayerFeet, out p.Grounded);
         if (p.Blow && p.Cooldown == 0 && Stage == Phase.Playing && !inWall && Bubbles.Count < MaxBubbles)
         {
             Bubbles.Add(new Bubble(p));
@@ -200,17 +190,123 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
         p.Blow = false;
     }
 
-    private void Patrol()
+    // Sideways move; inside the floor or ceiling the only way on is straight through the gap.
+    private float Slide(float x, float dx, bool inWall)
     {
+        var gap = Here.Gap;
+        return inWall ? Math.Clamp(x + dx, gap.Left + 2, gap.Right - 2) : Math.Clamp(x + dx, 3, 60);
+    }
+
+    // One tick of gravity for anything that walks: lands on shelves (from its own side),
+    // stops at the floor or ceiling except over the gap, and wraps round off-screen.
+    private float Fall(float x, float y, ref float speedY, int gravity, int feet, out bool grounded)
+    {
+        speedY = Math.Clamp(speedY + 0.32f * gravity, -3.5f, 3.5f);
+        var next = y + speedY;
+        grounded = false;
+        if (speedY * gravity >= 0)
+        {
+            foreach (var shelf in Here.Shelves)
+            {
+                if (x + 2 < shelf.Left || x - 2 > shelf.Right) continue;
+                var landing = Grotto.Landing(shelf, gravity, feet);
+                if ((y - landing) * gravity <= 0 && (next - landing) * gravity >= 0)
+                {
+                    next = landing;
+                    grounded = true;
+                }
+            }
+        }
+        int top = Grotto.FloorLanding(-1, feet), bottom = Grotto.FloorLanding(1, feet);
+        if (!Here.Gap.Fits(x) && (next <= top || next >= bottom))
+        {
+            grounded = gravity > 0 ? next >= bottom : next <= top;
+            next = Math.Clamp(next, top, bottom);
+            speedY = 0;
+        }
+        if (grounded) speedY = 0;
+        if (next > Grotto.WrapBelow) next -= Grotto.WrapBelow - Grotto.WrapAbove;
+        else if (next < Grotto.WrapAbove) next += Grotto.WrapBelow - Grotto.WrapAbove;
+        return next;
+    }
+
+    // Is there something to stand on at x, level with a body standing at y?
+    private bool Supported(float x, float y, int gravity, int feet)
+    {
+        if (Math.Abs(y - Grotto.FloorLanding(gravity, feet)) < 0.01f && !Here.Gap.Fits(x)) return true;
+        return Here.Shelves.Any(s => x + 2 >= s.Left && x - 2 <= s.Right && Math.Abs(y - Grotto.Landing(s, gravity, feet)) < 0.01f);
+    }
+
+    private Axolotl Nearest(float x, float y) =>
+        Players.MinBy(p => Math.Abs(p.X - x) + Math.Abs(p.Y - y))!;
+
+    // Crabs hunt: every second or so each turns toward the nearest axolotl, hops up a shelf when
+    // it is above, steps off an edge when it is below, and otherwise turns back at edges.
+    private void MoveCrabs()
+    {
+        var chase = Math.Min(0.9, 0.45 + 0.025 * Room);
         foreach (var c in Crabs)
         {
             if (c.Trapped) continue;
-            var left = c.Home.Left + 2;
-            var right = c.Home.Right - 2;
-            c.X += (0.3f + 0.07f * Room) * c.Direction;
-            if (c.X <= left || c.X >= right) c.Direction = -c.Direction;
-            c.X = Math.Clamp(c.X, left, right);
+            if (c.JumpCooldown > 0) c.JumpCooldown--;
+            var target = Nearest(c.X, c.Y);
+            // How far the target is "above" the crab, measured in the crab's own up.
+            var rise = (c.Y - target.Y) * c.Gravity;
+            if (c.Grounded && --c.ThinkIn <= 0)
+            {
+                c.ThinkIn = (c.Angry ? 15 : 30) + rng.Next(30);
+                if (c.Angry || rng.NextDouble() < chase) c.Direction = target.X >= c.X ? 1 : -1;
+                if (rise > 8 && Math.Abs(target.X - c.X) < 20 && c.JumpCooldown == 0 && rng.NextDouble() < (c.Angry ? 0.8 : 0.5))
+                {
+                    c.SpeedY = -3.2f * c.Gravity;
+                    c.JumpCooldown = 45;
+                }
+            }
+            // At an edge: step off toward a target below, otherwise turn back.
+            if (c.Grounded && !Supported(c.X + 3 * c.Direction, c.Y, c.Gravity, Grotto.CrabFeet) && rise > -6)
+                c.Direction = -c.Direction;
+            var speed = Math.Min(1f, (0.3f + 0.025f * Room) * (c.Angry ? 1.8f : 1f));
+            int top = Grotto.FloorLanding(-1, Grotto.CrabFeet), bottom = Grotto.FloorLanding(1, Grotto.CrabFeet);
+            var x = Slide(c.X, speed * c.Direction, c.Y < top || c.Y > bottom);
+            if (x is <= 3 or >= 60) c.Direction = x <= 3 ? 1 : -1;
+            c.X = x;
+            c.Y = Fall(c.X, c.Y, ref c.SpeedY, c.Gravity, Grotto.CrabFeet, out c.Grounded);
         }
+    }
+
+    // Dawdle and every crab gets angry; dawdle longer and the Undertow comes for you.
+    private void Hurry()
+    {
+        RoomTicks++;
+        if (hurryBanner > 0) hurryBanner--;
+        if (RoomTicks == HurryAt)
+        {
+            foreach (var c in Crabs) c.Angry = true;
+            hurryBanner = 60;
+        }
+        if (RoomTicks == HurryAt + UndertowDelay && Whirlpool == null)
+        {
+            // It rises from whichever corner is furthest from the nearest axolotl.
+            var corners = new[] { (X: 3f, Y: 3f), (X: 60f, Y: 3f), (X: 3f, Y: 60f), (X: 60f, Y: 60f) };
+            var spot = corners.MaxBy(c => Players.Min(p => Math.Abs(p.X - c.X) + Math.Abs(p.Y - c.Y)));
+            Whirlpool = new Undertow(spot.X, spot.Y);
+            rings.Add(new Ring(spot.X, spot.Y, 1.2f, 10) { Color = UndertowBlue, AltColor = Color.White });
+        }
+        if (Whirlpool is not { } w) return;
+        w.Age++;
+        var prey = Nearest(w.X, w.Y);
+        var dx = prey.X - w.X;
+        var dy = prey.Y - w.Y;
+        var length = MathF.Max(0.01f, MathF.Sqrt(dx * dx + dy * dy));
+        var pace = MathF.Min(0.9f, 0.35f + w.Age * 0.0015f);
+        w.X += dx / length * pace;
+        w.Y += dy / length * pace;
+    }
+
+    private void SendUndertowAway()
+    {
+        if (Whirlpool is { } w) foam.Burst(w.X - 3, w.Y - 3, 7, 7, UndertowBlue, 16);
+        Whirlpool = null;
     }
 
     private void AdvanceBubbles()
@@ -242,7 +338,8 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
             if (b.Catch != null)
             {
                 if (++b.TrappedTicks < Bubble.HoldTicks) continue;
-                b.Catch.Reset();
+                b.Catch.BreakOut(b.X, b.Y);
+                foam.Burst(b.X - 2, b.Y - 2, 5, 5, AngryPurple, 8);
                 Fizz(b);
                 Bubbles.RemoveAt(i);
             }

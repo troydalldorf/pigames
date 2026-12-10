@@ -13,8 +13,16 @@ public sealed partial class BrinepopGame
     private static readonly Color Green = Color.FromArgb(144, 235, 102), Blue = Color.FromArgb(104, 192, 255);
     private static readonly Color Gill = Color.FromArgb(255, 122, 172);
     private static readonly Color CrabRed = Color.FromArgb(240, 92, 52), CrabClaw = Color.FromArgb(255, 160, 90);
+    private static readonly Color AngryPurple = Color.FromArgb(214, 70, 230), AngryClaw = Color.FromArgb(255, 150, 255);
+    private static readonly Color UndertowBlue = Color.FromArgb(40, 90, 230);
     private static readonly Color Foam = Color.FromArgb(128, 232, 234);
-    private static readonly Color[] Stone = { Color.FromArgb(141, 123, 158), Color.FromArgb(81, 157, 146), Color.FromArgb(188, 127, 97) };
+    private static readonly Color[] Stone =
+    {
+        Color.FromArgb(141, 123, 158), Color.FromArgb(81, 157, 146), Color.FromArgb(188, 127, 97),
+        Color.FromArgb(96, 132, 196), Color.FromArgb(170, 150, 80)
+    };
+    // The rooms cycle through the stone colours.
+    private Color StoneHere => Stone[Room % Stone.Length];
     private static readonly Color Shadow = Color.FromArgb(45, 53, 80);
     private static readonly Color Gold = Color.FromArgb(255, 209, 105);
 
@@ -33,10 +41,11 @@ public sealed partial class BrinepopGame
         }
         foreach (var shelf in Here.Shelves) DrawShelf(display, shelf);
         foreach (var c in Crabs)
-            if (!c.Trapped) DrawCrab(display, (int)MathF.Round(c.X), c.Y, c.Home.PatrolFace, tick);
+            if (!c.Trapped) DrawCrab(display, (int)MathF.Round(c.X), (int)MathF.Round(c.Y), c.Gravity, tick, c.Angry);
         foreach (var b in Bubbles) DrawBubble(display, b);
         foreach (var pearl in Pearls) DrawPearl(display, pearl);
         DrawPlayers(display);
+        if (Whirlpool != null) DrawUndertow(display, Whirlpool);
         foam.Draw(display);
         foreach (var ring in rings) ring.Draw(display);
         var rotated = new RotatedDisplay(display);
@@ -49,23 +58,25 @@ public sealed partial class BrinepopGame
     private void DrawShelf(IDisplay display, Shelf shelf)
     {
         if (shelf.Right < shelf.Left) return;
-        display.DrawLine(shelf.Left, shelf.Y, shelf.Right, shelf.Y, Stone[Room]);
+        display.DrawLine(shelf.Left, shelf.Y, shelf.Right, shelf.Y, StoneHere);
         display.DrawLine(shelf.Left, shelf.Y + 1, shelf.Right, shelf.Y + 1, Shadow);
         for (int x = shelf.Left + 2; x <= shelf.Right; x += 5)
-            display.SetPixel(x, shelf.Y + 1, Stone[Room]);
+            display.SetPixel(x, shelf.Y + 1, StoneHere);
     }
 
-    // gravity +1 stands on a shelf, -1 hangs beneath one; claws up, legs scuttling.
-    private static void DrawCrab(IDisplay display, int x, int y, int gravity, int frame)
+    // gravity +1 stands on a shelf, -1 hangs beneath one; claws up, legs scuttling. Angry crabs go purple.
+    private static void DrawCrab(IDisplay display, int x, int y, int gravity, int frame, bool angry = false)
     {
-        display.DrawRectangle(x - 2, y - 1, 5, 3, CrabRed, CrabRed);
+        var shell = angry ? AngryPurple : CrabRed;
+        var claw = angry ? AngryClaw : CrabClaw;
+        display.DrawRectangle(x - 2, y - 1, 5, 3, shell, shell);
         var step = frame % 12 < 6 ? 1 : 2;
         for (int side = -1; side <= 1; side += 2)
         {
             display.SetPixel(x + side, y - 2 * gravity, Color.White);
-            display.SetPixel(x + side * 3, y - gravity, CrabClaw);
-            display.SetPixel(x + side * 3, y - 2 * gravity, CrabClaw);
-            display.SetPixel(x + side * step, y + 2 * gravity, CrabRed);
+            display.SetPixel(x + side * 3, y - gravity, claw);
+            display.SetPixel(x + side * 3, y - 2 * gravity, claw);
+            display.SetPixel(x + side * step, y + 2 * gravity, shell);
         }
         display.SetPixel(x, y, Shadow);
     }
@@ -73,7 +84,7 @@ public sealed partial class BrinepopGame
     private void DrawBubble(IDisplay display, Bubble b)
     {
         int x = (int)MathF.Round(b.X), y = (int)MathF.Round(b.Y);
-        if (b.Catch is Crab crab) DrawCrab(display, x, y, crab.Home.PatrolFace, tick / 3);
+        if (b.Catch is Crab crab) DrawCrab(display, x, y, crab.Gravity, tick / 3, crab.Angry);
         var rim = b.Flash > 0 ? Color.White
             : b.Expiring && tick % 8 < 4 ? Gold
             : b.PopIn >= 0 ? Color.White
@@ -95,6 +106,21 @@ public sealed partial class BrinepopGame
         display.SetPixel(x - 2, y, body);
         display.SetPixel(x + 2, y, body);
         display.SetPixel(x - 1, y - 1, Color.White);
+    }
+
+    // A dark whirlpool: three arms spiralling round a deep blue eye.
+    private void DrawUndertow(IDisplay display, Undertow w)
+    {
+        int cx = (int)MathF.Round(w.X), cy = (int)MathF.Round(w.Y);
+        display.DrawCircle(cx, cy, 4, Color.FromArgb(18, 30, 80));
+        for (int arm = 0; arm < 3; arm++)
+        for (int r = 1; r <= 4; r++)
+        {
+            var angle = tick * 0.35f + arm * 2.094f + r * 0.7f;
+            var color = r == 4 ? Color.White : r >= 2 ? Color.FromArgb(120, 170, 255) : UndertowBlue;
+            display.SetPixel(cx + (int)MathF.Round(MathF.Cos(angle) * r), cy + (int)MathF.Round(MathF.Sin(angle) * r), color);
+        }
+        display.SetPixel(cx, cy, Color.FromArgb(10, 16, 50));
     }
 
     private static char SpritePixel(Axolotl p, int x, int y)
@@ -138,16 +164,27 @@ public sealed partial class BrinepopGame
     {
         for (int i = 0; i < 3; i++)
             view.DrawRectangle(3 + 4 * i, 61, 3, 2, i < Hearts ? color : Shadow, i < Hearts ? color : Shadow);
-        // Dots along each seat's edge identify the room without occupying a platform.
-        for (int i = 0; i <= Room; i++) view.SetPixel(59 - 3 * i, 61, Gold);
+        // A strip along each seat's edge, one pixel a room: cleared, current, still to come.
+        for (int i = 0; i < Grotto.Rooms.Length; i++)
+            view.SetPixel(60 - Grotto.Rooms.Length + i, 62, i < Room ? ColorFx.Dim(Gold, 0.45f) : i == Room ? Gold : Shadow);
+        if (hurryBanner > 0 && Stage == Phase.Playing)
+        {
+            view.DrawRectangle(14, 40, 36, 9, Color.Black, Color.Black);
+            TinyFont.DrawCentered(view, 32, 42, tick % 8 < 4 ? AngryPurple : Color.White, "HURRY");
+        }
         if (Stage is not (Phase.Intro or Phase.Results)) return;
         view.DrawRectangle(2, 30, 60, 28, Shadow, Color.Black);
-        if (Stage == Phase.Intro)
+        if (Stage == Phase.Intro && Room == 0)
         {
             TinyFont.DrawCentered(view, 32, 32, color, Here.Name);
             TinyFont.DrawCentered(view, 32, 39, Green, "GREEN JUMP");
             TinyFont.DrawCentered(view, 32, 46, Blue, "BLUE BUBBLE");
             TinyFont.DrawCentered(view, 32, 53, Gold, "HOLD TO BOUNCE");
+        }
+        else if (Stage == Phase.Intro)
+        {
+            TinyFont.DrawCentered(view, 32, 36, Gold, $"ROOM {Room + 1}");
+            TinyFont.DrawCentered(view, 32, 46, color, Here.Name);
         }
         else
         {

@@ -29,6 +29,7 @@ static void Check(bool condition, string message)
     Check(greenShot.Y < g0 && blueShot.Y > b0, "each seat's bubbles drift toward the other seat");
 
     green.X = blue.X = 30; green.Y = blue.Y = 30;
+    green.Protection = blue.Protection = 0;  // no spawn blink
     var screen = new Panel();
     game.Draw(screen);
     var colors = new HashSet<Color>();
@@ -80,8 +81,7 @@ foreach (var hold in new[] { true, false })
     var t = new Table(BrinepopMode.Solo);
     var g = t.Game;
     var p = g.Players[0];
-    var home = new Shelf(0, 63, 63, 1);
-    var crabs = new[] { new Crab(home) { Trapped = true }, new Crab(home) { Trapped = true }, new Crab(home) { Trapped = true } };
+    var crabs = new[] { new Crab(0, 60, 1) { Trapped = true }, new Crab(0, 60, 1) { Trapped = true }, new Crab(0, 60, 1) { Trapped = true } };
     g.Crabs.AddRange(crabs);
     var row = new[] { 30, 37, 44, 51 }.Select((x, i) => Table.FloatingBubble(g, p, x, 40, i < 3 ? crabs[i] : null)).ToList();
     var far = Table.FloatingBubble(g, p, 8, 20);
@@ -103,6 +103,7 @@ foreach (var hold in new[] { true, false })
 {
     var t = new Table(BrinepopMode.Solo);
     var p = t.Game.Players[0];
+    foreach (var c in t.Game.Crabs) c.Trapped = true;  // parked, so the crab can't get in the way
     p.X = 10;
     t.Wait(10);
     Check(p.Y == Grotto.Bottom && p.Grounded, "outside the gap the floor holds");
@@ -128,6 +129,7 @@ foreach (var seat in new[] { 0, 1 })
     var shooter = g.Players[seat];
     var partner = g.Players[1 - seat];
     var c = g.Crabs.Single();
+    c.ThinkIn = c.JumpCooldown = 999;
     shooter.X = c.X - shooter.Facing * 9;
     shooter.Y = c.Y;
     rig.Step(seat == 0 ? Buttons.Blue : Buttons.None, seat == 1 ? Buttons.Blue : Buttons.None);
@@ -147,6 +149,7 @@ foreach (var seat in new[] { 0, 1 })
     var t = new Table(BrinepopMode.Solo);
     var g = t.Game;
     var crab = g.Crabs.Single();
+    crab.ThinkIn = crab.JumpCooldown = 999;
     g.Players[0].X = crab.X - 9;
     g.Players[0].Y = crab.Y;
     t.Step(Buttons.Blue);
@@ -154,7 +157,8 @@ foreach (var seat in new[] { 0, 1 })
     t.Wait(Bubble.HoldTicks - 1);
     Check(crab.Trapped && g.Bubbles.Single().Y == Grotto.Top, "a caught crab waits at the top");
     t.Step();
-    Check(!crab.Trapped && g.Bubbles.Count == 0, "after five seconds the crab breaks out and goes back to its patrol");
+    Check(!crab.Trapped && crab.Angry && g.Bubbles.Count == 0 && Math.Abs(crab.Y - Grotto.Top) < 2,
+        "after five seconds the crab breaks out where it was, angry");
 }
 
 // --- Hearts ---
@@ -162,7 +166,7 @@ foreach (var seat in new[] { 0, 1 })
     var loss = new Table(BrinepopMode.Coop);
     var unlucky = loss.Game.Players[0];
     var hazard = loss.Game.Crabs.Single();
-    loss.Wait(30);
+    loss.Wait(60);
     for (var remaining = 2; remaining >= 0; remaining--)
     {
         unlucky.X = hazard.X; unlucky.Y = hazard.Y;
@@ -172,10 +176,83 @@ foreach (var seat in new[] { 0, 1 })
         unlucky.X = hazard.X; unlucky.Y = hazard.Y;
         loss.Step();
         Check(loss.Game.Hearts == remaining, "respawn protects against a repeat hit");
-        loss.Wait(32);
+        loss.Wait(62);
     }
     loss.Wait(75);
     Check(loss.Game.State == GameOverState.ScoreComplete, "the last heart ends the run");
+}
+
+// --- Every room can be finished: every shelf reachable from both seats, every crab within a shot ---
+Check(Grotto.Rooms.Length >= 25, $"there are {Grotto.Rooms.Length} rooms");
+var roomProblems = new List<string>();
+for (int r = 0; r < Grotto.Rooms.Length; r++)
+{
+    var room = Grotto.Rooms[r];
+    var tag = $"room {r + 1} {room.Name}";
+    if (room.Name.Length > 15 || room.Crabs.Length is < 1 or > 7) roomProblems.Add($"{tag}: {room.Crabs.Length} crabs or name too long");
+    foreach (var gravity in new[] { 1, -1 })
+    {
+        var reached = Reach.Surfaces(room, gravity);
+        foreach (var s in room.Shelves.Where(s => !reached.Any(x => x.Shelf == s)))
+            roomProblems.Add($"{tag}: {(gravity > 0 ? "player 1" : "player 2")} can't reach {s.Left}-{s.Right}@{s.Y}");
+    }
+    var soloReach = Reach.Surfaces(room, 1);
+    foreach (var crab in room.Crabs.Where(c => !Reach.CanShoot(soloReach, c)))
+        roomProblems.Add($"{tag}: player 1 alone can't bubble the crab at ({crab.X:F0},{crab.Y})");
+    if (room.Crabs.Any(c => Math.Abs(c.X - 7) <= 6 && Math.Abs(c.Y - Grotto.Bottom) <= 6)) roomProblems.Add($"{tag}: a crab starts on player 1's spawn");
+    if (room.Crabs.Any(c => Math.Abs(c.X - 56) <= 6 && Math.Abs(c.Y - Grotto.Top) <= 6)) roomProblems.Add($"{tag}: a crab starts on player 2's spawn");
+}
+foreach (var problem in roomProblems) Console.WriteLine("    " + problem);
+Check(roomProblems.Count == 0, $"all {Grotto.Rooms.Length} rooms: every shelf reachable from both seats, every crab within one player's shot, spawns clear");
+
+// --- Crabs hunt ---
+{
+    var t = new Table(BrinepopMode.Solo, seed: 3);
+    var g = t.Game;
+    var p = g.Players[0];
+    var crab = g.Crabs.Single();
+    var startY = crab.Y;
+    var lowest = crab.Y;
+    p.X = 40; p.Y = 21; p.Protection = 9999;
+    for (int i = 0; i < 600 && !(crab.Grounded && crab.Y < startY); i++)
+    {
+        p.X = 40; p.Y = 21; p.SpeedY = 0;
+        t.Step();
+        lowest = Math.Max(lowest, crab.Y);
+    }
+    Check(crab.Grounded && crab.Y == 22 && lowest <= startY + 0.01f, "a crab jumps up a shelf toward a player above it, and doesn't wander off below");
+
+    var t2 = new Table(BrinepopMode.Solo, seed: 3);
+    var crab2 = t2.Game.Crabs.Single();
+    t2.Game.Players[0].Protection = 9999;
+    for (int i = 0; i < 600 && crab2.Y < Grotto.FloorLanding(1, Grotto.CrabFeet); i++) t2.Step();
+    Check(crab2.Y == Grotto.FloorLanding(1, Grotto.CrabFeet), "a crab steps off its shelf toward a player below it");
+}
+
+// --- Hurry-up and the Undertow ---
+{
+    var t = new Table(BrinepopMode.Solo);
+    var g = t.Game;
+    var p = g.Players[0];
+    var crab = g.Crabs.Single();
+    crab.Trapped = true;  // parked, so only the Undertow can reach the player
+    p.Protection = 9999;
+    while (g.RoomTicks < g.HurryAt) t.Step();
+    Check(crab.Angry && g.Whirlpool == null, "after thirty seconds in a room every crab is angry");
+    while (g.RoomTicks < g.HurryAt + BrinepopGame.UndertowDelay) t.Step();
+    var w = g.Whirlpool;
+    Check(w != null && Math.Abs(w.X - 60) < 1 && Math.Abs(w.Y - 3) < 1, "ten seconds later the Undertow rises from the corner furthest from the player");
+    var gap = Math.Abs(w!.X - p.X) + Math.Abs(w.Y - p.Y);
+    t.Wait(30);
+    Check(Math.Abs(w.X - p.X) + Math.Abs(w.Y - p.Y) < gap - 10, "the Undertow drifts toward the player through the shelves");
+    var undertowView = new Panel();
+    g.Draw(undertowView);
+    undertowView.Snap("undertow");
+    p.Protection = 0;
+    for (int i = 0; i < 300 && g.Hearts == 3; i++) t.Step();
+    Check(g.Hearts == 2 && g.Whirlpool == null && g.RoomTicks < 5, "touching the Undertow costs a heart, sends it away and restarts the clock");
+    t.Step(Buttons.Blue);
+    Check(g.Bubbles.Count == 1 && g.Bubbles[0].Catch == null, "bubbles still work after the Undertow");
 }
 
 // --- Whole campaign, through the normal update path ---
@@ -186,31 +263,58 @@ foreach (var mode in new[] { BrinepopMode.Solo, BrinepopMode.Coop })
     var total = 0;
     for (int room = 0; room < Grotto.Rooms.Length; room++)
     {
-        Check(run.Room == room && run.Crabs.Count == room + 1, $"{mode}: room {room + 1} has its own patrols");
+        if (run.Room != room || run.Crabs.Count != Grotto.Rooms[room].Crabs.Length)
+            Check(false, $"{mode}: room {room + 1} starts with its own crabs");
+        // Draw every room at its start, so each layout and palette is rendered at least once.
+        var roomView = new Panel();
+        run.Draw(roomView);
+        roomView.Snap($"{mode}-room-{room + 1:D2}");
+        var popped = 0;
         while (run.Crabs.Count > 0)
         {
             var enemy = run.Crabs[0];
             var a = run.Players[0];
-            a.X = enemy.X - 9; a.Y = enemy.Y; a.SpeedY = 0; a.Facing = 1;
-            if (run.Players.Length > 1) run.Players[1].Respawn();
+            if (run.Players.Length > 1)
+            {
+                // Player 2 waits on the far side, out of the shot's way.
+                var other = run.Players[1];
+                other.Respawn();
+                other.X = enemy.X > 32 ? 8 : 56;
+                other.Protection = 9999;
+            }
+            a.Protection = 9999;
+            // Wait for the crab to be on its feet, then line up beside it and fire.
+            for (int i = 0; i < 90 && !enemy.Grounded; i++) campaign.Step();
+            enemy.ThinkIn = enemy.JumpCooldown = 999;
+            a.Facing = enemy.X > 14 ? 1 : -1;
+            a.X = enemy.X - a.Facing * 9; a.Y = Math.Clamp(enemy.Y, Grotto.Top, Grotto.Bottom); a.SpeedY = 0; a.Cooldown = 0;
             campaign.Step(Buttons.Blue);
-            var bubble = run.Bubbles.Single(s => s.Catch == enemy);
-            a.X = 3; a.Y = 53;
+            var bubble = run.Bubbles.SingleOrDefault(s => s.Catch == enemy);
+            for (int i = 0; i < 6 && bubble == null; i++)
+            {
+                campaign.Step();
+                bubble = run.Bubbles.SingleOrDefault(s => s.Catch == enemy);
+            }
+            if (bubble == null) Check(false, $"{mode}: room {room + 1}: a lined-up shot catches the crab at ({enemy.X:F0},{enemy.Y:F0})");
+            a.X = enemy.X > 30 ? 3 : 60; a.Y = Grotto.Bottom;
             campaign.Wait(3);
-            a.X = bubble.X; a.Y = bubble.Y; a.SpeedY = 0;
+            a.X = bubble!.X; a.Y = bubble.Y; a.SpeedY = 0;
             campaign.Step();
-            Check(run.Pearls.Count == 1 && !run.Crabs.Contains(enemy), $"{mode}: popping a catch leaves one pearl");
+            if (run.Pearls.Count != 1 || run.Crabs.Contains(enemy)) Check(false, $"{mode}: room {room + 1}: popping a catch leaves one pearl");
             // Stay on the pearl until it can be picked up (it can't be grabbed in its first few ticks).
             var pearl = run.Pearls.Single();
             for (int k = 0; k < 5; k++) { a.X = pearl.X; a.Y = pearl.Y; a.SpeedY = 0; campaign.Step(); }
             total += 100;
-            Check(run.Score == total && run.Pearls.Count == 0, $"{mode}: picking up the pearl scores it once");
+            popped++;
+            if (run.Score != total || run.Pearls.Count != 0) Check(false, $"{mode}: room {room + 1}: picking up the pearl scores it once");
         }
+        Console.WriteLine($"ok  {mode}: room {room + 1} {Grotto.Rooms[room].Name} cleared, {popped} crabs");
         for (int i = 0; i < 400 && run.Room == room && run.State == GameOverState.None; i++) campaign.Step();
         while (run.State == GameOverState.None && run.Stage != Phase.Playing) campaign.Step();
     }
     var won = mode == BrinepopMode.Coop ? GameOverState.TeamWins : GameOverState.Player1Wins;
-    Check(run.State == won && run.Score == 600, $"{mode}: clearing all three rooms wins with the score kept");
+    var crabsInAll = Grotto.Rooms.Sum(r => r.Crabs.Length);
+    Check(run.State == won && run.Score == 100 * crabsInAll && run.Hearts == 3, $"{mode}: clearing all {Grotto.Rooms.Length} rooms wins with the score kept");
 }
 
 // --- Mash both pads from spawn, drawing every frame ---
@@ -241,7 +345,7 @@ foreach (var mode in new[] { BrinepopMode.Solo, BrinepopMode.Coop })
         // BRINEPOP_TRACE=1 prints where each heart was lost.
         if (cabinet.Game.Hearts != hearts && Environment.GetEnvironmentVariable("BRINEPOP_TRACE") != null)
             Console.WriteLine($"    {mode} frame {frames}: heart lost; players were {where}; crabs " +
-                string.Join(" ", cabinet.Game.Crabs.Select(c => $"({c.X:F0},{c.Y}{(c.Trapped ? " caught" : "")})")));
+                string.Join(" ", cabinet.Game.Crabs.Select(c => $"({c.X:F0},{c.Y:F0}{(c.Trapped ? " caught" : "")})")));
         maxBubbles = Math.Max(maxBubbles, cabinet.Game.Bubbles.Count);
         screen.Clear();
         cabinet.Game.Draw(screen);
@@ -250,12 +354,60 @@ foreach (var mode in new[] { BrinepopMode.Solo, BrinepopMode.Coop })
     Check(maxBubbles <= BrinepopGame.MaxBubbles, $"{mode}: random play ran {frames} frames to {cabinet.Game.State}, room {cabinet.Game.Room + 1}, score {cabinet.Game.Score}, drawing every frame");
 }
 
+// Which surfaces an axolotl with this gravity can get to from its starting floor: up a shelf by jumping
+// (at most 14 rows, within 4 columns of the edge), down by stepping off an edge onto anything that sticks out.
+static class Reach
+{
+    internal record Surface(Shelf? Shelf, int Left, int Right, int Landing);
+
+    internal static List<Surface> Surfaces(Grotto room, int gravity)
+    {
+        var all = room.Shelves.Select(s => new Surface(s, s.Left, s.Right, Grotto.Landing(s, gravity, Grotto.PlayerFeet))).ToList();
+        var floor = new Surface(null, 0, 63, Grotto.FloorLanding(gravity, Grotto.PlayerFeet));
+        all.Add(floor);
+        var reached = new List<Surface> { floor };
+        for (int k = 0; k < reached.Count; k++)
+        {
+            var a = reached[k];
+            foreach (var b in all)
+            {
+                if (reached.Contains(b)) continue;
+                var rise = (a.Landing - b.Landing) * gravity;
+                var apart = Math.Max(0, Math.Max(a.Left, b.Left) - Math.Min(a.Right, b.Right));
+                var ok = rise > 0
+                    ? rise <= 15 && apart <= JumpReach(rise)
+                    : b.Shelf == null || (apart <= 6 && (b.Left < a.Left || b.Right > a.Right));
+                if (ok) reached.Add(b);
+            }
+        }
+        return reached;
+    }
+
+    // How far apart two shelves' edges can be for a running jump to land a climb of `rise` rows:
+    // the sideways distance covered before the fall passes back down through that height,
+    // at 60% of full walking speed for safety, plus the body's own reach.
+    internal static float JumpReach(int rise)
+    {
+        float y = 0, vy = -3.2f;
+        int t = 0;
+        while (true)
+        {
+            vy += 0.32f; y += vy; t++;
+            if (vy > 0 && -y < rise) return 2 + 0.6f * 1.1f * t;
+        }
+    }
+
+    // A crab can be bubbled from a surface whose jump passes through its height, within a shot's range.
+    internal static bool CanShoot(List<Surface> reached, CrabStart crab) => reached.Any(s =>
+        crab.Y >= s.Landing - 16 && crab.Y <= s.Landing + 4 && crab.X >= s.Left - 20 && crab.X <= s.Right + 20);
+}
+
 sealed class Table
 {
     private double now;
     internal readonly BrinepopGame Game;
     private readonly Pad p1 = new(), p2 = new();
-    internal Table(BrinepopMode mode) { Game = new BrinepopGame(mode, () => now); Wait(75); }
+    internal Table(BrinepopMode mode, int seed = 1) { Game = new BrinepopGame(mode, () => now, seed); Wait(75); }
     internal void Step(Buttons buttons1 = Buttons.None, Buttons buttons2 = Buttons.None,
         JoystickDirection stick = JoystickDirection.None, JoystickDirection stick2 = JoystickDirection.None)
     {
