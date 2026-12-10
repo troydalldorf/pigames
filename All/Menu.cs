@@ -63,7 +63,8 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
 
     public Menu(GameRunner runner, IFontFactory fontFactory)
         : this(Catalog.Build(fontFactory),
-            (game, mode) => runner.Run(mode.Create, mode.DisplayInterval, name: $"{game.Name} {mode.Label}"),
+            (game, mode) => runner.Run(mode.Create, mode.DisplayInterval, name: $"{game.Name} {mode.Label}",
+                play: mode.Play, title: game.Name),
             StopwatchClock(), new MenuMemory(MenuMemory.DefaultPath))
     {
     }
