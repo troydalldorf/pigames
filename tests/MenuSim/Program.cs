@@ -26,7 +26,7 @@ if (snapDir != null) Directory.CreateDirectory(snapDir);
 // ---- Catalog
 {
     var modes = catalog.Sum(g => g.Modes.Count);
-    Check(catalog.Count == 46 && modes == 73, $"46 games: the old list's 61 entries plus both pinball tables, Tic Tac Toe 1P, Skyspring 1P/2P, Blindside 2P, Cinderdeep 1P/RACE and Loosestone 1P/RACE ({catalog.Count} games, {modes} modes)");
+    Check(catalog.Count == 47 && modes == 77, $"47 games: the old list's 61 entries plus both pinball tables, Tic Tac Toe 1P, Skyspring 1P/2P, Blindside 2P, Cinderdeep 1P/RACE, Loosestone 1P/RACE, Chess 1P/MATE and Chess Rush 1P/2P ({catalog.Count} games, {modes} modes)");
     Check(catalog.Select(g => g.Name).Distinct().Count() == catalog.Count, "game names are unique");
     var noIcon = catalog.Where(g => !Icons.Has(g.Name)).Select(g => g.Name).ToList();
     Check(noIcon.Count == 0, $"every game has its own icon{(noIcon.Count > 0 ? ": missing " + string.Join(", ", noIcon) : "")}");
@@ -208,7 +208,7 @@ for (var s = 0; s < Catalog.Shelves.Count; s++)
 
 // Attract mode.
 var before = launches.Count;
-for (var i = 0; i < 46 * 13; i++) Frame();
+for (var i = 0; i < 47 * 13; i++) Frame();
 Check(menu.IsAttract, "after 45 s idle it starts touring");
 var toured = new HashSet<string>();
 var shelvesToured = new HashSet<Shelf>();

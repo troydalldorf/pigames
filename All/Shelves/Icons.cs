@@ -595,12 +595,23 @@ public static class Icons
         // ---- Tabletop
         ["Chess"] = (g, t) =>
         {
-            for (var y = 0; y < 8; y++)
-            for (var x = 0; x < 8; x++)
-                g.R(x * 3, y * 3, 3, 3, (x + y) % 2 == 1 ? "#1a1830" : "#26233f");
-            var lift = (int)Round(Max(0, Sin(t * 1.5)) * 2);
-            g.R(7, 18 - lift, 10, 3, "#f2f2f2"); g.R(9, 10 - lift, 6, 8, "#f2f2f2"); g.R(13, 10 - lift, 2, 8, "#b8bcc6");
-            g.R(7, 6 - lift, 10, 3, "#f2f2f2"); g.S(9, 6 - lift, "#26233f"); g.S(14, 6 - lift, "#26233f"); g.R(11, 6 - lift, 2, 1, "#26233f");
+            ChessBoard(g);
+            // Gold king against ice king; the ice king's square flashes red: check.
+            if (F(t * 2) % 2 == 1) g.R(12, 0, 12, 12, "#5a1a12");
+            ChessPiece(g, ChessKing, 13, 0, "#5ac8ff", flip: true);
+            ChessPiece(g, ChessKing, 1, 11, "#ffd696");
+        },
+        ["Chess Rush"] = (g, t) =>
+        {
+            ChessBoard(g);
+            ChessPiece(g, ChessKnight, 13, 0, "#5ac8ff", flip: true);
+            // A gold rook glides across, then waits while its cooldown bar refills.
+            var p = t * 0.6 % 1;
+            var slide = Min(1, p * 4);
+            var x = (int)Round(1 + slide * 11);
+            if (slide < 1) g.R(1, 15, x, 8, "#3a2f22");
+            ChessPiece(g, ChessRook, x, 11, p < 0.25 ? "#ffd696" : "#6b5a40");
+            if (p >= 0.25) g.R(x, 9, (int)Round(10 * Min(1, (p - 0.25) / 0.7)), 1, "#ffd696");
         },
         ["Checkers"] = (g, t) =>
         {
@@ -669,5 +680,24 @@ public static class Icons
         canvas.R(0, 0, 24, 24, PixelCanvas.Scale(shelfColour, 0.25f));
         canvas.B(2, 2, 20, 20, PixelCanvas.Scale(shelfColour, 0.6f));
         BigFont.Draw(canvas, 10, 9, shelfColour, name.Length > 0 ? name[..1] : "?");
+    }
+
+    // ---- Chess pieces at double size, the same shapes the game draws.
+    private static readonly string[] ChessKing = { "..#..", ".###.", "..#..", "#####", ".###.", "#####" };
+    private static readonly string[] ChessRook = { "#.#.#", "#####", ".###.", ".###.", ".###.", "#####" };
+    private static readonly string[] ChessKnight = { "..##.", ".####", "##.##", "...##", "..###", ".####" };
+
+    private static void ChessBoard(PixelCanvas g)
+    {
+        for (var y = 0; y < 8; y++)
+        for (var x = 0; x < 8; x++)
+            g.R(x * 3, y * 3, 3, 3, (x + y) % 2 == 0 ? "#2e261c" : "#0c0a0e");
+    }
+
+    private static void ChessPiece(PixelCanvas g, string[] rows, int x, int y, string c, bool flip = false)
+    {
+        for (var j = 0; j < 6; j++)
+        for (var i = 0; i < 5; i++)
+            if ((flip ? rows[5 - j][4 - i] : rows[j][i]) == '#') g.R(x + i * 2, y + j * 2, 2, 2, c);
     }
 }

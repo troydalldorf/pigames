@@ -120,7 +120,9 @@ public static class Catalog
         Game("Master Mind", Shelf.Puzzle, M("1P", () => new Mastermind.MastermindGame(fonts)), M("2P", () => new Mastermind.DuoMastermindGame(fonts))),
         Game("Memory", Shelf.Puzzle, M("1P", () => new MemoryCardGame())),
 
-        Game("Chess", Shelf.Tabletop, M("2P", () => new ChessGame())),
+        Game("Chess", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Classic1P)), M("2P", () => new ChessGame(ChessMode.Classic2P)),
+            M("MATE", () => new MateRushGame())),
+        Game("Chess Rush", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Rush1P)), M("2P", () => new ChessGame(ChessMode.Rush2P))),
         Game("Checkers", Shelf.Tabletop, M("1P", () => new CheckersGame(CheckersMode.VsComputer)), M("2P", () => new CheckersGame())),
         Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),
         Game("Connect Four", Shelf.Tabletop, M("1P", () => new ConnectFourGame(solo: true)), M("2P", () => new ConnectFourGame())),
