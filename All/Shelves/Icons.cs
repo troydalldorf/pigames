@@ -710,6 +710,29 @@ public static class Icons
                 g.C(3 + c * 3, 8 + r * 3, 1, k);
             g.C(12, Min(14, (int)Round(t * 14 % 24) - 2), 1, "#ff3b3b");
         },
+        ["Frontline"] = (g, t) =>
+        {
+            // Two lands split by a ragged front, a column marching across it and the far land flipping.
+            for (var y = 0; y < 24; y++)
+            {
+                var front = 12 + (int)Round(Sin(y * 0.7) * 2 + Sin(y * 0.23) * 2);
+                for (var x = 0; x < 24; x++)
+                    g.S(x, y, x == front ? "#000000" : x < front ? "#063434" : "#2a0a1c");
+                g.S(front - 1, y, "#178a8a"); g.S(front + 1, y, "#8c2a5c");
+            }
+            g.L(3, 3, 9, 9, "#000000"); g.L(15, 14, 21, 20, "#000000");
+            var k = t * 0.8 % 1;
+            for (var i = 0; i < 4; i++)
+            {
+                var p = k - i * 0.08;
+                if (p < 0) continue;
+                g.S(4 + p * 16, 17 - p * 10, "#28e0e0");
+            }
+            var taken = F(t * 0.8) % 2 == 1;
+            g.R(16, 4, 5, 5, taken ? "#28e0e0" : "#ff4fa6");
+            g.S(17, 5, "#ffc400"); g.S(19, 5, "#ffc400"); g.S(18, 4, "#ffc400");
+            g.R(3, 16, 5, 5, "#28e0e0");
+        },
         ["Tic Tac Toe"] = (g, t) =>
         {
             const string l = "#b9b2cc";
