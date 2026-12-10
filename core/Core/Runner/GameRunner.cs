@@ -16,6 +16,7 @@ public class GameRunner : IDisposable
     private readonly Player2Console p2Console;
     private readonly PlayableGameOverElement gameOverElement;
     private readonly PauseElement pauseElement;
+    private readonly Leaderboard leaderboardElement = new();
     //private readonly SoundPlayer player = new SoundPlayer();
     // private readonly Sound winSound = new Sound("./sfx/win.mp3");
     // private readonly Sound gameOverSound = new Sound("./sfx/game-over.mp3");
@@ -37,9 +38,13 @@ public class GameRunner : IDisposable
         var paused = new RunnerState("paused", pauseElement, GameState.Playing, pauseElement.Reset);
         var gameOver = new RunnerState("game-over", gameOverElement, GameState.Playing, () => gameOverElement.Apply(playing.Element.State));
         var exit = new RunnerState("exit", gameOverElement, GameState.Exit);
-        var leaderboard = new RunnerState("leaderboard", new Leaderboard(name, this.fontFactory), GameState.Playing);
+        var leaderboard = new RunnerState("leaderboard", leaderboardElement, GameState.Playing);
         
         playing
+            // A finished game whose score makes its table goes to the high-score screen first.
+            .AddTransition(leaderboard,
+                ge => ge.State != GameOverState.None && ge is IHighScoreGame hs && Leaderboard.Qualifies(hs),
+                () => leaderboardElement.Begin((IHighScoreGame)playing.Element))
             .AddTransition(gameOver, ge => ge.State != GameOverState.None)
             .AddTransition(paused, _ => canPause && p1Console.ReadButtons().IsYellowPushed());
         gameOver
@@ -51,6 +56,8 @@ public class GameRunner : IDisposable
                 WaitForButtonsReleased();
             })
             .AddTransition(exit, _ => gameOverElement.GameOverAction == GameOverAction.Exit);
+        leaderboard
+            .AddTransition(gameOver, _ => leaderboardElement.Done);
         paused
             .AddTransition(playing, _ => pauseElement.PauseAction == GamePauseAction.Resume, WaitForButtonsReleased)
             .AddTransition(exit, _ => pauseElement.PauseAction == GamePauseAction.Exit);

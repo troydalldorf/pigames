@@ -1,173 +1,183 @@
+using System.Diagnostics;
 using System.Drawing;
-using System.Text.Json;
 using Core.Display;
 using Core.Fonts;
 
 namespace Core.Scores;
 
+/// <summary>
+/// The high-score screen the runner shows after a game whose score makes its table. The player
+/// enters three initials (stick up/down changes the letter, left/right or Green moves on, Red goes
+/// back), then sees the table with their entry flashing. Green, or ten seconds, continues.
+/// </summary>
 public class Leaderboard : IPlayableGameElement
 {
-    private const int MaxEntries = 10;
-    private readonly string gameName;
-    private readonly string scoresFilePath;
-    private List<(string, int)> highScores = new();
-    private bool isNewHighScore;
-    private bool showPlayAgainPrompt;
+    private const int RepeatDelayMs = 300;
+    private const int RepeatIntervalMs = 110;
+    private const int TableTimeoutMs = 10_000;
+    private const int RowsShown = 8;
 
-    private int _initialsIndex;
-    private string _initials;
-    private int _score;
+    private static string lastInitials = "AAA";
 
-    private readonly IFont font;
-    private readonly Color textColor = Color.Green;
-    private readonly Color highlightedTextColor = Color.Red;
+    private readonly Stopwatch clock = Stopwatch.StartNew();
+    private HighScoreTable? table;
+    private string title = "";
+    private int score;
+    private char[] initials = lastInitials.ToCharArray();
+    private int cursor;
+    private int newRank = -1;
+    private bool entering;
+    private long tableShownAt;
+    private bool greenArmed;
+    private bool redArmed;
+    private JoystickDirection heldDirection;
+    private long nextRepeatAt;
+    private int frame;
 
-    public Leaderboard(string gameName, IFontFactory fontFactory)
+    /// <summary>True once the player has finished with the table.</summary>
+    public bool Done { get; private set; }
+
+    public GameOverState State => GameOverState.None;
+
+    /// <summary>True if this game's final score would make its table.</summary>
+    public static bool Qualifies(IHighScoreGame game) =>
+        HighScoreTable.Load(game.HighScoreKey).Qualifies(game.FinalScore);
+
+    /// <summary>Starts the screen for a finished game.</summary>
+    public void Begin(IHighScoreGame game)
     {
-        this.gameName = gameName;
-        scoresFilePath = $"{gameName}.json";
-        font = fontFactory.GetFont(LedFontType.Font5x7);
-        LoadScoresFromFile();
+        table = HighScoreTable.Load(game.HighScoreKey);
+        title = game.HighScoreTitle.ToUpperInvariant();
+        score = game.FinalScore;
+        initials = lastInitials.ToCharArray();
+        cursor = 0;
+        newRank = -1;
+        entering = table.Qualifies(score);
+        Done = false;
+        greenArmed = redArmed = false; // Ignore buttons still held from the game.
+        heldDirection = JoystickDirection.None;
+        tableShownAt = clock.ElapsedMilliseconds;
     }
 
-    private void LoadScoresFromFile()
+    public void HandleInput(IPlayerConsole console)
     {
-        try
+        var buttons = console.ReadButtons();
+        var green = buttons.IsGreenPushed();
+        var red = buttons.IsRedPushed();
+        var greenPressed = green && greenArmed;
+        var redPressed = red && redArmed;
+        greenArmed = !green;
+        redArmed = !red;
+
+        if (!entering)
         {
-            var scoresJson = File.ReadAllText(scoresFilePath);
-            highScores = JsonSerializer.Deserialize<List<(string, int)>>(scoresJson)!;
-        }
-        catch (Exception)
-        {
-            highScores = new List<(string, int)>();
-        }
-    }
-
-    private void SaveScoresToFile()
-    {
-        var scoresJson = JsonSerializer.Serialize(highScores);
-        File.WriteAllText(scoresFilePath, scoresJson);
-    }
-
-    private void AddScoreToLeaderboard()
-    {
-        highScores.Add((_initials, _score));
-        highScores = highScores.OrderByDescending(s => s.Item2).Take(MaxEntries).ToList();
-        SaveScoresToFile();
-    }
-
-    public void HandleInput(IPlayerConsole player1Console)
-    {
-        if (showPlayAgainPrompt)
-        {
-            var buttons = player1Console.ReadButtons();
-            if (buttons == Buttons.Green)
-            {
-                // restart game
-                State = GameOverState.None;
-                showPlayAgainPrompt = false;
-                isNewHighScore = false;
-            }
-            else if (buttons == Buttons.Red)
-            {
-                // quit game
-                State = GameOverState.EndOfGame;
-            }
-
+            if (greenPressed || clock.ElapsedMilliseconds - tableShownAt > TableTimeoutMs) Done = true;
+            console.LightButtons(false, frame / 8 % 2 == 0, false, false);
             return;
         }
 
-        if (isNewHighScore)
+        var move = StickPress(console.ReadJoystick());
+        if (move.IsUp()) initials[cursor] = Step(initials[cursor], 1);
+        if (move.IsDown()) initials[cursor] = Step(initials[cursor], -1);
+        if (move.IsLeft() && cursor > 0) cursor--;
+        if (move.IsRight() && cursor < 2) cursor++;
+        if (redPressed && cursor > 0) cursor--;
+        if (greenPressed)
         {
-            HandleInitialsInput(player1Console);
-            return;
+            if (cursor < 2) cursor++;
+            else Save();
         }
-
-        // any button press to go back to main menu
-        if (player1Console.ReadButtons() != Buttons.None)
-        {
-            State = GameOverState.None;
-            return;
-        }
+        console.LightButtons(cursor > 0, frame / 8 % 2 == 0, false, false);
     }
 
-    private void HandleInitialsInput(IPlayerConsole player1Console)
-    {
-        var joystick = player1Console.ReadJoystick();
-        var buttons = player1Console.ReadButtons();
-
-        if (joystick == JoystickDirection.Right && _initialsIndex < 2)
-        {
-            _initialsIndex++;
-        }
-        else if (joystick == JoystickDirection.Left && _initialsIndex > 0)
-        {
-            _initialsIndex--;
-        }
-        else if (joystick == JoystickDirection.Up)
-        {
-            var newChar = (char)(((int)_initials[_initialsIndex] + 1 - 65) % 26 + 65);
-            _initials = _initials[.._initialsIndex] + newChar + _initials[(_initialsIndex + 1)..];
-        }
-        else if (joystick == JoystickDirection.Down)
-        {
-            var newChar = (char)(((int)_initials[_initialsIndex] - 1 - 65 + 26) % 26 + 65);
-            _initials = _initials[.._initialsIndex] + newChar + _initials[(_initialsIndex + 1)..];
-        }
-
-        if (buttons == Buttons.Green)
-        {
-            AddScoreToLeaderboard();
-            isNewHighScore = false;
-            showPlayAgainPrompt = true;
-        }
-    }
-
-    public void Update()
-    {
-        // not used in this game element
-    }
+    public void Update() => frame++;
 
     public void Draw(IDisplay display)
     {
-        // draw title
-        font.DrawText(display, 4, 4, textColor, $"{gameName} High Scores");
+        if (table == null) return;
+        if (entering) DrawEntry(display);
+        else DrawTable(display);
+    }
 
-        // draw scores
-        for (var i = 0; i < highScores.Count; i++)
+    private void Save()
+    {
+        lastInitials = new string(initials);
+        newRank = table!.Add(lastInitials, score);
+        entering = false;
+        tableShownAt = clock.ElapsedMilliseconds;
+    }
+
+    private void DrawEntry(IDisplay display)
+    {
+        TinyFont.DrawCentered(display, 32, 1, Color.Gold, "NEW HIGH");
+        TinyFont.DrawCentered(display, 32, 7, Color.Gold, "SCORE");
+        TinyFont.DrawCentered(display, 32, 15, Color.White, score.ToString());
+
+        // Three big letters, the current one flashing, with an underline under it.
+        const int scale = 2;
+        var left = 32 - TinyFont.Width("AAA", scale) / 2;
+        for (var i = 0; i < 3; i++)
         {
-            var (initials, score) = highScores[i];
-            var color = i == 0 && isNewHighScore ? highlightedTextColor : this.textColor;
-            var y = 16 + i * 8;
-            font.DrawText(display, 4, y, color, $"{initials} {score}");
+            var x = left + i * TinyFont.Advance * scale;
+            var isCurrent = i == cursor;
+            var color = isCurrent && frame / 6 % 3 == 0 ? Color.Gray : isCurrent ? Color.Cyan : Color.White;
+            TinyFont.Draw(display, x, 27, color, initials[i].ToString(), scale);
+            if (isCurrent) display.DrawRectangle(x, 39, 6, 1, Color.Cyan, Color.Cyan);
         }
 
-        // prompt for entering initials
-        if (isNewHighScore)
-        {
-            font.DrawText(display, 4, 54, textColor, "Enter your initials:");
-            font.DrawText(display, 44, 54, textColor, _initials, vertical: false, spacing: 6);
-            font.DrawText(display, 44 + _initialsIndex * 6, 60, highlightedTextColor, "^");
-        }
+        TinyFont.DrawCentered(display, 32, 46, Color.DimGray, "STICK: LETTER");
+        TinyFont.DrawCentered(display, 32, 53, Color.Green, "GREEN: NEXT");
+    }
 
-        // prompt to play again
-        if (showPlayAgainPrompt)
+    private void DrawTable(IDisplay display)
+    {
+        TinyFont.DrawCentered(display, 32, 1, Color.Gold, title.Length > 15 ? title[..15] : title);
+        display.DrawRectangle(0, 7, 64, 1, Color.FromArgb(40, 40, 50), Color.FromArgb(40, 40, 50));
+        var entries = table!.Entries;
+        if (entries.Count == 0) TinyFont.DrawCentered(display, 32, 28, Color.DimGray, "NO SCORES YET");
+        for (var i = 0; i < Math.Min(RowsShown, entries.Count); i++)
         {
-            font.DrawText(display, 4, 54, textColor, "Play again?");
-            font.DrawText(display, 4, 60, textColor, "(Green to play, Red to quit)");
+            var y = 10 + i * 6;
+            var e = entries[i];
+            var isNew = i == newRank;
+            var color = isNew ? (frame / 5 % 2 == 0 ? Color.Yellow : Color.Orange) : i == 0 ? Color.White : Color.LightSkyBlue;
+            TinyFont.Draw(display, 1, y, color, (i + 1).ToString());
+            TinyFont.Draw(display, 10, y, color, e.Initials);
+            var s = e.Score.ToString();
+            TinyFont.Draw(display, 63 - TinyFont.Width(s), y, color, s);
+        }
+        if (newRank >= RowsShown)
+        {
+            var s = $"{newRank + 1} {new string(initials)} {score}";
+            TinyFont.DrawCentered(display, 32, 58, Color.Yellow, s);
         }
     }
 
-    public GameOverState State { get; private set; }
-
-    public void SetScore(int score)
+    /// <summary>Turns the stick into presses: once on push, then repeating after a short hold.</summary>
+    private JoystickDirection StickPress(JoystickDirection stick)
     {
-        this._score = score;
-        isNewHighScore = highScores.Count < MaxEntries || this._score > highScores.Last().Item2;
-        if (isNewHighScore)
+        var now = clock.ElapsedMilliseconds;
+        if (stick == JoystickDirection.None)
         {
-            _initials = "AAA";
-            _initialsIndex = 0;
+            heldDirection = JoystickDirection.None;
+            return JoystickDirection.None;
         }
+        if (stick != heldDirection)
+        {
+            heldDirection = stick;
+            nextRepeatAt = now + RepeatDelayMs;
+            return stick;
+        }
+        if (now < nextRepeatAt) return JoystickDirection.None;
+        nextRepeatAt = now + RepeatIntervalMs;
+        return stick;
+    }
+
+    private static char Step(char c, int by)
+    {
+        const string letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ";
+        var i = letters.IndexOf(c);
+        if (i < 0) i = 0;
+        return letters[(i + by + letters.Length) % letters.Length];
     }
 }
