@@ -39,6 +39,7 @@ using Scaffold;
 using Snake;
 using Speed;
 using SpikeRush;
+using SalvoRush;
 using Stacker;
 using Swarmfall;
 using Tetris;
@@ -154,6 +155,7 @@ public static class Catalog
         Game("Checkers", Shelf.Tabletop, M("1P", () => new CheckersGame(CheckersMode.VsComputer)), M("2P", () => new CheckersGame())),
         Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),
         Game("Connect Four", Shelf.Tabletop, M("1P", () => new ConnectFourGame(solo: true)), M("2P", () => new ConnectFourGame())),
+        Game("Salvo Rush", Shelf.Tabletop, M("1P", () => new SalvoRushGame(SalvoMode.VsComputer)), M("2P", () => new SalvoRushGame())),
         Game("Tic Tac Toe", Shelf.Tabletop, M("1P", () => new TicTacToeGame(TicTacToeMode.VsComputer)), M("2P", () => new TicTacToeGame())),
         Game("Blackjack", Shelf.Tabletop, M("1P", () => new BlackjackGame(), play: PlayStyle.Solo)),
         Game("Poker", Shelf.Tabletop, M("TEXAS", () => new HoldemGame()), M("DRAW", () => new VideoPokerGame())),

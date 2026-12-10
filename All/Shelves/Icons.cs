@@ -717,6 +717,30 @@ public static class Icons
             for (var k = 0; k < Min(n, 6); k++) Core.Cards.Chips.DrawChip(g, 18, 21 - k * 2, Core.Cards.Chips.Denominations[k % 3 + 1].Color);
             if (n >= 6) g.S(20, 8 - (n - 6), "#ffd23f");
         },
+        ["Salvo Rush"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#03183c");
+            for (var i = 0; i < 24; i += 4) { g.L(i, 0, i, 23, "#020c20"); g.L(0, i, 23, i, "#020c20"); }
+            for (var k = 0; k < 6; k++) g.S((k * 7 + t * 3) % 24, (k * 11) % 24, "#1d4f8f");
+            // A sunk ship glowing red, and a cruiser with one hit burning.
+            g.R(1, 1, 3, 11, "#3a0404"); g.B(0, 0, 5, 13, F(t * 3) % 2 == 0 ? "#ff3a20" : "#c02010");
+            g.R(9, 17, 11, 3, "#22222e"); g.R(13, 17, 3, 3, F(t * 8) % 2 == 0 ? "#ff8a00" : "#ffd23c");
+            g.S(14, 15 - t * 6 % 3, "#5a5050");
+            // A shell drops onto (17, 7): tracer, then a flash and a splash ring.
+            var p = t * 0.9 % 1;
+            if (p < 0.5)
+            {
+                var f = p / 0.5;
+                g.S(12 + 5 * f, 23 - 16 * f, "#fff4c8"); g.S(12 + 5 * (f - 0.08), 23 - 16 * (f - 0.08), "#ff9a30");
+            }
+            else
+            {
+                var r = (p - 0.5) * 10;
+                g.O(17, 7, (int)r, p < 0.65 ? "#ffffff" : "#5aa0ff");
+                g.S(17, 7, "#d0e4ff");
+            }
+            g.B(15, 5, 5, 5, "#28e678"); g.S(17, 5, "#03183c"); g.S(17, 9, "#03183c"); g.S(15, 7, "#03183c"); g.S(19, 7, "#03183c");
+        },
         ["Speed"] = (g, t) =>
         {
             for (var k = 0; k < 4; k++)
