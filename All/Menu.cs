@@ -14,6 +14,7 @@ using Core.Runner;
 using Core.Sounds;
 using FireBrigade;
 using FlappyBird;
+using GeometryWars;
 using Jaywalker;
 using LunarLander;
 using MemoryCard;
@@ -88,6 +89,7 @@ public class Menu : IPlayableGameElement
             new("Dig Dug 1P", () => new DigDugGame()),
             new("Fire Brigade 1P", () => new FireBrigadeGame()),
             new("Flappy Bird", () => new FlappyBirdGame(fontFactory), 50),
+            new("Geometry Wars 1P", () => new GeometryWarsGame()),
             new("Jaywalker 1P", () => new JaywalkerGame()),
             new("Jaywalker 2P", () => new JaywalkerGame(JaywalkerMode.Crossfire)),
             new("Lunar Lander 1P", () => new LunarLanderGame(fontFactory)),

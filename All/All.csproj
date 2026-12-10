@@ -20,6 +20,7 @@
       <ProjectReference Include="..\DigDug\DigDug.csproj" />
       <ProjectReference Include="..\FireBrigade\FireBrigade.csproj" />
       <ProjectReference Include="..\FlappyBird\FlappyBird.csproj" />
+      <ProjectReference Include="..\GeometryWars\GeometryWars.csproj" />
       <ProjectReference Include="..\Jaywalker\Jaywalker.csproj" />
       <ProjectReference Include="..\LunarLander\LunarLander.csproj" />
       <ProjectReference Include="..\Mastermind\Mastermind.csproj" />
