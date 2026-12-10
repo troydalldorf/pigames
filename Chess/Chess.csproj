@@ -7,11 +7,11 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <None Remove="chess.png" />
-      <EmbeddedResource Include="chess.png" />
+      <EmbeddedResource Include="Puzzles\puzzles.txt" LogicalName="Chess.puzzles.txt" />
     </ItemGroup>
 
     <ItemGroup>
+      <ProjectReference Include="..\core\Core.Display\Core.Display.csproj" />
       <ProjectReference Include="..\core\Core\Core.csproj" />
     </ItemGroup>
 
