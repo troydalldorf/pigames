@@ -12,6 +12,7 @@ using Core.Display;
 using Core.Fonts;
 using Core.Runner;
 using Core.Sounds;
+using DragonEgg;
 using FireBrigade;
 using FlappyBird;
 using GeometryWars;
@@ -92,6 +93,8 @@ public class Menu : IPlayableGameElement
             new("Checkers 2P", () => new CheckersGame()),
             new("Chess", () => new ChessGame()),
             new("Dig Dug 1P", () => new DigDugGame()),
+            new("Dragon Egg 1P", () => new DragonEggGame()),
+            new("Dragon Egg 2P", () => new DragonEggGame(coop: true)),
             new("Fire Brigade 1P", () => new FireBrigadeGame()),
             new("Flappy Bird", () => new FlappyBirdGame(fontFactory), 50),
             new("Geometry Wars 1P", () => new GeometryWarsGame()),
