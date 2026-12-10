@@ -16,6 +16,7 @@ using FlappyBird;
 using GeometryWars;
 using Jaywalker;
 using Lanternfall;
+using Skyspring;
 using LunarLander;
 using MemoryCard;
 using Minesweeper;
@@ -93,6 +94,7 @@ public static class Catalog
         Game("Moonboot", Shelf.Platform, M("1P", () => new MoonbootGame())),
         Game("Brinepop", Shelf.Platform, M("1P", () => new BrinepopGame()), M("CO-OP", () => new BrinepopGame(BrinepopMode.Coop))),
         Game("Lanternfall", Shelf.Platform, M("1P", () => new LanternfallGame()), M("RELAY", () => new LanternfallGame(LanternfallMode.Relay))),
+        Game("Skyspring", Shelf.Platform, M("1P", () => new SkyspringGame()), M("2P", () => new SkyspringGame(SkyspringMode.Duel))),
 
         Game("Breakout", Shelf.BatAndBall, M("1P", () => new BreakoutGame(BreakoutMode.Solo)), M("2P", () => new BreakoutGame(BreakoutMode.Versus)), M("CO-OP", () => new BreakoutGame(BreakoutMode.Coop))),
         Game("Pulse Pong", Shelf.BatAndBall, M("2P", () => new PongPlayableGame())),

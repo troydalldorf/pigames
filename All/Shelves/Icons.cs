@@ -262,6 +262,24 @@ public static class Icons
             var hop = (int)Round(Abs(Sin(t * 3)) * 2);
             g.C(17, 19 - hop, 2, "#4ee06e"); g.S(18, 18 - hop, "#ffffff");
         },
+        ["Skyspring"] = (g, t) =>
+        {
+            // Dusk sky scrolling down past Pip, who bounces from ledge to ledge.
+            for (var y = 0; y < 24; y++) g.R(0, y, 24, 1, y < 8 ? "#241e48" : y < 16 ? "#1c4a80" : "#2c5c8a");
+            var scroll = t * 6 % 24;
+            for (var k = 0; k < 3; k++)
+            {
+                var y = (int)(k * 8 + scroll) % 24;
+                var x = k * 7 % 15 + 2;
+                g.R(x, y, 7, 1, k == 1 ? "#9fdcff" : "#7ee36d");
+                g.R(x, y + 1, 7, 1, k == 1 ? "#3a78c9" : "#3e9e45");
+            }
+            g.S(5, 3, "#fff6a0"); g.S(19, 6, "#ffffff");
+            var hop = Abs(Sin(t * 3.2));
+            var py = 15 - (int)Round(hop * 9);
+            g.R(10, py, 4, 3, "#ff7aa2"); g.S(12, py + 1, "#ffffff"); g.S(13, py + 1, "#1a1030");
+            g.R(11, py + 3, 2, 1, "#c9d1dc");
+        },
         ["Lanternfall"] = (g, t) =>
         {
             g.R(0, 0, 24, 24, "#0a0812");
