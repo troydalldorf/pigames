@@ -1,42 +1,35 @@
 using System.Drawing;
 using Core;
-using Core.Display;
-using Core.Display.Sprites;
 
 namespace BomberMan.Bits;
 
-public class Player : IGameElement
+internal sealed class Player
 {
-    public int X { get; private set; }
-    public int Y { get; private set; }
-    private readonly Grid grid;
-    private readonly Sprite sprite;
+    public Point Cell, From;
+    public JoystickDirection Stick;
+    public bool Plant, GreenHeld, Out;
+    public bool? Lamp;
+    public int NextStep, Range, Capacity, Wins;
+    public int PickupUntil;
+    public Prize LastPrize;
 
-    public Player(int x, int y, Grid grid, Sprite sprite)
+    public void StartAt(Point cell)
     {
-        X = x;
-        Y = y;
-        this.grid = grid;
-        this.sprite = sprite;
+        Cell = From = cell;
+        Out = Plant = false;
+        NextStep = PickupUntil = 0;
+        Range = 2;
+        Capacity = 1;
     }
 
-    public void Move(int dx, int dy)
+    public void Read(IPlayerConsole console, bool canPlant, bool playing)
     {
-        var newX = X + dx;
-        var newY = Y + dy;
-        if (newX >= 0 && newX < grid.Width && newY >= 0 && newY < grid.Height && !grid.IsWall(newX, newY))
-        {
-            X = newX;
-            Y = newY;
-        }
-    }
-
-    public void Update()
-    {
-    }
-
-    public void Draw(IDisplay display)
-    {
-        sprite.Draw(display, X*8, Y*8);
+        Stick = console.ReadJoystick();
+        var green = console.ReadButtons().IsGreenPushed();
+        Plant |= playing && green && !GreenHeld;
+        GreenHeld = green;
+        var ready = playing && canPlant;
+        if (Lamp != ready) console.LightButtons(false, ready, false, false);
+        Lamp = ready;
     }
 }
