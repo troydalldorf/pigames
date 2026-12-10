@@ -3,6 +3,7 @@ using Asteroids;
 using Blindside;
 using Blitz;
 using BomberMan;
+using Boomtown;
 using Breakout;
 using Brinepop;
 using CardSharp;
@@ -120,6 +121,7 @@ public static class Catalog
         Game("Master Mind", Shelf.Puzzle, M("1P", () => new Mastermind.MastermindGame(fonts)), M("2P", () => new Mastermind.DuoMastermindGame(fonts))),
         Game("Memory", Shelf.Puzzle, M("1P", () => new MemoryCardGame())),
 
+        Game("Boomtown", Shelf.Tabletop, M("1P", () => new BoomtownGame(BoomtownMode.VsComputer)), M("2P", () => new BoomtownGame())),
         Game("Chess", Shelf.Tabletop, M("2P", () => new ChessGame())),
         Game("Checkers", Shelf.Tabletop, M("1P", () => new CheckersGame(CheckersMode.VsComputer)), M("2P", () => new CheckersGame())),
         Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),

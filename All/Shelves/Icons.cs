@@ -634,6 +634,25 @@ public static class Icons
                 g.C(3 + c * 3, 8 + r * 3, 1, k);
             g.C(12, Min(14, (int)Round(t * 14 % 24) - 2), 1, "#ff3b3b");
         },
+        ["Boomtown"] = (g, t) =>
+        {
+            // A ring of lots in district colours, a token hopping round it and cash in the middle.
+            string[] cs = { "#aa6028", "#8c6edc", "#ff8010", "#2864ff", "#e62424", "#ffd628", "#38c840", "#dcdeec" };
+            (int X, int Y) Sq(int i) => i < 6 ? (20 - i * 4, 20) : i < 12 ? (0, 20 - (i - 6) * 4) : i < 18 ? ((i - 12) * 4, 0) : (20, (i - 18) * 4);
+            for (var i = 0; i < 24; i++)
+            {
+                var (x, y) = Sq(i);
+                if (i % 6 == 0) { g.R(x, y, 3, 3, "#5a4a10"); continue; }
+                g.R(x, y, 3, 3, cs[(i - 1 - i / 6) / 3 % 8]);
+                if (i is 8 or 9 or 10 or 15) g.S(x + 1, y + 1, "#28e0e0");
+                if (i is 19 or 20 or 22) g.S(x + 1, y + 1, "#ff4fa6");
+            }
+            var (tx, ty) = Sq(F(t * 4) % 24);
+            g.R(tx, ty, 3, 3, "#ffffff");
+            var glow = Sin(t * 4) > 0 ? "#ffc400" : "#c89000";
+            g.R(11, 6, 2, 12, glow); g.R(9, 8, 6, 2, glow); g.R(9, 11, 6, 2, glow); g.R(9, 14, 6, 2, glow);
+            g.S(9, 10, glow); g.S(14, 13, glow);
+        },
         ["Tic Tac Toe"] = (g, t) =>
         {
             const string l = "#b9b2cc";
