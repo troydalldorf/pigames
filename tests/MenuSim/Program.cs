@@ -26,7 +26,7 @@ if (snapDir != null) Directory.CreateDirectory(snapDir);
 // ---- Catalog
 {
     var modes = catalog.Sum(g => g.Modes.Count);
-    Check(catalog.Count == 45 && modes == 71, $"45 games: the old list's 61 entries plus both pinball tables, Tic Tac Toe 1P, Skyspring 1P/2P, Blindside 2P and Cinderdeep 1P/RACE ({catalog.Count} games, {modes} modes)");
+    Check(catalog.Count == 45 && modes == 72, $"45 games: the old list's 61 entries plus both pinball tables, Tic Tac Toe 1P, Skyspring 1P/2P, Blindside 2P, Cinderdeep 1P/RACE and Mine Sweeper 2P ({catalog.Count} games, {modes} modes)");
     Check(catalog.Select(g => g.Name).Distinct().Count() == catalog.Count, "game names are unique");
     var noIcon = catalog.Where(g => !Icons.Has(g.Name)).Select(g => g.Name).ToList();
     Check(noIcon.Count == 0, $"every game has its own icon{(noIcon.Count > 0 ? ": missing " + string.Join(", ", noIcon) : "")}");

@@ -1,251 +1,795 @@
 using System.Diagnostics;
+using System.Drawing;
 using Core;
-using Core.Display;
-using Core.Fonts;
+using Core.Effects;
+using Core.Scores;
 
 namespace Minesweeper;
 
-using System;
-using System.Drawing;
-
-public class MinesweeperGame : IPlayableGameElement
+public enum MinesweeperMode
 {
-    // Allow clicking a "1" when there is one adjacent mine, and clear all others, or blow if it's incorrectly flagged.
-    private const int Width = 64;
-    private const int Height = 64;
-    private const int TileSize = 8;
-    private const int NumMines = 10;
+    /// <summary>One player clears a board against the clock.</summary>
+    Solo,
+    /// <summary>Two players take turns on one board, claiming mines; first to most of them wins.</summary>
+    Hunt,
+}
 
-    private IFont font;
-    private int[,] board;
-    private bool[,] revealed;
-    private bool[,] flagged;
-    private int cursorX = 4 * TileSize;
-    private int cursorY = 4 * TileSize;
-    private bool gameOver = false;
-    private readonly Stopwatch stopwatch = new Stopwatch();
-    private long lastActionAt;
+public enum MinesweeperPhase
+{
+    Pick,
+    Ready,          // The board is up; nothing is laid until the first dig.
+    Generating,     // Laying a board that can be solved from that first dig.
+    Intro,          // Mine Hunt's title card.
+    Play,
+    Flip,           // Mine Hunt: the screen folds round to face the next player.
+    Lost,
+    Won,
+    Over,           // The result card.
+}
 
-    public MinesweeperGame(IFontFactory fontFactory)
+public sealed record MineLevel(string Name, int Width, int Height, int Mines, int Par, int Bonus, int Rate, Color Color);
+
+/// <summary>
+/// Minesweeper for the 64x64 panel.
+///
+/// Solo: pick Easy (9x9, 10 mines), Medium (16x16, 40) or Hard (30x16, 99). Every board is laid
+/// after your first dig so that it opens up there and can be cleared by reasoning alone: there is
+/// never a forced guess. Bigger boards scroll with the cursor; hold Yellow to see all of it.
+///   Stick moves (hold to run). Green digs; Green on a number whose flags are all placed opens the
+///   rest round it. Red flags; Red on a number that needs all its hidden cells flags them all.
+///   Blue is a hint: the cursor jumps to a cell that's provably safe, for 15 seconds on the clock.
+/// The score is cells cleared, plus a bonus and a time bonus for a cleared board; each size keeps
+/// its own high-score table.
+///
+/// Mine Hunt (2P): one 16x16 board with 51 mines, taken in turns. Dig a mine and it's yours, and
+/// you go again; dig a safe cell and it opens, and the turn passes. First to 26 wins. The screen
+/// turns round to face whoever's turn it is.
+///
+/// The effects say what happened: openings ripple out from the dig; a number dims once its flags
+/// are all placed; a lost board goes off in a chain from the mine you hit and shows the flags that
+/// were wrong; a cleared one flags its last mines in a sweep, glows and sets off fireworks.
+///
+/// Runs in fixed 30-per-second steps timed by a clock, like Tic Tac Toe and Othello.
+/// </summary>
+public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights
+{
+    public const int StepsPerSecond = 30;
+    private const double StepMs = 1000.0 / StepsPerSecond;
+
+    public static readonly MineLevel[] Levels =
     {
-        font = fontFactory.GetFont(LedFontType.FontTomThumb);
-        Initialize();
+        new("EASY", 9, 9, 10, 90, 300, 5, Color.FromArgb(60, 220, 110)),
+        new("MEDIUM", 16, 16, 40, 300, 1500, 8, Color.FromArgb(255, 196, 0)),
+        new("HARD", 30, 16, 99, 700, 4000, 10, Color.FromArgb(255, 70, 60)),
+    };
+
+    public static readonly MineLevel HuntLevel = new("HUNT", 16, 16, 51, 0, 0, 0, Color.White);
+    public const int HuntTarget = 26;
+    public const int HintSeconds = 15;
+
+    // Timing, in steps.
+    private const int RepeatDelay = 7;
+    private const int RepeatEvery = 2;
+    private const int RingSteps = 2;          // An opening spreads a ring of cells every 2 steps.
+    private const int MinGenerating = 10;
+    private const int GenerateBudgetMs = 2500;
+    private const int IntroSteps = 75;
+    private const int FlipSteps = 16;
+    private const int CardDelay = 24;         // The result card ignores Green this long after it appears.
+    private const int CardTimeout = 15 * StepsPerSecond;
+
+    private readonly MinesweeperMode mode;
+    private readonly Func<double> clockMs;
+    private readonly Random random;
+    private readonly Seat[] seats = { null!, new(), new() };
+    private readonly int[] best = new int[3];
+
+    // Effects, in screen coordinates as the current viewer sees them.
+    private readonly Particles particles = new(gravity: 0.05f, maxParticles: 500);
+    private readonly FloatingText pops = new();
+    private readonly ScreenShake shake = new();
+    private readonly HitStop hitStop = new();
+    private readonly ScreenFlash flash = new();
+    private readonly List<Ring> rings = new();
+
+    private MineField field;
+    private int levelIndex;
+    private int pick = 0;
+    private int[] openAt = Array.Empty<int>();       // Step each cell's opening reaches it.
+    private int[] flagAt = Array.Empty<int>();
+    private int[] blowAt = Array.Empty<int>();       // Lost board: step each unflagged mine goes off.
+    private int[] owner = Array.Empty<int>();        // Mine Hunt: who claimed each mine.
+    private List<(int Cell, int At)> blasts = new();
+    private int blastIndex;
+
+    private double lastMs = double.NaN;
+    private double accumulatedMs;
+    private int step;
+    private int phaseAt;
+    private int startStep = -1;
+    private int? endStep;
+    private int penalty;
+    private int firstDig = -1;
+    private int struck = -1;
+    private int effectsDoneAt;
+    private int cardAt;
+    private bool won;
+    private int turn = 1;
+    private int viewer = 1;
+    private int passAt = -1;
+    private readonly int[] claimed = new int[3];
+    private int lastDig = -1, lastDigBy, lastDigAt;
+    private int hintCell = -1, hintAt;
+    private int nudgeCell = -1, nudgeAt;
+    private Task<GeneratedBoard>? generating;
+    private float camX, camY;
+    private bool camSnap = true;
+
+    private sealed class Seat
+    {
+        public int X, Y;
+        public float GlideX, GlideY;
+        public bool Left, Right, Up, Down;
+        public bool Green, Red, Blue, Yellow;
+        public bool GreenWas = true, RedWas = true, BlueWas = true;
+        public bool PendingDig, PendingFlag, PendingHint;
+        public int HeldDx, HeldDy, HeldSteps;
+        public int BumpUntil;
+        public (bool, bool, bool, bool)? LightShown;
+        public int LightWrittenAt = int.MinValue;
     }
 
-    private void Initialize()
+    /// <param name="level">Skip the picker and play this size (0 to 2; for tests and tools).</param>
+    public MinesweeperGame(MinesweeperMode mode = MinesweeperMode.Solo, int? level = null, Func<double>? clockMs = null,
+        Random? random = null)
     {
-        stopwatch.Start();
-        board = new int[Width / TileSize, Height / TileSize];
-        revealed = new bool[Width / TileSize, Height / TileSize];
-        flagged = new bool[Width / TileSize, Height / TileSize];
-        State = GameOverState.None;
-        PlaceMines();
-        CalculateNumbers();
-    }
-
-    public void HandleInput(IPlayerConsole player1Console)
-    {
-        if (stopwatch.ElapsedMilliseconds - lastActionAt < 120)
+        if (clockMs == null)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            clockMs = () => stopwatch.Elapsed.TotalMilliseconds;
+        }
+        this.mode = mode;
+        this.clockMs = clockMs;
+        this.random = random ?? new Random();
+        field = new MineField(9, 9, 10);
+        if (mode == MinesweeperMode.Hunt)
+        {
+            StartHunt();
             return;
-        var stick = player1Console.ReadJoystick();
-        if (stick.IsUp())
-        {
-            cursorY -= TileSize;
-            if (cursorY < 0)
-                cursorY = 0;
-            lastActionAt = stopwatch.ElapsedMilliseconds;
         }
-        else if (stick.IsDown())
+        for (var i = 0; i < 3; i++)
+            best[i] = HighScoreTable.Load(KeyFor(i)).Entries.Select(e => e.Score).DefaultIfEmpty(0).Max();
+        Phase = MinesweeperPhase.Pick;
+        if (level != null)
         {
-            cursorY += TileSize;
-            if (cursorY > Height - TileSize)
-                cursorY = Height - TileSize;
-            lastActionAt = stopwatch.ElapsedMilliseconds;
-        }
-        else if (stick.IsLeft())
-        {
-            cursorX -= TileSize;
-            if (cursorX < 0)
-                cursorX = 0;
-            lastActionAt = stopwatch.ElapsedMilliseconds;
-        }
-        else if (stick.IsRight())
-        {
-            cursorX += TileSize;
-            if (cursorX > Width - TileSize)
-                cursorX = Width - TileSize;
-            lastActionAt = stopwatch.ElapsedMilliseconds;
-        }
-
-        var tileX = cursorX / TileSize;
-        var tileY = cursorY / TileSize;
-
-        var buttons = player1Console.ReadButtons();
-        if (revealed[tileX, tileY]) return;
-        if (buttons.IsGreenPushed()) // Assuming button 1 is for revealing
-        {
-            if (board[tileX, tileY] == -1)
-            {
-                State = GameOverState.EndOfGame;
-            }
-            else
-            {
-                RevealEmpty(tileX, tileY);
-                if (CheckWinCondition())
-                {
-                    State = GameOverState.Player1Wins;
-                }
-            }
-            lastActionAt = stopwatch.ElapsedMilliseconds;
-        }
-        else if (buttons.IsBluePushed()) // Assuming button 2 is for flagging
-        {
-            flagged[tileX, tileY] = !flagged[tileX, tileY];
-            if (CheckWinCondition())
-            {
-                State = GameOverState.Player1Wins;
-            }
-            lastActionAt = stopwatch.ElapsedMilliseconds;
+            pick = level.Value;
+            StartSolo();
         }
     }
-    
-    public bool CheckWinCondition()
+
+    public GameOverState State { get; private set; } = GameOverState.None;
+
+    // ---------- Read-only views, for tests and tools ----------
+
+    public MinesweeperMode Mode => mode;
+    public MinesweeperPhase Phase { get; private set; }
+    public MineField Field => field;
+    public MineLevel Level => mode == MinesweeperMode.Hunt ? HuntLevel : Levels[levelIndex];
+    public int PickIndex => pick;
+    public int Steps => step;
+    public int Turn => turn;
+    /// <summary>Which player the screen faces.</summary>
+    public int Viewer => viewer;
+    public int Claimed(int player) => claimed[player];
+    public (int X, int Y) Cursor(int player) => (seats[player].X, seats[player].Y);
+    public int CursorCell(int player) => field.Index(seats[player].X, seats[player].Y);
+    public bool Busy => generating is { IsCompleted: false };
+    public bool NoGuess { get; private set; }
+    public int Hints { get; private set; }
+    public bool Won => won;
+    public int Seconds => startStep < 0 ? 0 : Math.Min(999, ((endStep ?? step) - startStep) / StepsPerSecond + penalty);
+    public int Winner => mode == MinesweeperMode.Hunt && Phase is MinesweeperPhase.Won or MinesweeperPhase.Over
+        ? (claimed[1] > claimed[2] ? 1 : 2) : 0;
+
+    /// <summary>True when <paramref name="player"/>'s presses are taken.</summary>
+    public bool CanAct(int player) => Phase switch
     {
-        for (var x = 0; x < Width / TileSize; x++)
-        {
-            for (var y = 0; y < Height / TileSize; y++)
-            {
-                if (board[x, y] != -1 && !revealed[x, y])
-                {
-                    return false;
-                }
-            }
-        }
+        MinesweeperPhase.Pick => player == 1,
+        MinesweeperPhase.Ready => player == 1,
+        MinesweeperPhase.Play => mode == MinesweeperMode.Solo ? player == 1 : player == turn && passAt < 0,
+        MinesweeperPhase.Over => step - cardAt >= CardDelay,
+        _ => false,
+    };
 
-        return true;
+    // ---------- High scores ----------
+
+    private static string KeyFor(int level) => "minesweeper-" + Levels[level].Name.ToLowerInvariant();
+    public string HighScoreKey => mode == MinesweeperMode.Hunt ? "minesweeper-hunt" : KeyFor(levelIndex);
+    public string HighScoreTitle => "MINES " + Level.Name;
+
+    public int FinalScore
+    {
+        get
+        {
+            if (mode == MinesweeperMode.Hunt || !field.Laid) return 0;
+            var l = Levels[levelIndex];
+            var score = field.Revealed * (levelIndex + 1);
+            if (won) score += l.Bonus + Math.Max(0, l.Par - Seconds) * l.Rate;
+            return score;
+        }
     }
 
+    public int Best(int level) => best[level];
+
+    // ---------- Input ----------
+
+    public void HandleInput(IPlayerConsole console) => PlayerInput(1, console);
+
+    // Player 2 needs no turning round: the whole picture is turned to face them on their turn.
+    public void Handle2PInput(IPlayerConsole console)
+    {
+        if (mode == MinesweeperMode.Hunt) PlayerInput(2, console);
+    }
+
+    private void PlayerInput(int player, IPlayerConsole console)
+    {
+        var seat = seats[player];
+        if (CanAct(player))
+        {
+            // Only players who can act are read: each controller read is a slow I2C transfer.
+            var stick = console.ReadJoystick();
+            var buttons = console.ReadButtons();
+            seat.Left = stick.IsLeft();
+            seat.Right = stick.IsRight();
+            seat.Up = stick.IsUp();
+            seat.Down = stick.IsDown();
+            seat.Green = buttons.IsGreenPushed();
+            seat.Red = buttons.IsRedPushed();
+            seat.Blue = buttons.IsBluePushed();
+            seat.Yellow = buttons.IsYellowPushed();
+            if (seat.Green && !seat.GreenWas) seat.PendingDig = true;
+            if (seat.Red && !seat.RedWas) seat.PendingFlag = true;
+            if (seat.Blue && !seat.BlueWas) seat.PendingHint = true;
+            seat.GreenWas = seat.Green;
+            seat.RedWas = seat.Red;
+            seat.BlueWas = seat.Blue;
+        }
+        else
+        {
+            // A press has to start while you can act: one held through a turn change doesn't count.
+            seat.Left = seat.Right = seat.Up = seat.Down = false;
+            seat.Green = seat.Red = seat.Blue = seat.Yellow = false;
+            seat.PendingDig = seat.PendingFlag = seat.PendingHint = false;
+            seat.GreenWas = seat.RedWas = seat.BlueWas = true;
+        }
+
+        // Lights show what each button would do now. Written only when they change, or every half second.
+        var lights = Lights(player);
+        if (lights == seat.LightShown && step - seat.LightWrittenAt < StepsPerSecond / 2) return;
+        console.LightButtons(lights.Red, lights.Green, lights.Blue, lights.Yellow);
+        seat.LightShown = lights;
+        seat.LightWrittenAt = step;
+    }
+
+    private (bool Red, bool Green, bool Blue, bool Yellow) Lights(int player)
+    {
+        if (!CanAct(player)) return (false, false, false, false);
+        if (Phase is MinesweeperPhase.Pick or MinesweeperPhase.Over) return (false, true, false, false);
+        var cell = CursorCell(player);
+        var s = field.State(cell);
+        var map = !FitsOnScreen;
+        if (Phase == MinesweeperPhase.Ready) return (false, true, false, map);
+        if (mode == MinesweeperMode.Hunt) return (false, s == CellState.Hidden, false, map);
+        var dig = s == CellState.Hidden || field.ChordTargets(cell).Count > 0;
+        var flag = s != CellState.Revealed || field.ObviousMines(cell).Count > 0;
+        return (flag, dig, true, map);
+    }
+
+    // ---------- Update ----------
 
     public void Update()
     {
+        var now = clockMs();
+        if (double.IsNaN(lastMs)) lastMs = now - StepMs;
+        accumulatedMs += Math.Min(200, now - lastMs);
+        lastMs = now;
+        var steps = (int)Math.Round(accumulatedMs / StepMs);
+        accumulatedMs -= steps * StepMs;
+        for (var i = 0; i < Math.Min(steps, 3); i++) Step();
     }
 
-    public void Draw(IDisplay display)
+    private void Step()
     {
-        for (var x = 0; x < Width / TileSize; x++)
-        {
-            for (var y = 0; y < Height / TileSize; y++)
-            {
-                var xPos = x * TileSize;
-                var yPos = y * TileSize;
+        step++;
+        if (hitStop.Consume()) return;
+        flash.Update();
+        particles.Update();
+        pops.Update();
+        shake.Update();
+        foreach (var r in rings) r.Update();
+        rings.RemoveAll(r => !r.Active);
 
-                if (revealed[x, y])
+        switch (Phase)
+        {
+            case MinesweeperPhase.Pick:
+                PickStep();
+                break;
+            case MinesweeperPhase.Ready:
+            case MinesweeperPhase.Play:
+                MoveCursor(Phase == MinesweeperPhase.Play && mode == MinesweeperMode.Hunt ? turn : 1);
+                ActStep();
+                break;
+            case MinesweeperPhase.Generating:
+                GeneratingStep();
+                break;
+            case MinesweeperPhase.Intro:
+                if (step - phaseAt >= IntroSteps) Enter(MinesweeperPhase.Play);
+                break;
+            case MinesweeperPhase.Flip:
+                if (step - phaseAt == FlipSteps / 2)
                 {
-                    display.DrawRectangle(xPos, yPos, TileSize, TileSize, Color.LightBlue, Color.LightBlue);
-                    if (board[x, y] > 0)
-                    {
-                        DrawNumber(display, xPos, yPos, board[x, y]);
-                    }
+                    turn = 3 - turn;
+                    viewer = turn;
+                    camSnap = true;
                 }
-                else
-                {
-                    display.DrawRectangle(xPos, yPos, TileSize, TileSize, Color.LightBlue);
-                    if (flagged[x, y])
-                    {
-                        DrawFlag(display, xPos, yPos, Color.Red);
-                    }
-                }
+                if (step - phaseAt >= FlipSteps) Enter(MinesweeperPhase.Play);
+                break;
+            case MinesweeperPhase.Lost:
+                BlastStep();
+                if (step >= effectsDoneAt) ShowCard();
+                break;
+            case MinesweeperPhase.Won:
+                WonStep();
+                if (step >= effectsDoneAt) ShowCard();
+                break;
+            case MinesweeperPhase.Over:
+                OverStep();
+                break;
+        }
+
+        foreach (var p in new[] { 1, 2 }) Glide(seats[p]);
+        UpdateCamera();
+    }
+
+    private void Enter(MinesweeperPhase phase)
+    {
+        Phase = phase;
+        phaseAt = step;
+    }
+
+    // ---------- Starting ----------
+
+    private void PickStep()
+    {
+        var seat = seats[1];
+        var dy = (seat.Down ? 1 : 0) - (seat.Up ? 1 : 0);
+        if (dy != seat.HeldDy)
+        {
+            seat.HeldDy = dy;
+            if (dy != 0)
+            {
+                pick = (pick + dy + 3) % 3;
+                particles.Burst(6, CardTop(pick) + 2, 52, 8, ColorFx.Dim(Levels[pick].Color, 0.7f), 8);
             }
         }
-        display.DrawRectangle(cursorX, cursorY, TileSize, TileSize, Color.GreenYellow);
-    }
-
-    public GameOverState State { get; private set; }
-
-    private static void DrawFlag(IDisplay display, int xPos, int yPos, Color color)
-    {
-        int flagPoleX = xPos + TileSize / 2;
-        int flagPoleY1 = yPos + TileSize / 4;
-        int flagPoleY2 = yPos + 3 * TileSize / 4;
-
-        int flagTopX = xPos + TileSize / 2;
-        int flagTopY = yPos + TileSize / 4;
-        int flagBottomX = xPos + 3 * TileSize / 4;
-        int flagBottomY = yPos + TileSize / 2;
-
-        // Draw the flag pole
-        display.DrawLine(flagPoleX, flagPoleY1, flagPoleX, flagPoleY2, color);
-
-        // Draw the flag triangle
-        display.DrawLine(flagTopX, flagTopY, flagBottomX, flagTopY, color);
-        display.DrawLine(flagTopX, flagTopY, flagBottomX, flagBottomY, color);
-        display.DrawLine(flagBottomX, flagTopY, flagBottomX, flagBottomY, color);
-    }
-
-
-    private void PlaceMines()
-    {
-        var minesPlaced = 0;
-        var random = new Random();
-
-        while (minesPlaced < NumMines)
+        if (seat.PendingDig)
         {
-            var x = random.Next(0, Width / TileSize);
-            var y = random.Next(0, Height / TileSize);
-
-            if (board[x, y] == -1) continue;
-            board[x, y] = -1;
-            minesPlaced++;
+            seat.PendingDig = false;
+            rings.Add(new Ring(32, CardTop(pick) + 5, 1.6f, 40) { Color = Levels[pick].Color, AltColor = Color.White });
+            flash.Start(2, Color.FromArgb(30, 30, 40));
+            StartSolo();
         }
     }
 
-    private void CalculateNumbers()
+    internal static int CardTop(int index) => 12 + index * 12;
+
+    private void NewField(MineLevel level)
     {
-        for (int x = 0; x < Width / TileSize; x++)
+        field = new MineField(level.Width, level.Height, level.Mines);
+        openAt = new int[field.Cells];
+        flagAt = new int[field.Cells];
+        blowAt = Enumerable.Repeat(int.MaxValue, field.Cells).ToArray();
+        owner = new int[field.Cells];
+        foreach (var p in new[] { 1, 2 })
         {
-            for (int y = 0; y < Height / TileSize; y++)
+            var seat = seats[p];
+            seat.X = level.Width / 2;
+            seat.Y = level.Height / 2;
+            seat.GlideX = seat.X * Pitch;
+            seat.GlideY = seat.Y * Pitch;
+            seat.HeldDx = seat.HeldDy = 0;
+            seat.PendingDig = seat.PendingFlag = seat.PendingHint = false;
+            seat.GreenWas = seat.RedWas = seat.BlueWas = true;
+        }
+        camSnap = true;
+    }
+
+    private void StartSolo()
+    {
+        levelIndex = pick;
+        NewField(Levels[levelIndex]);
+        Enter(MinesweeperPhase.Ready);
+    }
+
+    private void StartHunt()
+    {
+        NewField(HuntLevel);
+        // Luck is part of Mine Hunt: the mines are laid at random, and a mine is a prize.
+        var spots = Enumerable.Range(0, field.Cells).OrderBy(_ => random.Next()).Take(HuntLevel.Mines);
+        field.LayExactly(spots);
+        Enter(MinesweeperPhase.Intro);
+    }
+
+    private void GeneratingStep()
+    {
+        if (step - phaseAt < MinGenerating || generating is not { IsCompleted: true }) return;
+        var board = generating.Result;
+        generating = null;
+        NoGuess = board.NoGuess;
+        field.LayExactly(board.Mines);
+        startStep = step;
+        Enter(MinesweeperPhase.Play);
+        Dig(1, firstDig);
+    }
+
+    // ---------- Moving ----------
+
+    private void MoveCursor(int player)
+    {
+        var seat = seats[player];
+        var dx = (seat.Right ? 1 : 0) - (seat.Left ? 1 : 0);
+        var dy = (seat.Down ? 1 : 0) - (seat.Up ? 1 : 0);
+        if (dx != seat.HeldDx || dy != seat.HeldDy)
+        {
+            seat.HeldDx = dx;
+            seat.HeldDy = dy;
+            seat.HeldSteps = 0;
+            if (dx != 0 || dy != 0) Nudge(seat, dx, dy);
+            return;
+        }
+        if (dx == 0 && dy == 0) return;
+        seat.HeldSteps++;
+        var every = seat.HeldSteps > 30 ? 1 : RepeatEvery;
+        if (seat.HeldSteps >= RepeatDelay && (seat.HeldSteps - RepeatDelay) % every == 0) Nudge(seat, dx, dy);
+    }
+
+    private void Nudge(Seat seat, int dx, int dy)
+    {
+        seat.X = Math.Clamp(seat.X + dx, 0, field.Width - 1);
+        seat.Y = Math.Clamp(seat.Y + dy, 0, field.Height - 1);
+    }
+
+    private static void Glide(Seat seat)
+    {
+        float tx = seat.X * Pitch, ty = seat.Y * Pitch;
+        seat.GlideX += (tx - seat.GlideX) * 0.55f;
+        seat.GlideY += (ty - seat.GlideY) * 0.55f;
+        if (Math.Abs(tx - seat.GlideX) < 0.3f) seat.GlideX = tx;
+        if (Math.Abs(ty - seat.GlideY) < 0.3f) seat.GlideY = ty;
+    }
+
+    // ---------- Acting ----------
+
+    private void ActStep()
+    {
+        var player = Phase == MinesweeperPhase.Play && mode == MinesweeperMode.Hunt ? turn : 1;
+        var seat = seats[player];
+        var cell = CursorCell(player);
+
+        if (Phase == MinesweeperPhase.Ready)
+        {
+            seat.PendingFlag = seat.PendingHint = false;
+            if (!seat.PendingDig) return;
+            seat.PendingDig = false;
+            // Lay the board now, so the first dig opens up and nothing after needs a guess.
+            firstDig = cell;
+            var (w, h, m, seed) = (field.Width, field.Height, field.MineCount, random.Next());
+            generating = Task.Run(() => MineSolver.Generate(w, h, m, cell, new Random(seed), GenerateBudgetMs));
+            Enter(MinesweeperPhase.Generating);
+            var (sx, sy) = CellCentre(cell);
+            rings.Add(new Ring(sx, sy, 2.2f, 70) { Color = Color.FromArgb(60, 200, 255), AltColor = Color.FromArgb(10, 60, 90) });
+            return;
+        }
+
+        if (passAt >= 0)
+        {
+            if (step >= passAt)
             {
-                if (board[x, y] != -1)
-                {
-                    int adjacentMines = 0;
-
-                    for (int xOffset = -1; xOffset <= 1; xOffset++)
-                    {
-                        for (int yOffset = -1; yOffset <= 1; yOffset++)
-                        {
-                            int newX = x + xOffset;
-                            int newY = y + yOffset;
-
-                            if (newX >= 0 && newX < Width / TileSize && newY >= 0 && newY < Height / TileSize && board[newX, newY] == -1)
-                            {
-                                adjacentMines++;
-                            }
-                        }
-                    }
-
-                    board[x, y] = adjacentMines;
-                }
+                passAt = -1;
+                Enter(MinesweeperPhase.Flip);
             }
+            return;
         }
-    }
 
-    private void RevealEmpty(int x, int y)
-    {
-        if (x < 0 || x >= Width / TileSize || y < 0 || y >= Height / TileSize || revealed[x, y] || flagged[x, y] || board[x, y] == -1) return;
-        revealed[x, y] = true;
-
-        if (board[x, y] != 0) return;
-        for (var xOffset = -1; xOffset <= 1; xOffset++)
+        if (seat.PendingDig)
         {
-            for (var yOffset = -1; yOffset <= 1; yOffset++)
-            {
-                RevealEmpty(x + xOffset, y + yOffset);
-            }
+            seat.PendingDig = false;
+            Dig(player, cell);
+        }
+        if (Phase != MinesweeperPhase.Play) return;
+        if (seat.PendingFlag)
+        {
+            seat.PendingFlag = false;
+            if (mode == MinesweeperMode.Solo) Flag(cell);
+        }
+        if (seat.PendingHint)
+        {
+            seat.PendingHint = false;
+            if (mode == MinesweeperMode.Solo) Hint();
         }
     }
 
-    private void DrawNumber(IDisplay display, int x, int y, int number)
+    private void Dig(int player, int cell)
     {
-        font.DrawText(display, x + 3, y + 6, Color.DarkBlue, number.ToString());
+        var seat = seats[player];
+        switch (field.State(cell))
+        {
+            case CellState.Flagged:
+                Bump(seat);
+                return;
+            case CellState.Revealed:
+                if (mode == MinesweeperMode.Hunt) { Bump(seat); return; }
+                Chord(cell);
+                return;
+        }
+
+        if (field.IsMine(cell))
+        {
+            field.Open(cell);
+            if (mode == MinesweeperMode.Hunt) Claim(player, cell);
+            else Lose(cell);
+            return;
+        }
+
+        var opened = field.Open(cell);
+        var lastRing = Spread(opened, step);
+        if (opened.Count >= 12)
+        {
+            var (sx, sy) = CellCentre(cell);
+            rings.Add(new Ring(sx, sy, Pitch / (float)RingSteps, Math.Min(60, (lastRing + 1) * Pitch))
+                { Color = Color.FromArgb(70, 110, 170), AltColor = Color.FromArgb(20, 30, 60) });
+        }
+
+        if (mode == MinesweeperMode.Hunt)
+        {
+            lastDig = cell;
+            lastDigBy = player;
+            lastDigAt = step;
+            passAt = step + lastRing * RingSteps + 14;
+            return;
+        }
+        if (field.Cleared) Win(cell, lastRing);
+    }
+
+    /// <summary>Times each opened cell to its ring and returns the furthest ring.</summary>
+    private int Spread(List<(int Cell, int Ring)> opened, int from)
+    {
+        var last = 0;
+        foreach (var (c, r) in opened)
+        {
+            openAt[c] = from + Math.Min(r, 30) * RingSteps;
+            last = Math.Max(last, Math.Min(r, 30));
+        }
+        return last;
+    }
+
+    private void Chord(int cell)
+    {
+        var targets = field.ChordTargets(cell);
+        if (targets.Count == 0)
+        {
+            // Not ready: show the cells it's counting.
+            nudgeCell = cell;
+            nudgeAt = step;
+            return;
+        }
+        var (sx, sy) = CellCentre(cell);
+        rings.Add(new Ring(sx, sy, 1.2f, 9) { Color = Color.FromArgb(150, 190, 255), AltColor = Color.FromArgb(40, 60, 110) });
+        var lastRing = 0;
+        foreach (var t in targets.Where(t => !field.IsMine(t)))
+            lastRing = Math.Max(lastRing, 1 + Spread(field.Open(t), step + RingSteps));
+        var mine = targets.FirstOrDefault(field.IsMine, -1);
+        if (mine >= 0)
+        {
+            field.Open(mine);
+            Lose(mine);
+            return;
+        }
+        if (field.Cleared) Win(cell, lastRing);
+    }
+
+    private void Flag(int cell)
+    {
+        var seat = seats[1];
+        var (sx, sy) = CellCentre(cell);
+        if (field.State(cell) == CellState.Revealed)
+        {
+            var obvious = field.ObviousMines(cell);
+            if (obvious.Count == 0) { Bump(seat); return; }
+            var i = 0;
+            foreach (var o in obvious)
+            {
+                field.ToggleFlag(o);
+                flagAt[o] = step + 2 * i++;
+            }
+            rings.Add(new Ring(sx, sy, 1.2f, 9) { Color = Color.FromArgb(255, 90, 70), AltColor = Color.FromArgb(90, 20, 20) });
+            return;
+        }
+        field.ToggleFlag(cell);
+        if (field.State(cell) == CellState.Flagged)
+        {
+            flagAt[cell] = step;
+            particles.Burst(sx - 2, sy - 2, 4, 3, Color.FromArgb(255, 70, 50), 5);
+        }
+        else
+        {
+            particles.Burst(sx - 2, sy - 1, 4, 3, Color.FromArgb(120, 120, 140), 3);
+        }
+    }
+
+    private void Hint()
+    {
+        var seat = seats[1];
+        var safe = MineSolver.Hint(field, CursorCell(1));
+        if (safe == null)
+        {
+            pops.Add("NO HINT", 32, 50, Color.FromArgb(160, 160, 180));
+            return;
+        }
+        Hints++;
+        penalty += HintSeconds;
+        hintCell = safe.Value;
+        hintAt = step;
+        seat.X = safe.Value % field.Width;
+        seat.Y = safe.Value / field.Width;
+        pops.Add("+" + HintSeconds, 52, 8, Color.FromArgb(255, 120, 80), 36);
+    }
+
+    private void Bump(Seat seat) => seat.BumpUntil = step + 8;
+
+    // ---------- Mine Hunt ----------
+
+    private void Claim(int player, int cell)
+    {
+        owner[cell] = player;
+        flagAt[cell] = step;
+        claimed[player]++;
+        var (sx, sy) = CellCentre(cell);
+        var color = PlayerColor(player);
+        rings.Add(new Ring(sx, sy, 1.5f, 16) { Color = color, AltColor = Color.White });
+        particles.Burst(sx - 3, sy - 3, 6, 6, color, 14);
+        pops.Add("+1", sx, sy - 9, color, 26);
+        flash.Start(2, ColorFx.Dim(color, 0.25f));
+        lastDig = cell;
+        lastDigBy = player;
+        lastDigAt = step;
+        if (claimed[player] < HuntTarget && claimed[1] + claimed[2] < field.MineCount) return;
+
+        // The hunt is over: the rest of the mines show themselves, nearest first.
+        won = true;
+        endStep = step;
+        Enter(MinesweeperPhase.Won);
+        ScheduleBlasts(cell, 2);
+        effectsDoneAt = step + Math.Max(70, LastBlast + 30);
+    }
+
+    internal static Color PlayerColor(int player) =>
+        player == 1 ? Color.FromArgb(40, 224, 224) : Color.FromArgb(255, 79, 166);
+
+    // ---------- Ending ----------
+
+    private void Lose(int cell)
+    {
+        struck = cell;
+        endStep = step;
+        Enter(MinesweeperPhase.Lost);
+        var (sx, sy) = CellCentre(cell);
+        hitStop.Trigger(5);
+        flash.Start(3, Color.FromArgb(255, 240, 200));
+        shake.Start(16, 2);
+        particles.Burst(sx - 4, sy - 4, 8, 8, Color.FromArgb(255, 200, 60), 30);
+        particles.Burst(sx - 3, sy - 3, 6, 6, Color.FromArgb(255, 70, 30), 24);
+        rings.Add(new Ring(sx, sy, 2.4f, 40) { Color = Color.FromArgb(255, 160, 40), AltColor = Color.FromArgb(255, 50, 20) });
+        ScheduleBlasts(cell, 3);
+        effectsDoneAt = step + LastBlast + 40;
+    }
+
+    /// <summary>Sets the unclaimed, unflagged mines to go off in order of distance from <paramref name="from"/>.</summary>
+    private void ScheduleBlasts(int from, int perRing)
+    {
+        int fx = from % field.Width, fy = from / field.Width;
+        var mines = field.Mines()
+            .Where(m => m != from && field.State(m) != CellState.Flagged && owner[m] == 0)
+            .Select(m => (Cell: m, Dist: Math.Max(Math.Abs(m % field.Width - fx), Math.Abs(m / field.Width - fy))))
+            .OrderBy(m => m.Dist).ToList();
+        var far = mines.Count == 0 ? 1 : mines[^1].Dist;
+        var pace = Math.Min(perRing, 75f / far);
+        blasts = mines.Select(m => (m.Cell, step + 12 + (int)(m.Dist * pace))).ToList();
+        blastIndex = 0;
+        foreach (var (c, at) in blasts) blowAt[c] = at;
+    }
+
+    private int LastBlast => blasts.Count == 0 ? 0 : blasts[^1].At - step;
+
+    private void BlastStep()
+    {
+        var shook = false;
+        while (blastIndex < blasts.Count && blasts[blastIndex].At <= step)
+        {
+            var (sx, sy) = CellCentre(blasts[blastIndex++].Cell);
+            particles.Burst(sx - 2, sy - 2, 5, 5, Color.FromArgb(255, 150, 40), 5);
+            particles.Add(sx, sy, 0, -0.4f, Color.FromArgb(255, 240, 180), 8);
+            if (!shook) shake.Start(3, 1);
+            shook = true;
+        }
+    }
+
+    private void Win(int lastCell, int lastRing)
+    {
+        won = true;
+        endStep = step;
+        Enter(MinesweeperPhase.Won);
+        int lx = lastCell % field.Width, ly = lastCell / field.Width;
+        var start = step + lastRing * RingSteps + 4;
+        foreach (var m in field.FlagRemaining())
+            flagAt[m] = start + Math.Max(Math.Abs(m % field.Width - lx), Math.Abs(m / field.Width - ly));
+        celebrateFrom = start + 10;
+        effectsDoneAt = celebrateFrom + 90;
+    }
+
+    private int celebrateFrom;
+
+    private void WonStep()
+    {
+        if (mode == MinesweeperMode.Hunt)
+        {
+            BlastStep();
+            if (step - phaseAt is > 10 and < 70 && (step - phaseAt) % 9 == 0) Firework(PlayerColor(Winner));
+            return;
+        }
+        var t = step - celebrateFrom;
+        if (t == 0)
+        {
+            flash.Start(3, ColorFx.Dim(Level.Color, 0.35f));
+            pops.Add("CLEAR", 32, 30, Color.White, 40);
+        }
+        if (t is >= 0 and < 72 && t % 8 == 0) Firework(Color.Empty);
+    }
+
+    private static readonly Color[] FireworkColors =
+    {
+        Color.FromArgb(255, 80, 80), Color.FromArgb(255, 196, 0), Color.FromArgb(80, 230, 120),
+        Color.FromArgb(70, 170, 255), Color.FromArgb(200, 110, 255), Color.FromArgb(255, 255, 255),
+    };
+
+    private void Firework(Color color)
+    {
+        float x = 8 + random.Next(48), y = 14 + random.Next(30);
+        var c = color.IsEmpty ? FireworkColors[random.Next(FireworkColors.Length)] : color;
+        for (var i = 0; i < 18; i++)
+        {
+            var a = i * MathF.Tau / 18;
+            var speed = 0.7f + (i % 3) * 0.25f;
+            particles.Add(x, y, MathF.Cos(a) * speed, MathF.Sin(a) * speed - 0.2f, i % 4 == 0 ? Color.White : c, 22 + i % 5);
+        }
+        rings.Add(new Ring(x, y, 1.4f, 6) { Color = c, AltColor = ColorFx.Dim(c, 0.4f) });
+    }
+
+    private void ShowCard()
+    {
+        Enter(MinesweeperPhase.Over);
+        cardAt = step;
+        if (mode == MinesweeperMode.Hunt) viewer = Winner;
+        foreach (var p in new[] { 1, 2 }) seats[p].PendingDig = false;
+    }
+
+    private void OverStep()
+    {
+        var pressed = seats[1].PendingDig || seats[2].PendingDig;
+        seats[1].PendingDig = seats[2].PendingDig = false;
+        if (!pressed && step - cardAt < CardTimeout) return;
+        State = mode == MinesweeperMode.Hunt
+            ? Winner == 1 ? GameOverState.Player1Wins : GameOverState.Player2Wins
+            : won ? GameOverState.Player1Wins : GameOverState.EndOfGame;
     }
 }
