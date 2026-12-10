@@ -111,9 +111,9 @@ public partial class KartwheelGame
             Text(c, 0, 1, Bits.Pal.Gold, "<");
             Text(c, 61, 1, Bits.Pal.Gold, ">");
         }
-        var extra = mode == KartwheelMode.Battle ? (bots ? "2 BOTS" : "NO BOTS") : bots ? "6 BOTS" : "NO BOTS";
+        var extra = BattlePicked ? (bots ? "2 BOTS" : "NO BOTS") : bots ? "6 BOTS" : "NO BOTS";
         Centered(c, 10, Bits.Pal.Cyan, "^ " + extra + " v");
-        Centered(c, 17, Bits.Pal.Orange, mode == KartwheelMode.Battle ? "LANTERN BATTLE" : "KARTWHEEL 2P");
+        Centered(c, 17, Bits.Pal.Orange, BattlePicked ? "LANTERN BATTLE" : "KARTWHEEL 2P");
         if (blink) Centered(c, 25, Bits.Pal.Mint, "GREEN TO RACE");
     }
 

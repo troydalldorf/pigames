@@ -9,7 +9,10 @@ public enum KartwheelMode
 {
     /// <summary>One player, a cup of four tracks against seven computer karts, points for every place.</summary>
     GrandPrix,
-    /// <summary>Two players on a split panel, one track or a whole cup, with or without six computer karts.</summary>
+    /// <summary>
+    /// Two players on a split panel, one track or a whole cup, with or without six computer karts.
+    /// The last choice on its track list is the battle bowl, which turns the game into <see cref="Battle"/>.
+    /// </summary>
     Versus,
     /// <summary>Two players in the Lantern Bowl: three lanterns each, every hit puts one out. Best of three.</summary>
     Battle,
@@ -39,7 +42,8 @@ public partial class KartwheelGame : IDuoPlayableGameElement, IHighScoreGame, IO
     public static readonly int[] Points = { 10, 8, 6, 5, 4, 3, 2, 1 };
     private static readonly string[] CupNames = { "EMBER CUP", "STORM CUP" };
 
-    private readonly KartwheelMode mode;
+    private KartwheelMode mode;
+    private const int BowlPick = 10;
     private readonly Func<double> clockMs;
     private readonly Random random;
     private readonly Seat[] seats = { new(0), new(1) };
@@ -229,7 +233,7 @@ public partial class KartwheelGame : IDuoPlayableGameElement, IHighScoreGame, IO
                 if (turn != 0) { pick = (pick + turn + 8) % 8; changed = true; }
                 break;
             case KartwheelMode.Versus:
-                if (turn != 0) { pick = (pick + turn + 10) % 10; changed = true; }
+                if (turn != 0) { pick = (pick + turn + 11) % 11; changed = true; }
                 if (flip != 0) bots = !bots;
                 break;
             case KartwheelMode.Battle:
@@ -244,13 +248,14 @@ public partial class KartwheelGame : IDuoPlayableGameElement, IHighScoreGame, IO
     {
         KartwheelMode.GrandPrix => (cup == 0 ? Track.EmberCup : Track.StormCup)[0],
         KartwheelMode.Battle => Track.Bowl,
+        KartwheelMode.Versus when pick == BowlPick => Track.Bowl,
         _ => pick < 8 ? Track.All[pick] : (pick == 8 ? Track.EmberCup : Track.StormCup)[0],
     };
 
     private string SelectedName => mode switch
     {
         KartwheelMode.GrandPrix => CupNames[cup],
-        KartwheelMode.Versus when pick >= 8 => CupNames[pick - 8],
+        KartwheelMode.Versus when pick == 8 || pick == 9 => CupNames[pick - 8],
         _ => SelectedTrack.Name,
     };
 
@@ -260,12 +265,16 @@ public partial class KartwheelGame : IDuoPlayableGameElement, IHighScoreGame, IO
         preview = new Race(def, def.Arena ? RaceKind.Battle : RaceKind.Race, 0, def.Arena ? 4 : 8, 1, random.Next());
     }
 
+    /// <summary>The battle bowl: either the mode itself, or picked from the end of the 2P track list.</summary>
+    private bool BattlePicked => mode == KartwheelMode.Battle || mode == KartwheelMode.Versus && pick == BowlPick;
+
     private void StartRaces()
     {
+        if (BattlePicked) mode = KartwheelMode.Battle;
         schedule = mode switch
         {
             KartwheelMode.GrandPrix => cup == 0 ? Track.EmberCup : Track.StormCup,
-            KartwheelMode.Versus when pick >= 8 => pick == 8 ? Track.EmberCup : Track.StormCup,
+            KartwheelMode.Versus when pick is 8 or 9 => pick == 8 ? Track.EmberCup : Track.StormCup,
             KartwheelMode.Battle => new[] { Track.Bowl, Track.Bowl, Track.Bowl },
             _ => new[] { Track.All[pick] },
         };

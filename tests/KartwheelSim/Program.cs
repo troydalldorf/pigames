@@ -266,6 +266,7 @@ var runs = new List<(KartwheelMode Mode, int Seed, string Setup)>
     (KartwheelMode.Versus, 14, "LLL D"),
     (KartwheelMode.Battle, 15, ""),
     (KartwheelMode.Battle, 16, "D"),
+    (KartwheelMode.Versus, 19, "L"),
 };
 if (!quick)
 {
