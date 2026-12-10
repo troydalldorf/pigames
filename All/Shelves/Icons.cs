@@ -686,6 +686,38 @@ public static class Icons
             var s = F(t * 8) % 9;
             if (s < 5) g.R(wires[0].P[s] % 4 * 6 + 2, wires[0].P[s] / 4 * 6 + 2, 2, 2, "#ffffff");
         },
+        ["Ninefold"] = (g, t) =>
+        {
+            // One 3x3 box of the board: spectrum digits pop in one by one, then a sweep clears it.
+            string[] glyphs = { "", "010110010010111", "111001111100111", "111001111001111", "101101111001001",
+                "111100111001111", "111100111101111", "111001010010010", "111101111101111", "111101111001111" };
+            string[] cols = { "", "#ff3333", "#ff9233", "#ffeb33", "#7eff33", "#33ff99", "#33ebff", "#337eff", "#9233ff", "#ff33d6" };
+            int[] order = { 5, 3, 8, 1, 9, 2, 7, 4, 6 };
+            g.R(0, 0, 24, 24, "#0b0716");
+            for (var k = 0; k < 4; k++)
+            {
+                var c = k is 0 or 3 ? "#7a52d0" : "#3a2468";
+                g.L(1 + k * 7, 1, 1 + k * 7, 22, c);
+                g.L(1, 1 + k * 7, 22, 1 + k * 7, c);
+            }
+            var n = F(t * 3) % 13;
+            for (var i = 0; i < 9 && i < n; i++)
+            {
+                int x = 2 + i % 3 * 7, y = 2 + i / 3 * 7;
+                var d = order[i];
+                var fresh = i == n - 1 && n <= 9;
+                if (fresh) g.R(x, y, 6, 6, "#ffffff");
+                var glyph = glyphs[d];
+                for (var k = 0; k < 15; k++)
+                    if (glyph[k] == '1') g.S(x + 1 + k % 3, y + 1 + k / 3, fresh ? "#20103a" : cols[d]);
+            }
+            if (n >= 10)
+            {
+                // The finished box: a white band sweeps across it.
+                var band = 2 + (n - 10) * 7;
+                g.R(band, 2, 6, 20, "#ffffff");
+            }
+        },
         ["Master Mind"] = (g, t) =>
         {
             string[] cs = { "#ff4d7d", "#ffd23f", "#3fa9ff", "#22d3a6", "#ff8a2a", "#b77bff" };
