@@ -38,7 +38,7 @@ public partial class FlappyBirdGame : IPlayableGameElement, IHighScoreGame
     public string HighScoreTitle => "FLAPPY BIRD";
     public int FinalScore { get; private set; }
     public GameOverState State => phase == Phase.Crashed && crashAge >= CrashFrames
-        ? GameOverState.ScoreComplete : GameOverState.None;
+        ? GameOverState.EndOfGame : GameOverState.None;
 
     public void HandleInput(IPlayerConsole player1Console)
     {
