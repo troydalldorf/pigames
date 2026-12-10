@@ -19,6 +19,7 @@ using Jaywalker;
 using LunarLander;
 using MemoryCard;
 using Minesweeper;
+using MoonbootMechanic;
 using Othello;
 using PacMan;
 using PacificWings;
@@ -105,6 +106,7 @@ public class Menu : IPlayableGameElement
             new("Memory", () => new MemoryCardGame()),
             new("Metro Rush 1P", () => new MetroRush.MetroRushGame(), 25),
             new("Mine Sweeper", () => new MinesweeperGame(fontFactory)),
+            new("Moonboot 1P", () => new MoonbootGame()),
             new("Pulse Pong 2P", () => new PongPlayableGame()),
             new("Pac-Man 2P", () => new PacManGame()),
             new("Pacific Wings 1P", () => new PacificWingsGame(fontFactory)),
