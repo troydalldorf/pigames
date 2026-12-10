@@ -10,6 +10,12 @@ public class LedDisplay : IDisplay, IDirectCanvasAccess
     private RgbLedCanvas canvas;
     private readonly Stopwatch stopwatch;
     
+    /// <summary>
+    /// Panel brightness in percent. At 100 a bright frame pulls enough current to sag the shared
+    /// 5 V supply and brown out the Pi; 70 cuts those peaks by about a third and looks much the same.
+    /// </summary>
+    public const int BrightnessPercent = 70;
+
     public LedDisplay()
     {
         matrix = new RgbLedMatrix(new RgbLedMatrixOptions
@@ -17,6 +23,7 @@ public class LedDisplay : IDisplay, IDirectCanvasAccess
             ChainLength = 1,
             Rows = 64,
             Cols = 64,
+            Brightness = BrightnessPercent,
         });
         canvas = matrix.CreateOffscreenCanvas();
         stopwatch = new Stopwatch();
