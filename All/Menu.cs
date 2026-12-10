@@ -4,6 +4,7 @@ using Asteroids;
 using Blitz;
 using BomberMan;
 using Breakout;
+using Brinepop;
 using Checkers;
 using Chess;
 using ConnectFour;
@@ -85,6 +86,8 @@ public class Menu : IPlayableGameElement
             new("Breakout 1P", () => new BreakoutGame(BreakoutMode.Solo)),
             new("Breakout 2P", () => new BreakoutGame(BreakoutMode.Versus)),
             new("Breakout Co-op", () => new BreakoutGame(BreakoutMode.Coop)),
+            new("Brinepop 1P", () => new BrinepopGame()),
+            new("Brinepop Co-op", () => new BrinepopGame(BrinepopMode.Coop)),
             new("Buck Rogers 1P", () => new BuckRogersGame()),
             new("Connect Four 1P", () => new ConnectFourGame(solo: true)),
             new("Connect Four 2P", () => new ConnectFourGame()),

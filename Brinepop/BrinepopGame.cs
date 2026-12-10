@@ -1,0 +1,358 @@
+using System.Diagnostics;
+using System.Drawing;
+using Core;
+using Core.Effects;
+
+namespace Brinepop;
+
+public enum BrinepopMode { Solo, Coop }
+
+internal enum Phase { Intro, Playing, Pickup, Results }
+
+// Two axolotls share one grotto from opposite seats: player 2 lives upside down on the
+// undersides of the shelves. Bubbles trap crabs, float off toward the far seat, and burst
+// in chains; popped crabs leave pearls.
+public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLights
+{
+    private const double StepMs = 1000.0 / 30;
+    internal const int MaxBubbles = 14;
+    // Neighbours this close (centre to centre, each axis) burst along with a popping bubble.
+    internal const int ChainReach = 8;
+
+    private readonly Func<double> clock;
+    private double lastMs, remainder;
+    private int tick, phaseTicks;
+    internal readonly BrinepopMode Mode;
+    internal int Room { get; private set; }
+    internal int Hearts { get; private set; } = 3;
+    internal int Score { get; private set; }
+    internal Phase Stage { get; private set; }
+    internal readonly Axolotl[] Players;
+    internal readonly List<Crab> Crabs = new();
+    internal readonly List<Bubble> Bubbles = new();
+    internal readonly List<Pearl> Pearls = new();
+    private readonly Particles foam = new(gravity: 0.015f);
+    private readonly FloatingText[] notes = { new(), new() };
+    private readonly List<Ring> rings = new();
+    public GameOverState State { get; private set; }
+
+    public BrinepopGame(BrinepopMode mode = BrinepopMode.Solo, Func<double>? clockMs = null)
+    {
+        Mode = mode;
+        Players = mode == BrinepopMode.Coop ? new[] { new Axolotl(1), new Axolotl(-1) } : new[] { new Axolotl(1) };
+        clock = clockMs ?? (() => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency);
+        lastMs = clock();
+        StartRoom();
+    }
+
+    private Grotto Here => Grotto.Rooms[Room];
+
+    private void StartRoom()
+    {
+        Bubbles.Clear();
+        Pearls.Clear();
+        Crabs.Clear();
+        foreach (var shelf in Here.Shelves)
+            if (shelf.PatrolFace != 0) Crabs.Add(new Crab(shelf));
+        foreach (var player in Players) player.Respawn();
+        Stage = Phase.Intro;
+        phaseTicks = Room == 0 ? 75 : 42;
+    }
+
+    public void HandleInput(IPlayerConsole console) => ReadConsole(console, Players[0]);
+
+    public void Handle2PInput(IPlayerConsole console)
+    {
+        if (Players.Length > 1) ReadConsole(console, Players[1]);
+    }
+
+    private void ReadConsole(IPlayerConsole console, Axolotl player)
+    {
+        var stick = console.ReadJoystick();
+        var buttons = console.ReadButtons();
+        var active = Stage is Phase.Playing or Phase.Pickup;
+        var pressed = buttons & ~player.Held;
+        player.Held = buttons;
+        // The runner delivers raw seat-local directions for both consoles.
+        player.Walk = player.Gravity * ((stick.IsRight() ? 1 : 0) - (stick.IsLeft() ? 1 : 0));
+        player.Jump |= active && pressed.IsGreenPushed();
+        player.Blow |= Stage == Phase.Playing && pressed.IsBluePushed();
+
+        var lamps = (Green: active && player.Grounded, Blue: Stage == Phase.Playing && player.Cooldown == 0);
+        if (player.Lamps != lamps || tick >= player.RefreshLampsAt)
+        {
+            console.LightButtons(false, lamps.Green, lamps.Blue, false);
+            player.Lamps = lamps;
+            player.RefreshLampsAt = tick + 30;
+        }
+    }
+
+    public void Update()
+    {
+        var now = clock();
+        var elapsed = now - lastMs;
+        lastMs = now;
+        // Returning from the cabinet pause screen must not fast-forward the room.
+        remainder += elapsed > 250 ? StepMs : Math.Max(0, elapsed);
+        while (remainder + 1e-8 >= StepMs)
+        {
+            Step();
+            remainder -= StepMs;
+        }
+    }
+
+    private void Step()
+    {
+        if (State != GameOverState.None) return;
+        tick++;
+        foam.Update();
+        foreach (var note in notes) note.Update();
+        foreach (var ring in rings) ring.Update();
+        rings.RemoveAll(r => !r.Active);
+
+        if (Stage == Phase.Intro)
+        {
+            if (--phaseTicks == 0) Stage = Phase.Playing;
+            return;
+        }
+        if (Stage == Phase.Results)
+        {
+            if (--phaseTicks > 0) return;
+            if (Hearts == 0) State = GameOverState.ScoreComplete;
+            else if (Room == Grotto.Rooms.Length - 1)
+                State = Mode == BrinepopMode.Coop ? GameOverState.TeamWins : GameOverState.Player1Wins;
+            else { Room++; StartRoom(); }
+            return;
+        }
+
+        foreach (var player in Players) MovePlayer(player);
+        if (Stage == Phase.Playing)
+        {
+            Patrol();
+            AdvanceBubbles();
+            TouchBubbles();
+            ResolvePops();
+            foreach (var player in Players)
+            {
+                if (player.Protection == 0 && Crabs.Any(c => !c.Trapped && Touching(player, c.X, c.Y, 4)))
+                {
+                    foam.Burst(player.X - 2, player.Y - 2, 5, 5, PlayerColor(player), 14);
+                    player.Respawn();
+                    if (--Hearts == 0) { ShowResults(); return; }
+                }
+            }
+            if (Crabs.Count == 0 && Bubbles.All(b => b.PopIn < 0))
+            {
+                // Leftover bubbles fizz away so the pearls are easy to reach.
+                foreach (var b in Bubbles) Fizz(b);
+                Bubbles.Clear();
+                Stage = Phase.Pickup;
+                phaseTicks = 60;
+            }
+        }
+        else if (--phaseTicks == 0) ShowResults();
+        CollectPearls();
+    }
+
+    private void MovePlayer(Axolotl p)
+    {
+        if (p.Protection > 0) p.Protection--;
+        if (p.Cooldown > 0) p.Cooldown--;
+        if (p.Walk != 0) p.Facing = p.Walk;
+        var gap = Here.Gap;
+        var inWall = p.Y < Grotto.Top || p.Y > Grotto.Bottom;
+        // Inside the floor or ceiling the only way on is straight through the gap.
+        p.X = inWall ? Math.Clamp(p.X + 1.1f * p.Walk, gap.Left + 2, gap.Right - 2)
+                     : Math.Clamp(p.X + 1.1f * p.Walk, 3, 60);
+        if (p.Jump && p.Grounded) p.SpeedY = -3.2f * p.Gravity;
+        p.Jump = false;
+        p.SpeedY = Math.Clamp(p.SpeedY + 0.32f * p.Gravity, -3.5f, 3.5f);
+        var next = p.Y + p.SpeedY;
+        p.Grounded = false;
+        if (p.SpeedY * p.Gravity >= 0)
+        {
+            foreach (var shelf in Here.Shelves)
+            {
+                if (p.X + 2 < shelf.Left || p.X - 2 > shelf.Right) continue;
+                var landing = p.Gravity > 0 ? shelf.Y - 4 : shelf.Y + 5;
+                if ((p.Y - landing) * p.Gravity <= 0 && (next - landing) * p.Gravity >= 0)
+                {
+                    next = landing;
+                    p.Grounded = true;
+                }
+            }
+        }
+        if (!gap.Fits(p.X) && (next <= Grotto.Top || next >= Grotto.Bottom))
+        {
+            p.Grounded = p.Gravity > 0 ? next >= Grotto.Bottom : next <= Grotto.Top;
+            next = Math.Clamp(next, Grotto.Top, Grotto.Bottom);
+            p.SpeedY = 0;
+        }
+        if (p.Grounded) p.SpeedY = 0;
+        if (next > Grotto.WrapBelow) next -= Grotto.WrapBelow - Grotto.WrapAbove;
+        else if (next < Grotto.WrapAbove) next += Grotto.WrapBelow - Grotto.WrapAbove;
+        p.Y = next;
+        if (p.Blow && p.Cooldown == 0 && Stage == Phase.Playing && !inWall && Bubbles.Count < MaxBubbles)
+        {
+            Bubbles.Add(new Bubble(p));
+            p.Cooldown = 9;
+        }
+        p.Blow = false;
+    }
+
+    private void Patrol()
+    {
+        foreach (var c in Crabs)
+        {
+            if (c.Trapped) continue;
+            var left = c.Home.Left + 2;
+            var right = c.Home.Right - 2;
+            c.X += (0.3f + 0.07f * Room) * c.Direction;
+            if (c.X <= left || c.X >= right) c.Direction = -c.Direction;
+            c.X = Math.Clamp(c.X, left, right);
+        }
+    }
+
+    private void AdvanceBubbles()
+    {
+        for (var i = Bubbles.Count - 1; i >= 0; i--)
+        {
+            var b = Bubbles[i];
+            if (b.PopIn >= 0) continue;
+            b.Age++;
+            if (b.Flash > 0) b.Flash--;
+            b.ClearedShooter |= !Touching(b.Owner, b.X, b.Y, 5);
+            if (!b.Floating)
+            {
+                b.X = Math.Clamp(b.X + b.Direction * 1.35f, 3, 60);
+                var caught = Crabs.Find(c => !c.Trapped && Math.Abs(c.X - b.X) <= 4 && Math.Abs(c.Y - b.Y) <= 4);
+                if (caught != null)
+                {
+                    caught.Trapped = true;
+                    b.Catch = caught;
+                    rings.Add(new Ring(b.X, b.Y, 1f, 5) { Color = Foam, AltColor = Color.White });
+                }
+                // A bubble that reaches the wall stops there and starts to float.
+                else if (b.X is 3 or 60) b.Age = Math.Max(b.Age, Bubble.ShotTicks + 1);
+                continue;
+            }
+            // Floating bubbles drift toward the far seat with a slow sideways sway.
+            b.Y = Math.Clamp(b.Y - 0.35f * b.Owner.Gravity, Grotto.Top, Grotto.Bottom);
+            b.X = Math.Clamp(b.X + MathF.Sin((b.Age + i * 7) * 0.2f) * 0.15f, 3, 60);
+            if (b.Catch != null)
+            {
+                if (++b.TrappedTicks < Bubble.HoldTicks) continue;
+                b.Catch.Reset();
+                Fizz(b);
+                Bubbles.RemoveAt(i);
+            }
+            else if (b.Age >= Bubble.EmptyLife)
+            {
+                Fizz(b);
+                Bubbles.RemoveAt(i);
+            }
+        }
+        // Floating bubbles nudge each other apart so a cluster spreads into a row.
+        foreach (var a in Bubbles)
+        foreach (var b in Bubbles)
+        {
+            if (a == b || !a.Floating || !b.Floating || a.PopIn >= 0 || b.PopIn >= 0) continue;
+            if (Math.Abs(a.X - b.X) < 5 && Math.Abs(a.Y - b.Y) < 5)
+                a.X = Math.Clamp(a.X + (a.X < b.X || (a.X == b.X && Bubbles.IndexOf(a) < Bubbles.IndexOf(b)) ? -0.25f : 0.25f), 3, 60);
+        }
+    }
+
+    private void TouchBubbles()
+    {
+        foreach (var p in Players)
+        {
+            if (p.Y < Grotto.Top - 2 || p.Y > Grotto.Bottom + 2) continue;
+            foreach (var b in Bubbles)
+            {
+                if (b.PopIn >= 0 || (p == b.Owner && !b.ClearedShooter)) continue;
+                var across = Math.Abs(p.X - b.X);
+                // How far the bubble sits below this player's feet, in the player's own "down".
+                var under = (b.Y - p.Y) * p.Gravity;
+                if (across <= 4 && under is >= 3 and <= 7 && p.SpeedY * p.Gravity > 0 && p.HoldingJump)
+                {
+                    p.SpeedY = -3.4f * p.Gravity;
+                    p.Grounded = false;
+                    b.Flash = 4;
+                    break;
+                }
+                if (across <= 4 && Math.Abs(p.Y - b.Y) <= 4)
+                {
+                    b.PopIn = 0;
+                    b.Chain = new Chain(p);
+                }
+            }
+        }
+    }
+
+    private void ResolvePops()
+    {
+        // Each wave bursts now and lights its neighbours to burst a few ticks later, so a chain ripples.
+        var bursting = Bubbles.Where(b => b.PopIn == 0).ToList();
+        foreach (var b in Bubbles) if (b.PopIn > 0) b.PopIn--;
+        foreach (var b in bursting) Burst(b);
+    }
+
+    private void Burst(Bubble b)
+    {
+        Bubbles.Remove(b);
+        var chain = b.Chain!;
+        foam.Burst(b.X - 3, b.Y - 3, 7, 7, Foam, 8);
+        rings.Add(new Ring(b.X, b.Y, 1.4f, 6) { Color = Foam, AltColor = Color.White });
+        if (b.Catch != null)
+        {
+            Crabs.Remove(b.Catch);
+            var value = Math.Min(3200, 100 << chain.Crabs);
+            chain.Crabs++;
+            Pearls.Add(new Pearl(b.X, b.Y, value));
+            foam.Burst(b.X - 2, b.Y - 1, 5, 3, CrabRed, 6);
+            if (chain.Crabs > 1) Note(chain.Popper, "X" + (1 << (chain.Crabs - 1)), b.X, b.Y, Gold);
+        }
+        foreach (var o in Bubbles)
+        {
+            if (o.PopIn >= 0 || Math.Abs(o.X - b.X) > ChainReach || Math.Abs(o.Y - b.Y) > ChainReach) continue;
+            o.PopIn = 3;
+            o.Chain = chain;
+        }
+    }
+
+    private void Fizz(Bubble b) => foam.Burst(b.X - 2, b.Y - 2, 5, 5, ColorFx.Dim(Foam, 0.5f), 4);
+
+    private static bool Touching(Axolotl p, float x, float y, int reach) =>
+        Math.Abs(p.X - x) <= reach && Math.Abs(p.Y - y) <= reach;
+
+    private void CollectPearls()
+    {
+        for (var i = Pearls.Count - 1; i >= 0; i--)
+        {
+            var pearl = Pearls[i];
+            pearl.Age++;
+            var collector = pearl.Age >= 5 ? Players.FirstOrDefault(p => Touching(p, pearl.X, pearl.Y, 5)) : null;
+            if (collector != null)
+            {
+                Score += pearl.Value;
+                Note(collector, "+" + pearl.Value, pearl.X, pearl.Y, Color.White);
+                foam.Burst(pearl.X - 1, pearl.Y - 1, 3, 3, Gold, 6);
+                Pearls.RemoveAt(i);
+            }
+            else if (pearl.Age >= Pearl.Life) Pearls.RemoveAt(i);
+        }
+    }
+
+    // Score text shows the right way up for whoever earned it.
+    private void Note(Axolotl who, string text, float x, float y, Color color)
+    {
+        if (who.Gravity > 0) notes[0].Add(text, x, y - 9, color);
+        else notes[1].Add(text, 63 - x, 63 - y - 9, color);
+    }
+
+    private void ShowResults()
+    {
+        Stage = Phase.Results;
+        phaseTicks = 75;
+    }
+}
