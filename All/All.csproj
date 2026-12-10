@@ -29,6 +29,7 @@
       <ProjectReference Include="..\PacificWings\PacificWings.csproj" />
       <ProjectReference Include="..\ePong\ePong.csproj" />
       <ProjectReference Include="..\Pong\Pong.csproj" />
+      <ProjectReference Include="..\Round42\Round42.csproj" />
       <ProjectReference Include="..\Snake\Snake.csproj" />
       <ProjectReference Include="..\Swarmfall\Swarmfall.csproj" />
       <ProjectReference Include="..\SpikeRush\SpikeRush.csproj" />
