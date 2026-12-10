@@ -79,6 +79,7 @@ public class Menu : IPlayableGameElement
             new("Breakout 1P", () => new BreakoutGame(BreakoutMode.Solo)),
             new("Breakout 2P", () => new BreakoutGame(BreakoutMode.Versus)),
             new("Breakout Co-op", () => new BreakoutGame(BreakoutMode.Coop)),
+            new("Buck Rogers 1P", () => new BuckRogersGame()),
             new("Connect Four 1P", () => new ConnectFourGame(solo: true)),
             new("Connect Four 2P", () => new ConnectFourGame()),
             new("Checkers 1P", () => new CheckersGame(CheckersMode.VsComputer)),

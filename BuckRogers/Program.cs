@@ -1,6 +1,6 @@
-﻿using Core.Effects;
+using Core.Display;
+using Core.Display.Fonts;
+using Core.Runner;
 
-Console.WriteLine("Buck Rogers starting...");
-var runner = new GameRunner();
-runner.Run(() => new BuckRogersGame());
-Console.WriteLine("Exiting Buck Rogers...");
+using var runner = new GameRunner(new LedDisplay(), new FontFactory());
+runner.Run(() => new BuckRogersGame(), name: "Buck Rogers");
