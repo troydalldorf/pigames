@@ -19,9 +19,11 @@ using MemoryCard;
 using Minesweeper;
 using Othello;
 using PacificWings;
+using ePong;
 using Pong;
 using Snake;
 using SpaceInvaders2;
+using Speed;
 using Stacker;
 using Tetris;
 using TicTacToe;
@@ -35,7 +37,6 @@ public class Menu : IPlayableGameElement
     private readonly IFont font;
     private int cursor;
     private readonly Stopwatch stopwatch = new();
-    private long lastActionAt;
     private readonly Random random = new();
     private readonly SoundPlayer soundPlayer = new();
     private readonly Sound selectSound = new Sound("./sfx/select.mp3");
@@ -43,6 +44,18 @@ public class Menu : IPlayableGameElement
     private const int Offset = 6;
     private const int ItemHeight = 6;
     private const int ItemsPerPage = 64/ItemHeight;
+
+    // Stick: one move per push, then auto-repeat only after a longer hold.
+    private const int RepeatDelayMs = 350;
+    private const int RepeatIntervalMs = 120;
+    // Green must read pressed this many frames in a row, so one glitched read can't start a game.
+    private const int GreenConfirmReads = 2;
+
+    private JoystickDirection heldDirection = JoystickDirection.None;
+    private long nextRepeatAt;
+    private bool stickNeedsRelease; // After a game, a stick still held must be let go first.
+    private int greenReads;
+    private bool greenArmed; // Set once Green has been seen released, so a held Green never launches.
 
     private readonly GameItem[] items;
 
@@ -62,10 +75,10 @@ public class Menu : IPlayableGameElement
             new("Connect Four", () => new ConnectFourGame(), 100),
             new("Checkers", () => new CheckersGame(fontFactory)),
             new("Chess", () => new ChessGame()),
-            new("Ethan Pong 2P", () => new PongPlayableGame(fontFactory)),
+            new("Ethan Pong 2P", () => new EPongPlayableGame(fontFactory)),
             new("Flappy Bird", () => new FlappyBirdGame(fontFactory), 50),
             new("Frogger 1P", () => new FroggerPlayableGame(), 100),
-            new("Lunar Lander", () => new LunarLanderGame(fontFactory)),
+            new("Lunar Lander 1P", () => new LunarLanderGame(fontFactory)),
             new("Othello 2P", () => new OthelloGame(fontFactory)),
             new("Master Mind 1P", () => new Mastermind.MastermindGame(fontFactory)),
             new("Master Mind 2P", () => new Mastermind.DuoMastermindGame(fontFactory)),
@@ -77,6 +90,7 @@ public class Menu : IPlayableGameElement
             new("Snake 1P", () => new SnakePlayableGame(), 100),
             new("Snake 2P", () => new SnakeGame2P(), 100),
             new("Space Invaders", () => new SpaceInvadersPlayableGame(), 75),
+            new("Speed 2P", () => new SpeedGame(fontFactory)),
             new("Stacker 2P", () => new StackerGame2P(), 75),
             new("Tic Tac Toe 2P", () => new TicTacToeGame(fontFactory)),
             new("Tetris 1P", () => new TetrisGame(fontFactory)),
@@ -86,31 +100,75 @@ public class Menu : IPlayableGameElement
 
     public void HandleInput(IPlayerConsole console)
     {
-        if (stopwatch.ElapsedMilliseconds - lastActionAt < 120)
-            return;
-        var stick = console.ReadJoystick();
         var buttons = console.ReadButtons();
-        if (stick.IsDown()) {
-            cursor++;
-            lastActionAt = stopwatch.ElapsedMilliseconds;
-        }
-        if (stick.IsUp())
-        {
-            cursor--;
-            lastActionAt = stopwatch.ElapsedMilliseconds;
-        }
-        if (cursor < 0) cursor = items.Length - 1;
-        if (cursor >= items.Length) cursor = 0;
 
+        // Green first, against the item currently drawn, and nothing else this frame.
         if (buttons.IsGreenPushed())
         {
-            var (name, game, displayInterval) = items[cursor];
-            //soundPlayer.Play(selectSound);
-            runner.Run(game, displayInterval, name:name);
+            greenReads++;
+            if (greenArmed && greenReads == GreenConfirmReads)
+            {
+                LaunchSelected();
+                return;
+            }
+        }
+        else
+        {
+            greenReads = 0;
+            greenArmed = true;
+            MoveCursor(console.ReadJoystick());
         }
 
         var r = random.Next(0, 4);
         console.LightButtons(r == 0, r == 1, r == 2, r == 3);
+    }
+
+    private void MoveCursor(JoystickDirection stick)
+    {
+        var direction = stick.IsDown() ? JoystickDirection.Down
+            : stick.IsUp() ? JoystickDirection.Up
+            : JoystickDirection.None;
+        var now = stopwatch.ElapsedMilliseconds;
+
+        if (direction == JoystickDirection.None)
+        {
+            heldDirection = JoystickDirection.None;
+            stickNeedsRelease = false;
+            return;
+        }
+        if (stickNeedsRelease) return;
+
+        if (direction != heldDirection)
+        {
+            // New push: move once, then wait before repeating.
+            heldDirection = direction;
+            nextRepeatAt = now + RepeatDelayMs;
+        }
+        else if (now >= nextRepeatAt)
+        {
+            nextRepeatAt = now + RepeatIntervalMs;
+        }
+        else
+        {
+            return;
+        }
+
+        cursor += direction == JoystickDirection.Down ? 1 : -1;
+        if (cursor < 0) cursor = items.Length - 1;
+        if (cursor >= items.Length) cursor = 0;
+    }
+
+    private void LaunchSelected()
+    {
+        var (name, game, displayInterval) = items[cursor];
+        //soundPlayer.Play(selectSound);
+        runner.Run(game, displayInterval, name:name);
+
+        // Back from the game: ignore anything still held until it's released.
+        greenArmed = false;
+        greenReads = 0;
+        heldDirection = JoystickDirection.None;
+        stickNeedsRelease = true;
     }
 
     public void Update()

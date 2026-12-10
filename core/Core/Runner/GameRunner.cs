@@ -32,7 +32,6 @@ public class GameRunner : IDisposable
 
     public void Run(Func<IPlayableGameElement> createGame, int? frameIntervalMs = 33, bool canPause = true, string name = "game")
     {
-        // TODO: Crete new game when replaying - dispose and create new
         Console.WriteLine($"Starting {name}...");
         var playing = new RunnerState("playing", createGame(), GameState.Playing);
         var paused = new RunnerState("paused", pauseElement, GameState.Playing, pauseElement.Reset);
@@ -44,13 +43,21 @@ public class GameRunner : IDisposable
             .AddTransition(gameOver, ge => ge.State != GameOverState.None)
             .AddTransition(paused, _ => canPause && p1Console.ReadButtons().IsYellowPushed());
         gameOver
-            .AddTransition(playing, ge => gameOverElement.GameOverAction == GameOverAction.PlayAgain)
+            .AddTransition(playing, ge => gameOverElement.GameOverAction == GameOverAction.PlayAgain, () =>
+            {
+                // The finished game still reports game over, so replaying needs a new one.
+                DisposeGame(playing.Element);
+                playing.Element = createGame();
+                WaitForButtonsReleased();
+            })
             .AddTransition(exit, _ => gameOverElement.GameOverAction == GameOverAction.Exit);
         paused
-            .AddTransition(playing, _ => pauseElement.PauseAction == GamePauseAction.Resume)
+            .AddTransition(playing, _ => pauseElement.PauseAction == GamePauseAction.Resume, WaitForButtonsReleased)
             .AddTransition(exit, _ => pauseElement.PauseAction == GamePauseAction.Exit);
         
         Console.WriteLine($"Running {name}...");
+        // Don't let the press that started the game (Green in the menu) count as a move in it.
+        WaitForButtonsReleased();
         var current = playing;
         Console.WriteLine($"Running {name} with initial state, {current.Name}...");
         while (current.State != GameState.Exit)
@@ -70,6 +77,20 @@ public class GameRunner : IDisposable
         DisposeGame(playing.Element);
     }
 
+    /// <summary>
+    /// Waits (up to a second) until neither player is holding a button, so a press meant for
+    /// the menu, pause or game-over screen doesn't also reach the game.
+    /// </summary>
+    private void WaitForButtonsReleased()
+    {
+        var waited = System.Diagnostics.Stopwatch.StartNew();
+        while (waited.ElapsedMilliseconds < 1000 &&
+               (p1Console.ReadButtons() != Buttons.None || p2Console.ReadButtons() != Buttons.None))
+        {
+            Thread.Sleep(10);
+        }
+    }
+
     private void DisposeGame(IPlayableGameElement? game)
     {
         if (game is IDisposable disposable)
@@ -78,5 +99,7 @@ public class GameRunner : IDisposable
 
     public void Dispose()
     {
+        p1Console.Dispose();
+        p2Console.Dispose();
     }
 }

@@ -64,7 +64,13 @@ namespace Core.Inputs.Seesaw
                     SoftwareReset();
                     DelayHelper.DelayMilliseconds(10 * attempt, true);
                     hwid = ReadByte(Iot.Device.Seesaw.Seesaw.SeesawModule.Status, SeesawFunction.StatusHwId);
-                    if (hwid == Attiny8X7HwIdCode) break;
+                    if (hwid != Attiny8X7HwIdCode) continue;
+
+                    // Read the options and version in the same attempt: a corrupted options read
+                    // would otherwise leave the board looking like it has no GPIO.
+                    options = GetOptions();
+                    Version = GetVersion();
+                    if (HasModule(Iot.Device.Seesaw.Seesaw.SeesawModule.Gpio)) break;
                 }
                 catch (IOException) when (attempt < MaxInitAttempts)
                 {
@@ -79,9 +85,6 @@ namespace Core.Inputs.Seesaw
                     $"The hardware on I2C Bus {this.I2CDevice.ConnectionSettings.BusId}, Address 0x{this.I2CDevice.ConnectionSettings.DeviceAddress:X2} does not appear to be an Adafruit SeeSaw module.\n" +
                             $"Expected {Attiny8X7HwIdCode} for AdaFruit ATTINY8X7 processor, but found {hwid} which is neither.");
             }
-
-            options = GetOptions();
-            Version = GetVersion();
         }
 
         /// <summary>

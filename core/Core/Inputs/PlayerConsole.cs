@@ -27,6 +27,8 @@ public class PlayerConsole : IDisposable, IPlayerConsole
     private const ulong Pin0GreenLed = 1 << 0;
     private const ulong Pin1BlueLed = 1 << 1;
     private const ulong AllLeds = Pin12RedLed | Pin13YellowLed | Pin0GreenLed | Pin1BlueLed;
+    private const Buttons AllButtons = Buttons.Red | Buttons.Yellow | Buttons.Green | Buttons.Blue;
+    private long lastErrorLoggedAt = long.MinValue / 2;
 
     public PlayerConsole(int joystickAddress, int buttonsAddress, ConsoleOptions? options = null)
     {
@@ -44,23 +46,35 @@ public class PlayerConsole : IDisposable, IPlayerConsole
 
     public virtual JoystickDirection ReadJoystick()
     {
-        var data = joystickSeesaw.ReadGpioDigitalBulk(AllJoystickPins);
+        if (!TryRead(joystickSeesaw, AllJoystickPins, out var data))
+            return JoystickDirection.None;
         var result = JoystickDirection.None;
         if ((data & Pin18Right) == 0) result |= JoystickDirection.Right;
         if ((data & Pin19Left) == 0) result |= JoystickDirection.Left;
         if ((data & Pin20down) == 0) result |= JoystickDirection.Down;
         if ((data & Pin2Up) == 0) result |= JoystickDirection.Up;
+
+        // The stick can't point in opposite directions at once: that's a corrupted read.
+        var upAndDown = JoystickDirection.Up | JoystickDirection.Down;
+        var leftAndRight = JoystickDirection.Left | JoystickDirection.Right;
+        if ((result & upAndDown) == upAndDown || (result & leftAndRight) == leftAndRight)
+            return JoystickDirection.None;
         return result;
     }
     
     public Buttons ReadButtons()
     {
-        var data = buttonsSeesaw.ReadGpioDigitalBulk(AllButtonPins);
+        if (!TryRead(buttonsSeesaw, AllButtonPins, out var data))
+            return Buttons.None;
         var result = Buttons.None;
         if ((data & Pin18Red) == 0) result |= Buttons.Red;
         if ((data & Pin19Yellow) == 0) result |= Buttons.Yellow;
         if ((data & Pin20Green) == 0) result |= Buttons.Green;
         if ((data & Pin2Blue) == 0) result |= Buttons.Blue;
+
+        // A short or zero-filled read reports every button pressed; nobody presses all four at once.
+        if (result == AllButtons)
+            return Buttons.None;
 
         if (this.options.LightButtonOnPress)
         {
@@ -72,17 +86,62 @@ public class PlayerConsole : IDisposable, IPlayerConsole
 
     public void LightButtons(bool red, bool green, bool blue, bool yellow)
     {
-        buttonsSeesaw.WriteGpioDigital(12, red);
-        buttonsSeesaw.WriteGpioDigital(13, yellow);
-        buttonsSeesaw.WriteGpioDigital(1, blue);
-        buttonsSeesaw.WriteGpioDigital(0, green);
+        // Writes every time, even when nothing changed. The games' speeds were tuned with this
+        // bus traffic in each frame; skipping unchanged writes made them run too fast.
+        try
+        {
+            buttonsSeesaw.WriteGpioDigital(12, red);
+            buttonsSeesaw.WriteGpioDigital(13, yellow);
+            buttonsSeesaw.WriteGpioDigital(1, blue);
+            buttonsSeesaw.WriteGpioDigital(0, green);
+        }
+        catch (IOException ex)
+        {
+            LogBusError("LED write", ex);
+        }
+    }
+
+    /// <summary>
+    /// Reads the seesaw's GPIO pins, retrying once. A bus error (loose wire, noise) is logged
+    /// and reported as no input rather than crashing the arcade.
+    /// </summary>
+    private bool TryRead(Attiny8X7SeeSaw seesaw, ulong pins, out ulong data)
+    {
+        for (var attempt = 1; attempt <= 2; attempt++)
+        {
+            try
+            {
+                data = seesaw.ReadGpioDigitalBulk(pins);
+                return true;
+            }
+            catch (IOException ex) when (attempt == 2)
+            {
+                LogBusError("read", ex);
+            }
+            catch (IOException)
+            {
+                // Retry once.
+            }
+        }
+        data = 0;
+        return false;
+    }
+
+    private void LogBusError(string what, IOException ex)
+    {
+        var now = Environment.TickCount64;
+        if (now - lastErrorLoggedAt < 5000) return; // Don't flood the log on a bad connection.
+        lastErrorLoggedAt = now;
+        Console.WriteLine($"Controller I2C {what} failed: {ex.Message}");
     }
 
     public void Dispose()
     {
-        joystickSeesaw.Dispose();
+        joystickSeesaw.Dispose(); // Also disposes joystickDevice.
         joystickSeesaw = null!;
-        joystickDevice.Dispose();
         joystickDevice = null!;
+        buttonsSeesaw.Dispose(); // Also disposes buttonsDevice.
+        buttonsSeesaw = null!;
+        buttonsDevice = null!;
     }
 }

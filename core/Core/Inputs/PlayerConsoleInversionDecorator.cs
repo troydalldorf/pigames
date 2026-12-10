@@ -11,11 +11,12 @@ public class PlayerConsoleInversionDecorator : IPlayerConsole
 
     public JoystickDirection ReadJoystick()
     {
+        var raw = concrete.ReadJoystick(); // Read once so all four directions come from the same moment.
         var stick = JoystickDirection.None;
-        if (concrete.ReadJoystick().IsDown()) stick |= JoystickDirection.Up;
-        if (concrete.ReadJoystick().IsUp()) stick |= JoystickDirection.Down;
-        if (concrete.ReadJoystick().IsLeft()) stick |= JoystickDirection.Right;
-        if (concrete.ReadJoystick().IsRight()) stick |= JoystickDirection.Left;
+        if (raw.IsDown()) stick |= JoystickDirection.Up;
+        if (raw.IsUp()) stick |= JoystickDirection.Down;
+        if (raw.IsLeft()) stick |= JoystickDirection.Right;
+        if (raw.IsRight()) stick |= JoystickDirection.Left;
         return stick;
     }
 
