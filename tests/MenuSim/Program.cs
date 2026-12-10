@@ -26,7 +26,7 @@ if (snapDir != null) Directory.CreateDirectory(snapDir);
 // ---- Catalog
 {
     var modes = catalog.Sum(g => g.Modes.Count);
-    Check(catalog.Count == 38 && modes == 57, $"38 games carry the old list's 57 entries ({catalog.Count} games, {modes} modes)");
+    Check(catalog.Count == 39 && modes == 59, $"39 games carry the old list's 59 entries ({catalog.Count} games, {modes} modes)");
     Check(catalog.Select(g => g.Name).Distinct().Count() == catalog.Count, "game names are unique");
     var noIcon = catalog.Where(g => !Icons.Has(g.Name)).Select(g => g.Name).ToList();
     Check(noIcon.Count == 0, $"every game has its own icon{(noIcon.Count > 0 ? ": missing " + string.Join(", ", noIcon) : "")}");

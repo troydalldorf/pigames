@@ -1,0 +1,688 @@
+using System.Diagnostics;
+using Core;
+using Core.Inputs;
+using Core.Scores;
+using Lanternfall.Bits;
+
+namespace Lanternfall;
+
+public enum LanternfallMode
+{
+    /// <summary>One caver, five lives, a high-score table.</summary>
+    Solo,
+    /// <summary>Two players take turns down the same mine; a lost life passes the lantern over.</summary>
+    Relay,
+}
+
+/// <summary>
+/// Lanternfall: Wick goes down into a buried mine, one screen-sized room at a time, where every room is
+/// dark. The helmet lantern lights a small circle while its oil lasts; touching a room's brazier lights
+/// that room for good. Climb ladders and ropes, ride the belts, find the red and blue keys for their doors,
+/// and reach the Heartstone. Spikes, beetles, embers and any fall of more than six blocks cost a life.
+/// Green jumps (and jumps off ladders and ropes), Blue blazes (burns oil to light everything for a few
+/// seconds), Red throws a flare that lights where it lands and stuns beetles. Yellow pauses, as everywhere.
+///
+/// Runs in fixed 60-per-second ticks timed by a clock, so its speed doesn't depend on the frame rate.
+/// </summary>
+public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights
+{
+    public const int TicksPerSecond = 60;
+    private const double TickMs = 1000.0 / TicksPerSecond;
+    public const float WalkSpeed = 0.6f, BeltSpeed = 0.4f, Gravity = 0.16f, MaxFall = 2.6f;
+    public const float JumpSpeed = -2.0f, LeapSpeed = -1.8f, ClimbSpeed = 0.55f, DeadlyFall = 26;
+    private const int DeathTicks = 100, HitStopTicks = 8, CrumbleTicks = 26, OilEvery = 50, BlazeTicks = 170, BlazeOil = 10;
+    private const int FlareTicks = 420, OverTicks = 300;
+    private const int T = Mine.Tile, W = Caver.Wide, H = Caver.Tall;
+
+    private readonly LanternfallMode mode;
+    private readonly Func<double> clockMs;
+    private readonly Caver[] cavers;
+    private readonly HashSet<string> taken = new(), opened = new(), lit = new(), seen = new();
+    private readonly Dictionary<char, int> keys = new() { ['r'] = 0, ['b'] = 0 };
+    private readonly Dictionary<string, int> events = new();
+    private double lastMs = double.NaN, accumulatedMs;
+    private int tick, active, overTicks;
+    private Room room = null!;
+    private (float X, float Y, int Face) entry;
+    private bool ended;
+
+    public LanternfallGame(LanternfallMode mode = LanternfallMode.Solo, Func<double>? clockMs = null)
+    {
+        if (clockMs == null)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            clockMs = () => stopwatch.Elapsed.TotalMilliseconds;
+        }
+        this.mode = mode;
+        this.clockMs = clockMs;
+        cavers = Relay ? new[] { new Caver(0), new Caver(1) } : new[] { new Caver(0) };
+        var (x, y) = Mine.StartSpot();
+        var c = cavers[0];
+        c.X = x;
+        c.Y = y;
+        c.FallTop = y;
+        c.Grounded = true;
+        Enter(Mine.Start);
+        BannerShow(Relay ? "PLAYER 1" : Mine.Start.Name, Bone, 120);
+    }
+
+    private bool Relay => mode == LanternfallMode.Relay;
+
+    public GameOverState State { get; private set; } = GameOverState.None;
+    public string HighScoreKey => "lanternfall-1p";
+    public string HighScoreTitle => "LANTERNFALL";
+    /// <summary>Relay has no table: a score of 0 never qualifies.</summary>
+    public int FinalScore => Relay ? 0 : cavers[0].Score;
+
+    // Read-only views, for tests and tools.
+    public int Ticks => tick;
+    public Room Room => room;
+    public Caver Active => cavers[active];
+    public Caver CaverOf(int seat) => cavers[seat];
+    public int Keys(char color) => keys[color];
+    public bool IsOpened(string roomKey, char door) => opened.Contains(roomKey + door);
+    public bool IsLit(string roomKey) => lit.Contains(roomKey);
+    public int RoomsSeen => seen.Count;
+    public int Gems { get; private set; }
+    public bool Won { get; private set; }
+    public bool Ended => ended;
+    /// <summary>How often something happened: a death (SPLAT, OUCH, BITTEN, BURNT, LOST), KEY, DOOR, GEM, OIL,
+    /// FLARE, STUN, BLAZE, BRAZIER, CRUMBLE, ROOM, TURN, WIN.</summary>
+    public int Count(string what) => events.GetValueOrDefault(what);
+    private void Note(string what) => events[what] = Count(what) + 1;
+
+    // ---------- Input ----------
+
+    public void HandleInput(IPlayerConsole console) => ReadPlayer(cavers[0], console);
+
+    /// <summary>Player 2 sits across the table; on their turn the screen turns round to face them, so their stick reads straight.</summary>
+    public void Handle2PInput(IPlayerConsole console)
+    {
+        if (Relay) ReadPlayer(cavers[1], console);
+    }
+
+    private void ReadPlayer(Caver c, IPlayerConsole console)
+    {
+        var stick = console.ReadJoystick();
+        var buttons = console.ReadButtons();
+        var green = buttons.IsGreenPushed();
+        var red = buttons.IsRedPushed();
+        var blue = buttons.IsBluePushed();
+        c.Left = stick.IsLeft();
+        c.Right = stick.IsRight();
+        c.Up = stick.IsUp();
+        c.DownHeld = stick.IsDown();
+        if (green && !c.GreenWas) c.JumpPressed = true;
+        if (red && !c.RedWas) c.FlarePressed = true;
+        if (blue && !c.BlueWas) c.BlazePressed = true;
+        c.GreenWas = green;
+        c.RedWas = red;
+        c.BlueWas = blue;
+
+        // Green: can jump. Blue: a blaze's worth of oil. Red: flares left. Only the player whose turn it is
+        // is lit. Written only when they change (each write is a slow I2C transfer), or every half second.
+        var on = !ended && c.Id == active && !c.Down;
+        var lights = (Red: on && c.Flares > 0, Green: on && (c.Grounded || c.Climbing),
+            Blue: on && c.Oil >= BlazeOil && c.Blaze == 0, Yellow: false);
+        if (lights == c.LightsShown && tick - c.LightsWrittenAt < TicksPerSecond / 2) return;
+        console.LightButtons(red: lights.Red, green: lights.Green, blue: lights.Blue, yellow: lights.Yellow);
+        c.LightsShown = lights;
+        c.LightsWrittenAt = tick;
+    }
+
+    private static void ClearPresses(Caver c) => c.JumpPressed = c.FlarePressed = c.BlazePressed = false;
+
+    // ---------- Ticks ----------
+
+    public void Update()
+    {
+        var now = clockMs();
+        if (double.IsNaN(lastMs)) lastMs = now - TickMs;
+        accumulatedMs += Math.Min(200, now - lastMs);
+        lastMs = now;
+        var ticks = (int)(accumulatedMs / TickMs);
+        accumulatedMs -= ticks * TickMs;
+        for (var i = 0; i < Math.Min(ticks, 10); i++) Tick();
+    }
+
+    private void Tick()
+    {
+        tick++;
+        UpdateEffects();
+        foreach (var other in cavers)
+            if (other.Id != active) ClearPresses(other);
+        var c = cavers[active];
+        if (ended)
+        {
+            overTicks++;
+            ClearPresses(c);
+            if (overTicks > OverTicks && State == GameOverState.None) State = Outcome();
+            return;
+        }
+        if (hitStop > 0)
+        {
+            hitStop--;
+            return;
+        }
+        MoveCreatures();
+        MoveFlares();
+        if (c.Down)
+        {
+            ClearPresses(c);
+            if (++c.DownTicks > DeathTicks) AfterDeath(c);
+            return;
+        }
+        if (tick % OilEvery == 0 && c.Oil > 0) c.Oil--;
+        if (c.Blaze > 0) c.Blaze--;
+        Act(c);
+        if (!Climb(c)) Walk(c);
+        ClearPresses(c);
+        if (c.Down) return;
+        if (!Flip(c)) return;
+        Hazards(c);
+        if (c.Down) return;
+        Pickups(c);
+        Braziers(c);
+    }
+
+    private void Act(Caver c)
+    {
+        if (c.FlarePressed && c.Flares > 0)
+        {
+            c.Flares--;
+            room.Flares.Add(new Flare { X = c.X + 1.5f, Y = c.Y + 1, Vx = c.Face * 1.3f, Vy = -1.5f, Life = FlareTicks });
+            Note("FLARE");
+        }
+        if (c.BlazePressed && c.Oil >= BlazeOil && c.Blaze == 0)
+        {
+            c.Oil -= BlazeOil;
+            c.Blaze = BlazeTicks;
+            AddRing(c.X + 1.5f, c.Y + 1, Lamp, Color2(0xffffff), 22, 0.9f);
+            Note("BLAZE");
+        }
+    }
+
+    /// <summary>Ladders and ropes. Returns true if the caver climbed (or hung on) this tick.</summary>
+    private bool Climb(Caver c)
+    {
+        var cx = (int)MathF.Floor((c.X + 1.5f) / T);
+        if (!c.Climbing)
+        {
+            if (c.Up && Climbable(cx, Row(c.Y + 5)) && (c.Grounded || c.Vy > -0.5f)) c.Climbing = true;
+            else if (c.DownHeld && c.Grounded && Climbable(cx, Row(c.Y + H + 0.5f))) c.Climbing = true;
+            if (c.Climbing)
+            {
+                c.X = cx * T + 0.5f;
+                c.Vy = 0;
+            }
+        }
+        if (!c.Climbing) return false;
+        var rope = room[cx, Math.Clamp(Row(c.Y + 3), 0, Mine.Rows - 1)] == '|';
+        if (c.JumpPressed && (c.Left || c.Right))
+        {
+            c.Climbing = false;
+            c.Vy = LeapSpeed;
+            c.FallTop = c.Y;
+            c.Face = c.Left ? -1 : 1;
+            return false;
+        }
+        if ((c.Left || c.Right) && Standing(c))
+        {
+            c.Climbing = false;
+            return false;
+        }
+        if (c.Up)
+        {
+            var ny = c.Y - ClimbSpeed;
+            if (Climbable(cx, Row(ny + 5)) || (ny + 5 < 0 && Neighbour(0, -1) != null) || (ny + 5 >= Mine.Height && Neighbour(0, 1) != null)) c.Y = ny;
+            else if (!rope)
+            {
+                c.Y = Row(c.Y + 5) * T - H;   // Off the top of a ladder: stand on it.
+                c.Climbing = false;
+            }
+            c.Walk++;
+        }
+        else if (c.DownHeld)
+        {
+            var ny = c.Y + ClimbSpeed;
+            if (BoxSolid(c.X, ny, W, H))
+            {
+                c.Y = Row(ny + H) * T - H;   // Reached the floor.
+                c.Climbing = false;
+            }
+            else if (Climbable(cx, Row(ny + H)) || (ny + H >= Mine.Height && Neighbour(0, 1) != null)) c.Y = ny;
+            else if (!rope) c.Climbing = false;   // The bottom of a ladder that ends in the air: let go.
+            c.Walk++;
+        }
+        c.FallTop = c.Y;
+        c.Grounded = false;
+        return c.Climbing;
+    }
+
+    private void Walk(Caver c)
+    {
+        var dir = (c.Left ? -1 : 0) + (c.Right ? 1 : 0);
+        if (dir != 0) c.Face = dir;
+        var vx = dir * WalkSpeed;
+        if (c.Grounded)
+        {
+            var (a, b) = FeetTiles(c);
+            var ty = Row(c.Y + H + 0.5f);
+            for (var tx = a; tx <= b; tx++)
+            {
+                if (room[tx, ty] == '>') { vx += BeltSpeed; break; }
+                if (room[tx, ty] == '<') { vx -= BeltSpeed; break; }
+            }
+            if (dir != 0) c.Walk++;
+        }
+        else if (dir == 0) c.Walk = 0;
+        if (vx != 0)
+        {
+            doorHit = null;
+            c.X += vx;
+            if (BoxSolid(c.X, c.Y, W, H))
+            {
+                if (doorHit is { } door && keys[char.ToLowerInvariant(door)] > 0) OpenDoor(door);
+                c.X = vx > 0 ? MathF.Floor((c.X + W) / T) * T - W : (MathF.Floor(c.X / T) + 1) * T;
+            }
+        }
+        if (c.JumpPressed && c.Grounded)
+        {
+            c.Vy = JumpSpeed;
+            c.Grounded = false;
+            c.FallTop = c.Y;
+            Dust(c, 3);
+        }
+        c.Vy = Math.Min(c.Vy + Gravity, MaxFall);
+        var ny = c.Y + c.Vy;
+        if (c.Vy > 0)
+        {
+            var oldFeet = c.Y + H;
+            var ty = Row(ny + H);
+            var (a, b) = FeetTiles(c);
+            var land = false;
+            if (Row(oldFeet) < ty || MathF.Abs(oldFeet - ty * T) < 0.01f)
+                for (var tx = a; tx <= b; tx++)
+                    if (Solid(tx, ty) || (LadderTop(tx, ty) && !c.DownHeld)) land = true;
+            if (land)
+            {
+                c.Y = ty * T - H;
+                var fell = c.Y - c.FallTop;
+                c.Vy = 0;
+                if (fell > DeadlyFall)
+                {
+                    c.Grounded = true;
+                    Die(c, "SPLAT");
+                    return;
+                }
+                if (fell > 6) Dust(c, fell > 14 ? 6 : 3);
+                if (fell > 14) Shake(3);
+            }
+            else c.Y = ny;
+        }
+        else if (c.Vy < 0)
+        {
+            if (BoxSolid(c.X, ny, W, H))
+            {
+                c.Y = (MathF.Floor(ny / T) + 1) * T;
+                c.Vy = 0;
+            }
+            else c.Y = ny;
+        }
+        c.Grounded = Standing(c);
+        if (c.Grounded)
+        {
+            c.Vy = 0;
+            c.FallTop = c.Y;
+            Crumble(c);
+        }
+        else c.FallTop = Math.Min(c.FallTop, c.Y);
+    }
+
+    private void Crumble(Caver c)
+    {
+        var (a, b) = FeetTiles(c);
+        var ty = (int)MathF.Round((c.Y + H) / T);
+        for (var tx = a; tx <= b; tx++)
+        {
+            if (room[tx, ty] != '~' || room.Crumbled.Contains((tx, ty))) continue;
+            var held = room.Crumbling.GetValueOrDefault((tx, ty)) + 1;
+            room.Crumbling[(tx, ty)] = held;
+            if (held <= CrumbleTicks) continue;
+            room.Crumbled.Add((tx, ty));
+            Note("CRUMBLE");
+            for (var k = 0; k < 10; k++) debris.Add(tx * T + Rand(0, 4), ty * T + Rand(0, 4), Rand(-0.2f, 0.2f), Rand(0, 0.5f), room.Def.High, 30);
+        }
+    }
+
+    /// <summary>Walking or climbing off the room's edge flips to the next room. False if the caver died doing it.</summary>
+    private bool Flip(Caver c)
+    {
+        if (c.X < -1.5f)
+        {
+            if (Neighbour(-1, 0) is { } next) { c.X += Mine.Width; Enter(next); }
+            else c.X = -1.5f;
+        }
+        else if (c.X + W > Mine.Width + 1.5f)
+        {
+            if (Neighbour(1, 0) is { } next) { c.X -= Mine.Width; Enter(next); }
+            else c.X = Mine.Width + 1.5f - W;
+        }
+        if (c.Y + 3 > Mine.Height)
+        {
+            if (Neighbour(0, 1) is { } next)
+            {
+                c.Y -= Mine.Height;
+                c.FallTop -= Mine.Height;
+                Enter(next);
+            }
+            else
+            {
+                Die(c, "LOST");
+                return false;
+            }
+        }
+        else if (c.Y + 3 < 0 && Neighbour(0, -1) is { } above)
+        {
+            c.Y += Mine.Height;
+            c.FallTop += Mine.Height;
+            Enter(above);
+        }
+        return true;
+    }
+
+    private void Hazards(Caver c)
+    {
+        for (var ty = Row(c.Y); ty <= Row(c.Y + H - 0.01f); ty++)
+        for (var tx = Col(c.X); tx <= Col(c.X + W - 0.01f); tx++)
+            if (room[tx, ty] == '^' && c.Y + H > ty * T + 1.5f)
+            {
+                Die(c, "OUCH");
+                return;
+            }
+        foreach (var e in room.Creatures)
+        {
+            if (e.Kind == 'c' && e.Stun > 0) continue;
+            if (c.X + W - 0.6f > e.X && c.X + 0.6f < e.X + e.Width && c.Y + H - 0.5f > e.Y && c.Y + 0.5f < e.Y + Creature.Height)
+            {
+                Die(c, e.Kind == 'c' ? "BITTEN" : "BURNT");
+                return;
+            }
+        }
+    }
+
+    private void Pickups(Caver c)
+    {
+        foreach (var o in room.Items)
+        {
+            if (o.Gone || !(c.X + W > o.X && c.X < o.X + T && c.Y + H > o.Y && c.Y < o.Y + T)) continue;
+            o.Gone = true;
+            taken.Add(o.Id);
+            float x = o.X + 2, y = o.Y + 2;
+            switch (o.Kind)
+            {
+                case 'g':
+                    Gems++;
+                    c.Score += 100;
+                    Burst(x, y, 12, Crystal, 1.6f);
+                    Pop("+100", x, y - 4, Crystal);
+                    Note("GEM");
+                    break;
+                case 'o':
+                    c.Oil = Math.Min(Caver.FullOil, c.Oil + 40);
+                    Burst(x, y, 8, Lamp, 1.2f);
+                    Pop("OIL", x, y - 4, Lamp);
+                    Note("OIL");
+                    break;
+                case 'r' or 'b':
+                    keys[o.Kind]++;
+                    c.Score += 50;
+                    Burst(x, y, 14, KeyColor(o.Kind), 1.8f);
+                    Pop("KEY", x, y - 4, KeyColor(o.Kind));
+                    Note("KEY");
+                    break;
+                case '*':
+                    Win(c, x, y);
+                    return;
+            }
+        }
+    }
+
+    private void Braziers(Caver c)
+    {
+        if (lit.Contains(room.Key)) return;
+        for (var ty = Row(c.Y); ty <= Row(c.Y + H - 0.01f); ty++)
+        for (var tx = Col(c.X); tx <= Col(c.X + W - 0.01f); tx++)
+        {
+            if (room[tx, ty] != 'L') continue;
+            lit.Add(room.Key);
+            litFade = 0;
+            c.Score += 50;
+            Note("BRAZIER");
+            Flash(Flame, 6);
+            AddRing(tx * T + 2, ty * T + 1, Lamp, Flame, 30, 0.9f);
+            for (var k = 0; k < 20; k++) glow.Add(tx * T + 2, ty * T + 1, Rand(-0.7f, 0.7f), Rand(-1.6f, 0), k % 3 == 0 ? Gold : Flame, 30);
+            Pop("LIT", tx * T + 2, ty * T - 6, Gold);
+            return;
+        }
+    }
+
+    private void MoveCreatures()
+    {
+        foreach (var e in room.Creatures)
+        {
+            if (e.Kind == 'c')
+            {
+                if (e.Stun > 0)
+                {
+                    e.Stun--;
+                    continue;
+                }
+                var nx = e.X + e.Dir * 0.3f;
+                var ty = Row(e.Y + 1);
+                var ax = Col(e.Dir > 0 ? nx + 3.99f : nx);
+                if (nx < 0 || nx + 4 > Mine.Width || Solid(ax, ty) || !Solid(ax, ty + 1)) e.Dir = -e.Dir;
+                else e.X = nx;
+            }
+            else
+            {
+                e.Y += e.Vy;
+                if (e.Y < 0 || BoxSolid(e.X, e.Y, 3, 3))
+                {
+                    e.Vy = -e.Vy;
+                    e.Y += e.Vy;
+                }
+                if (tick % 5 == 0) glow.Add(e.X + 1 + Rand(0, 1), e.Y + 1.5f, Rand(-0.15f, 0.15f), -0.2f, Gold, 10);
+            }
+        }
+    }
+
+    private void MoveFlares()
+    {
+        foreach (var f in room.Flares)
+        {
+            f.Life--;
+            if (!f.Landed)
+            {
+                f.Vy += 0.12f;
+                f.X += f.Vx;
+                if (BoxSolid(f.X - 0.5f, f.Y - 0.5f, 1, 1))
+                {
+                    f.X -= f.Vx;
+                    f.Vx = -f.Vx * 0.4f;
+                }
+                f.Y += f.Vy;
+                if (BoxSolid(f.X - 0.5f, f.Y - 0.5f, 1, 1))
+                {
+                    f.Y -= f.Vy;
+                    if (f.Vy > 0)
+                    {
+                        f.Landed = true;
+                        Burst(f.X, f.Y, 10, FlareRed, 1.6f);
+                    }
+                    f.Vy = 0;
+                }
+                if (f.Y > Mine.Height + 2 || f.X < -2 || f.X > Mine.Width + 2) f.Life = 0;
+                else glow.Add(f.X, f.Y, 0, 0, FlareRed, 8);
+                continue;
+            }
+            if (tick % 3 == 0) glow.Add(f.X, f.Y - 1, Rand(-0.3f, 0.3f), Rand(-0.9f, -0.5f), tick % 2 == 0 ? Gold : FlareRed, 12);
+            foreach (var e in room.Creatures)
+                if (e.Kind == 'c' && Dist(e.X + 2, e.Y + 1.5f, f.X, f.Y) < 13)
+                {
+                    if (e.Stun == 0) Note("STUN");
+                    e.Stun = Math.Max(e.Stun, 40);
+                }
+        }
+        room.Flares.RemoveAll(f => f.Life <= 0);
+    }
+
+    // ---------- Rooms, deaths, turns and the end ----------
+
+    private void Enter(RoomDef def)
+    {
+        room = new Room(def, taken);
+        var c = cavers[active];
+        entry = (c.X, c.Y, c.Face);
+        if (seen.Add(def.Key) && seen.Count > 1) Note("ROOM");
+        litFade = lit.Contains(def.Key) ? 99 : 0;
+        BannerShow(def.Name, Bone, 90);
+    }
+
+    private RoomDef? Neighbour(int dx, int dy) => Mine.At(room.Def.Col + dx, room.Def.Row + dy);
+
+    private void Die(Caver c, string why)
+    {
+        if (c.Down) return;
+        c.Down = true;
+        c.DownTicks = 0;
+        c.Climbing = false;
+        c.Lives--;
+        Note(why);
+        hitStop = HitStopTicks;
+        Shake(14);
+        Flash(Color2(0xff3b30), 5);
+        for (var y = 0; y < H; y++)
+        for (var x = 0; x < W; x++)
+            glow.Add(c.X + x, c.Y + y, (x - 1) * 0.5f + Rand(-0.5f, 0.5f), -0.8f - Rand(0, 1), y < 1 ? Helmet : y < 2 ? Skin : Suit, 40 + (int)Rand(0, 30), 0.08f);
+        Pop(why, c.X + 1, c.Y - 2, Color2(0xff4f4f));
+    }
+
+    private void AfterDeath(Caver c)
+    {
+        c.Down = false;
+        var next = active;
+        if (Relay)
+        {
+            var other = cavers[1 - active];
+            if (other.Lives > 0) next = other.Id;
+        }
+        if (cavers[next].Lives <= 0)
+        {
+            End();
+            return;
+        }
+        if (next != active)
+        {
+            active = next;
+            Note("TURN");
+        }
+        var door = entry;
+        Enter(room.Def);
+        entry = door;   // Back at the way in, not where it went wrong.
+        var p = cavers[active];
+        (p.X, p.Y, p.Face) = (entry.X, entry.Y, entry.Face);
+        p.Vy = 0;
+        p.FallTop = p.Y;
+        p.Down = false;
+        p.Walk = 0;
+        var cx = (int)MathF.Floor((p.X + 1.5f) / T);
+        p.Grounded = Standing(p);
+        p.Climbing = Climbable(cx, Row(p.Y + 5)) && !p.Grounded;
+        if (Relay) BannerShow(active == 0 ? "PLAYER 1" : "PLAYER 2", active == 0 ? Suit : Seat2, 100);
+    }
+
+    private void Win(Caver c, float x, float y)
+    {
+        Won = true;
+        c.Score += 1000 + Math.Max(0, 3000 - tick / 6);
+        Note("WIN");
+        for (var k = 0; k < 40; k++) glow.Add(x, y, Rand(-1.5f, 1.5f), Rand(-1.5f, 1.5f), k % 2 == 0 ? Heart : Color2(0xffffff), 60, 0.03f);
+        Flash(Heart, 8);
+        for (var k = 0; k < 3; k++) AddRing(x, y, Heart, Color2(0xffffff), 20 + k * 12, 0.8f + k * 0.3f);
+        End();
+    }
+
+    private void End()
+    {
+        ended = true;
+        overTicks = 0;
+    }
+
+    private GameOverState Outcome()
+    {
+        if (!Relay) return GameOverState.EndOfGame;
+        var (a, b) = (cavers[0].Score, cavers[1].Score);
+        return a > b ? GameOverState.Player1Wins : b > a ? GameOverState.Player2Wins : GameOverState.Draw;
+    }
+
+    // ---------- Tiles ----------
+
+    private char? doorHit;
+    private static int Row(float y) => (int)MathF.Floor(y / T);
+    private static int Col(float x) => (int)MathF.Floor(x / T);
+
+    private bool Solid(int tx, int ty)
+    {
+        var c = room[tx, ty];
+        switch (c)
+        {
+            case '#' or '>' or '<':
+                return true;
+            case '~':
+                return !room.Crumbled.Contains((tx, ty));
+            case 'R' or 'B':
+                if (opened.Contains(room.Key + c)) return false;
+                doorHit = c;
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private bool Climbable(int tx, int ty) => room[tx, ty] is 'H' or '|';
+    private bool LadderTop(int tx, int ty) => room[tx, ty] == 'H' && room[tx, ty - 1] != 'H';
+
+    private bool BoxSolid(float x, float y, float w, float h)
+    {
+        for (var ty = Row(y); ty <= Row(y + h - 0.01f); ty++)
+        for (var tx = Col(x); tx <= Col(x + w - 0.01f); tx++)
+            if (Solid(tx, ty)) return true;
+        return false;
+    }
+
+    private static (int, int) FeetTiles(Caver c) => (Col(c.X), Col(c.X + W - 0.01f));
+
+    private bool Standing(Caver c)
+    {
+        var ty = Row(c.Y + H + 0.05f);
+        if (MathF.Abs(c.Y + H - ty * T) > 0.06f) return false;
+        var (a, b) = FeetTiles(c);
+        for (var tx = a; tx <= b; tx++)
+            if (Solid(tx, ty) || LadderTop(tx, ty)) return true;
+        return false;
+    }
+
+    private void OpenDoor(char door)
+    {
+        keys[char.ToLowerInvariant(door)]--;
+        opened.Add(room.Key + door);
+        doorOpening = 0;
+        Note("DOOR");
+        Shake(6);
+        var c = cavers[active];
+        Pop("OPEN", c.X + 1, c.Y - 3, Color2(0xffffff));
+    }
+
+    private static float Dist(float x0, float y0, float x1, float y1) => MathF.Sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0));
+}

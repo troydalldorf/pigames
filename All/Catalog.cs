@@ -12,6 +12,7 @@ using FireBrigade;
 using FlappyBird;
 using GeometryWars;
 using Jaywalker;
+using Lanternfall;
 using LunarLander;
 using MemoryCard;
 using Minesweeper;
@@ -87,6 +88,7 @@ public static class Catalog
 
         Game("Spike Rush", Shelf.Platform, M("1P", () => new SpikeRushGame()), M("2P", () => new SpikeRushGame(SpikeRushMode.Duel))),
         Game("Moonboot", Shelf.Platform, M("1P", () => new MoonbootGame())),
+        Game("Lanternfall", Shelf.Platform, M("1P", () => new LanternfallGame()), M("RELAY", () => new LanternfallGame(LanternfallMode.Relay))),
 
         Game("Breakout", Shelf.BatAndBall, M("1P", () => new BreakoutGame(BreakoutMode.Solo)), M("2P", () => new BreakoutGame(BreakoutMode.Versus)), M("CO-OP", () => new BreakoutGame(BreakoutMode.Coop))),
         Game("Pulse Pong", Shelf.BatAndBall, M("2P", () => new PongPlayableGame())),

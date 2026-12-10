@@ -246,6 +246,27 @@ public static class Icons
             var y = 13 - Sin(p * PI) * 11 + p * 2;
             g.R(x, y, 3, 3, "#e8f0ff"); g.S(x + 1, y, "#3fa9ff"); g.R(x, y + 3, 4, 1, "#ff8a2a");
         },
+        ["Lanternfall"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#0a0812");
+            var x = 9 + (int)Round(Sin(t * 0.9) * 4);
+            var glow = 7 + F(t * 9) % 2;
+            for (var y = 0; y < 24; y++)
+            for (var dx = 0; dx < 24; dx++)
+            {
+                var d = Sqrt((dx - x - 2) * (dx - x - 2) + (y - 13) * (y - 13));
+                if (d < glow) g.S(dx, y, d < glow - 3 ? "#3a2a14" : "#22180c");
+            }
+            g.R(0, 18, 24, 6, "#2a2234"); g.L(0, 18, 23, 18, "#5a4a6a");
+            g.R(0, 0, 3, 18, "#2a2234"); g.R(20, 0, 4, 9, "#2a2234"); g.L(20, 9, 23, 9, "#5a4a6a");
+            g.R(x, 14, 2, 4, "#7ab0ff"); g.S(x, 13, "#ffd0a0");
+            g.S(x + 2, 13, "#ffd23f"); g.S(x + 2, 14, "#ffb03b"); g.S(x + 3, 13, "#ffe8a0");
+            for (var k = 0; k < 3; k++)
+            {
+                var my = 12 - (t * 3 + k * 4) % 10;
+                g.S(x + 2 + Round(Sin(t * 2 + k) * 2), my, "#8a6a30");
+            }
+        },
         ["Donkey Kong"] = (g, t) =>
         {
             for (var k = 0; k < 3; k++)
