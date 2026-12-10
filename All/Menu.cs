@@ -20,6 +20,7 @@ using MemoryCard;
 using Minesweeper;
 using Othello;
 using PacificWings;
+using Pitstop;
 using ePong;
 using Pong;
 using Round42;
@@ -101,6 +102,7 @@ public class Menu : IPlayableGameElement
             new("Mine Sweeper", () => new MinesweeperGame(fontFactory)),
             new("Pong 2P", () => new PongPlayableGame(fontFactory)),
             new("Pacific Wings 1P", () => new PacificWingsGame(fontFactory)),
+            new("Pitstop 1P", () => new PitstopGame()),
             new("Round 42 1P", () => new Round42Game()),
             new("Snake 1P", () => new SnakePlayableGame(), 100),
             new("Snake 2P", () => new SnakeGame2P(), 100),

@@ -13,6 +13,7 @@ public enum GameOverState
     Player1Wins,
     Player2Wins,
     Draw,
+    ScoreComplete,
 }
 
 public enum GamePauseAction
