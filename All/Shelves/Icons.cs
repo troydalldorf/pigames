@@ -211,17 +211,24 @@ public static class Icons
             var hy = 14 + (int)Round(Sin((14 - t * 8) / 2.5) * 3);
             g.S(18, hy, "#7cff9c"); g.S(18, hy - 1, "#000000");
         },
-        ["Maze"] = (g, t) =>
+        ["Threadlight"] = (g, t) =>
         {
-            const string w = "#2f6bff";
-            g.B(1, 1, 22, 22, w); g.L(1, 7, 14, 7, w); g.L(9, 7, 9, 13, w); g.L(15, 13, 22, 13, w);
-            g.L(6, 13, 6, 22, w); g.L(14, 13, 14, 18, w); g.L(18, 1, 18, 8, w);
-            (int X, int Y)[] p = { (4, 4), (15, 4), (15, 10), (20, 10), (20, 19), (10, 19), (10, 16) };
-            var k = t * 0.6 % (p.Length - 1);
+            // Dim stone walls, a coral thread paying out along the halls, the lamp at its end, an ember waiting.
+            const string w = "#1f4a43";
+            g.B(0, 0, 24, 24, w); g.L(0, 8, 15, 8, w); g.L(8, 8, 8, 15, w); g.L(16, 16, 23, 16, w);
+            g.L(4, 16, 4, 23, w); g.L(12, 16, 12, 20, w); g.L(16, 0, 16, 8, w);
+            (int X, int Y)[] p = { (2, 21), (2, 12), (12, 12), (12, 4), (20, 4), (20, 12), (20, 20), (8, 20) };
+            var k = t * 0.5 % (p.Length - 1);
             var i = F(k);
             var f = k - i;
-            g.S(p[i].X + (p[i + 1].X - p[i].X) * f, p[i].Y + (p[i + 1].Y - p[i].Y) * f, "#ffd23f");
-            g.S(20, 4, "#ff4d7d");
+            for (var j = 0; j < i; j++) g.L(p[j].X, p[j].Y, p[j + 1].X, p[j + 1].Y, "#ff4a36");
+            double hx = p[i].X + (p[i + 1].X - p[i].X) * f, hy = p[i].Y + (p[i + 1].Y - p[i].Y) * f;
+            g.L(p[i].X, p[i].Y, hx, hy, "#ff4a36");
+            g.C(hx, hy, 2, "#5a4a2a");
+            g.S(hx, hy, "#ffffff"); g.S(hx - 1, hy, "#ffe6a8"); g.S(hx + 1, hy, "#ffe6a8"); g.S(hx, hy - 1, "#ffe6a8"); g.S(hx, hy + 1, "#ffe6a8");
+            var tw = F(t * 4) % 3 == 0 ? "#fff0b0" : "#ffae34";
+            g.S(9, 20, tw); g.S(9, 19, "#ffae34"); g.S(9, 21, "#ffae34");
+            g.S(5, 3, "#ff2a14"); g.S(7, 3, "#ff2a14");
         },
         ["Jaywalker"] = (g, t) =>
         {

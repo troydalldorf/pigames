@@ -29,7 +29,7 @@
       <ProjectReference Include="..\Skyspring\Skyspring.csproj" />
       <ProjectReference Include="..\LunarLander\LunarLander.csproj" />
       <ProjectReference Include="..\Mastermind\Mastermind.csproj" />
-      <ProjectReference Include="..\Maze\Maze.csproj" />
+      <ProjectReference Include="..\Threadlight\Threadlight.csproj" />
       <ProjectReference Include="..\MemoryCard\MemoryCard.csproj" />
       <ProjectReference Include="..\MetroRush\MetroRush.csproj" />
       <ProjectReference Include="..\Minesweeper\Minesweeper.csproj" />
