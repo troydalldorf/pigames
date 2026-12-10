@@ -72,6 +72,33 @@ foreach (var mode in Enum.GetValues<BreakoutMode>())
     Check(Math.Abs(game.Steps - at33 * 2) <= 2, $"steps follow the clock: {at33} steps per second at 33 ms frames, {game.Steps - at33} at 66 ms frames");
 }
 
+// Zap: three charges of chain lightning that hop through nearby bricks, hitting each once.
+{
+    double clock = 0;
+    var game = new BreakoutGame(BreakoutMode.Solo, () => clock);
+    var display = new CheckingDisplay();
+    void Steps(int n) { for (var i = 0; i < n; i++) { clock += 1000.0 / 30; game.Update(); display.Clear(); game.Draw(display); } }
+    Steps(5);
+    game.PressGreen(0); // launch the ball
+    Steps(3);
+    game.GivePowerUp(0, Breakout.Bits.PowerUpKind.Zap);
+    Check(game.Players[0].Zaps == 3, "ZAP gives three charges");
+    int Hp() => game.Bricks.Where(b => b.Breakable).Sum(b => b.Hp);
+    var before = Hp();
+    game.PressGreen(0);
+    Steps(1);
+    var took = before - Hp();
+    Check(game.Players[0].Zaps == 2 && game.Zaps.Count == 1, "Green fires one zap");
+    Check(took >= 1 && took <= 5, $"a zap hits between 1 and 5 bricks ({took})");
+    Steps(40);
+    Check(game.Zaps.Count == 0, "the bolt fades out");
+    game.PressGreen(0); Steps(20);
+    game.PressGreen(0); Steps(20);
+    game.PressGreen(0); Steps(20);
+    Check(game.Players[0].Zaps == 0, "charges run out");
+    Check(display.OffScreen == 0, "zaps draw on screen");
+}
+
 // High scores: saved to disk, sorted, capped, reloaded.
 {
     var dir = Path.Combine(Path.GetTempPath(), "pigames-test-" + Guid.NewGuid().ToString("N"));
