@@ -734,6 +734,25 @@ public static class Icons
                 g.C(3 + c * 3, 8 + r * 3, 1, k);
             g.C(12, Min(14, (int)Round(t * 14 % 24) - 2), 1, "#ff3b3b");
         },
+        ["Runback"] = (g, t) =>
+        {
+            // A backgammon board: points from top and bottom, checkers, and a die tumbling in the middle.
+            for (var i = 0; i < 6; i++)
+            {
+                var c = i % 2 == 0 ? "#3a2450" : "#5a2c18";
+                g.R(i * 4, 0, 3, 7, c); g.S(i * 4 + 1, 7, c);
+                g.R(i * 4, 17, 3, 7, i % 2 == 0 ? "#5a2c18" : "#3a2450"); g.S(i * 4 + 1, 16, i % 2 == 0 ? "#5a2c18" : "#3a2450");
+            }
+            foreach (var (x, y, c) in new[] { (0, 0, "#d6c8a0"), (0, 3, "#d6c8a0"), (8, 0, "#e13428"), (20, 0, "#e13428"), (20, 3, "#e13428"),
+                         (4, 22, "#e13428"), (12, 22, "#d6c8a0"), (12, 19, "#d6c8a0"), (16, 22, "#d6c8a0") })
+                g.R(x, y, 3, 2, c);
+            var hot = Sin(t * 5) > 0 ? "#ffbe00" : "#a07800";
+            g.R(8, 17, 3, 7, hot); g.S(9, 16, hot);
+            var b = Abs(Sin(t * 3)) * 3;
+            var face = F(t * 6) % 6;
+            g.R(9, 9 - b, 6, 6, "#d6c8a0");
+            g.S(10 + face % 3 * 2 % 5, 10 - b, "#281408"); g.S(13, 13 - b, "#281408"); g.S(11, 11 - b + face % 2, "#281408");
+        },
         ["Boomtown"] = (g, t) =>
         {
             // A ring of lots in district colours, a token hopping round it and cash in the middle.

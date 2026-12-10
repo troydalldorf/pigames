@@ -28,6 +28,7 @@ using MoonbootMechanic;
 using Othello;
 using Recall;
 using Rivetrun;
+using Runback;
 using PacMan;
 using PacificWings;
 using Poker;
@@ -156,6 +157,7 @@ public static class Catalog
         Game("Glimpse", Shelf.Puzzle, M("1P", () => new GlimpseGame()), M("2P", () => new GlimpseGame(GlimpseMode.Race))),
 
         Game("Boomtown", Shelf.Tabletop, M("1P", () => new BoomtownGame(BoomtownMode.VsComputer)), M("2P", () => new BoomtownGame())),
+        Game("Runback", Shelf.Tabletop, M("1P", () => new RunbackGame(RunbackMode.VsComputer)), M("2P", () => new RunbackGame())),
         Game("Chess", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Classic1P)), M("2P", () => new ChessGame(ChessMode.Classic2P)),
             M("MATE", () => new MateRushGame())),
         Game("Chess Rush", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Rush1P)), M("2P", () => new ChessGame(ChessMode.Rush2P))),
