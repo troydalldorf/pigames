@@ -17,6 +17,7 @@ using FireBrigade;
 using FlappyBird;
 using GeometryWars;
 using Jaywalker;
+using Lanternfall;
 using LunarLander;
 using MemoryCard;
 using Minesweeper;
@@ -101,6 +102,8 @@ public class Menu : IPlayableGameElement
             new("Geometry Wars 1P", () => new GeometryWarsGame()),
             new("Jaywalker 1P", () => new JaywalkerGame()),
             new("Jaywalker 2P", () => new JaywalkerGame(JaywalkerMode.Crossfire)),
+            new("Lanternfall 1P", () => new LanternfallGame()),
+            new("Lanternfall 2P", () => new LanternfallGame(LanternfallMode.Relay)),
             new("Lunar Lander 1P", () => new LunarLanderGame(fontFactory)),
             new("Othello 1P", () => new OthelloGame(OthelloMode.VsComputer)),
             new("Othello 2P", () => new OthelloGame()),
