@@ -7,13 +7,13 @@ namespace Tetris;
 
 public class DuoTetrisGame : IDuoPlayableGameElement
 {
-    private readonly TetrisGame p1TetrisGame;
-    private readonly TetrisGame p2TetrisGame;
+    private readonly ClassicTetrisGame p1TetrisGame;
+    private readonly ClassicTetrisGame p2TetrisGame;
 
     public DuoTetrisGame(IFontFactory fontFactory)
     {
-        this.p1TetrisGame = new TetrisGame(fontFactory);
-        this.p2TetrisGame = new TetrisGame(fontFactory);
+        this.p1TetrisGame = new ClassicTetrisGame(fontFactory);
+        this.p2TetrisGame = new ClassicTetrisGame(fontFactory);
     }
 
     public void HandleInput(IPlayerConsole p1Console)
