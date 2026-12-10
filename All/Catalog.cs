@@ -25,6 +25,7 @@ using Jaywalker;
 using Lanternfall;
 using Loosestone;
 using Skyspring;
+using Brinkrun;
 using LunarLander;
 using Minesweeper;
 using MoonbootMechanic;
@@ -126,6 +127,7 @@ public static class Catalog
         Game("Loosestone", Shelf.Action, M("1P", () => new LoosestoneGame()), M("RACE", () => new LoosestoneGame(LoosestoneMode.Race))),
         Game("Pac-Man", Shelf.Action, M("2P", () => new PacManGame())),
         Game("Metro Rush", Shelf.Action, M("1P", () => new MetroRush.MetroRushGame(), 25)),
+        Game("Brinkrun", Shelf.Action, M("1P", () => new BrinkrunGame()), M("RACE", () => new BrinkrunGame(BrinkrunMode.Race))),
         Game("Fire Brigade", Shelf.Action, M("1P", () => new FireBrigadeGame())),
         Game("Root Beer Tapper", Shelf.Action, M("1P", () => new RootBeerTapperGame())),
         Game("Snake", Shelf.Action, M("1P", () => new SnakePlayableGame()), M("2P", () => new SnakeGame2P())),

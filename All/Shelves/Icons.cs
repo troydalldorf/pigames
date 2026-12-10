@@ -286,6 +286,32 @@ public static class Icons
             g.R(17, 18 - jump, 2, 4, "#ff8a2a"); g.S(17, 17 - jump, "#ffd0a0");
         },
 
+        ["Brinkrun"] = (g, t) =>
+        {
+            // A lit skyline, a catwalk running up to a corner that turns right, and the runner's lamp.
+            for (var x = 0; x < 24; x += 4)
+            {
+                var h = 2 + x * 7 % 5;
+                g.R(x, 7 - h, 3, h, "#1a1434");
+                if ((F(t * 2) + x) % 3 == 0) g.S(x + 1, 8 - h, "#c08040");
+            }
+            for (var k = 0; k < 4; k++)
+            {
+                var p = (k / 4.0 + t * 1.2) % 1;
+                var y = 9 + (int)Round(p * p * 14);
+                var half = 2.5 + p * p * 8;
+                g.L(11.5 - half, y, 11.5 + half, y, "#252a40");
+            }
+            g.L(1, 23, 8, 9, "#3cdcff"); g.L(22, 23, 15, 11, "#3cdcff");
+            g.L(8, 9, 8, 7, "#3cdcff"); g.L(8, 7, 23, 7, "#3cdcff"); g.L(15, 11, 15, 10, "#3cdcff"); g.L(15, 10, 23, 10, "#3cdcff");
+            if (F(t * 4) % 2 == 0) { g.L(16, 8, 19, 8, "#ffbe3c"); g.S(18, 9, "#ffbe3c"); g.S(18, 7, "#ffbe3c"); }
+            var bob = F(t * 6) % 2;
+            g.R(10, 13 + bob, 3, 2, "#28d7be");
+            g.R(9, 15 + bob, 5, 4, "#168c82");
+            g.R(10, 16 + bob, 3, 2, "#ffa032"); g.S(11, 16 + bob, "#fff0c0");
+            g.R(9, 19 + bob, 2, 3 - bob, "#2c3256"); g.R(12, 19 + bob, 2, 2 + bob, "#2c3256");
+        },
+
         // ---- Platform
         ["Spike Rush"] = (g, t) =>
         {
