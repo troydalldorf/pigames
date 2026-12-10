@@ -522,6 +522,30 @@ public static class Icons
             g.L(21, 10, 21, 14, "#cccccc"); g.R(22, 10, 2, 2, "#ffd23f");
             g.S(1, 21, "#ff4b4b"); g.S(2, 21, "#ff4b4b");
         },
+        ["Kartwheel"] = (g, t) =>
+        {
+            // A little chase view: sky, hills, the road narrowing to the horizon, kerbs streaming past.
+            g.R(0, 0, 24, 8, "#285cc8"); g.R(0, 5, 24, 3, "#8fb8e0");
+            for (var x = 0; x < 24; x++) g.L(x, 8 - (int)Round(1.5 + Sin(x * .7 + t * .6) * 1.2), x, 8, "#466080");
+            g.R(0, 9, 24, 15, "#2c7a34");
+            for (var y = 9; y < 24; y++)
+            {
+                var half = 1 + (y - 9) * .9;
+                var kerb = (F(y * 0.6 + t * 8) % 2 == 0) ? "#d42c28" : "#e4e4e4";
+                g.L(12 - half, y, 12 + half, y, "#4a4852");
+                g.S(12 - half - 1, y, kerb); g.S(12 + half + 1, y, kerb);
+            }
+            var sway = (int)Round(Sin(t * 1.3) * 2);
+            int kx = 8 + sway, ky = 16;
+            g.R(kx + 2, ky, 4, 2, "#a8e8f8"); g.R(kx + 3, ky + 1, 2, 1, "#181822");
+            g.R(kx, ky + 2, 8, 3, "#28c4ec"); g.R(kx + 3, ky + 3, 2, 1, "#fafadc");
+            g.R(kx - 1, ky + 3, 2, 3, "#343442"); g.R(kx + 7, ky + 3, 2, 3, "#343442");
+            g.R(kx + 2, ky + 5, 4, 1, "#ff3c28");
+            var spark = F(t * 12) % 3;
+            var sc = spark == 0 ? "#ffffff" : spark == 1 ? "#ff6e1e" : "#ffdc28";
+            g.S(kx - 2, ky + 5 - spark % 2, sc); g.S(kx + 9, ky + 5 - (spark + 1) % 2, sc);
+            g.R(10, 2, 4, 4, F(t * 4) % 2 == 0 ? "#ffd23f" : "#ff8a2a"); g.S(11, 3, "#fff6c8");
+        },
         ["Undercut"] = (g, t) =>
         {
             for (var y = 0; y < 4; y++)
@@ -716,6 +740,25 @@ public static class Icons
             foreach (var (c, r, k) in new[] { (0, 4, "#ff3b3b"), (1, 4, "#ffd23f"), (2, 4, "#ff3b3b"), (2, 3, "#ffd23f"), (4, 4, "#ffd23f"), (3, 4, "#ff3b3b"), (3, 3, "#ffd23f") })
                 g.C(3 + c * 3, 8 + r * 3, 1, k);
             g.C(12, Min(14, (int)Round(t * 14 % 24) - 2), 1, "#ff3b3b");
+        },
+        ["Boomtown"] = (g, t) =>
+        {
+            // A ring of lots in district colours, a token hopping round it and cash in the middle.
+            string[] cs = { "#aa6028", "#8c6edc", "#ff8010", "#2864ff", "#e62424", "#ffd628", "#38c840", "#dcdeec" };
+            (int X, int Y) Sq(int i) => i < 6 ? (20 - i * 4, 20) : i < 12 ? (0, 20 - (i - 6) * 4) : i < 18 ? ((i - 12) * 4, 0) : (20, (i - 18) * 4);
+            for (var i = 0; i < 24; i++)
+            {
+                var (x, y) = Sq(i);
+                if (i % 6 == 0) { g.R(x, y, 3, 3, "#5a4a10"); continue; }
+                g.R(x, y, 3, 3, cs[(i - 1 - i / 6) / 3 % 8]);
+                if (i is 8 or 9 or 10 or 15) g.S(x + 1, y + 1, "#28e0e0");
+                if (i is 19 or 20 or 22) g.S(x + 1, y + 1, "#ff4fa6");
+            }
+            var (tx, ty) = Sq(F(t * 4) % 24);
+            g.R(tx, ty, 3, 3, "#ffffff");
+            var glow = Sin(t * 4) > 0 ? "#ffc400" : "#c89000";
+            g.R(11, 6, 2, 12, glow); g.R(9, 8, 6, 2, glow); g.R(9, 11, 6, 2, glow); g.R(9, 14, 6, 2, glow);
+            g.S(9, 10, glow); g.S(14, 13, glow);
         },
         ["Tic Tac Toe"] = (g, t) =>
         {

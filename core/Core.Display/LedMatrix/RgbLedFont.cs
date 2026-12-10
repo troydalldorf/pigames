@@ -36,7 +36,9 @@ namespace Core.Display.LedMatrix
         protected virtual void Dispose(bool disposing)
         {
             if (disposedValue) return;
-            delete_font(_font);
+            // A font whose load failed (no LED library, as on a Mac) has nothing to free; calling into
+            // the missing library from the finalizer would crash the whole process.
+            if (_font != IntPtr.Zero) delete_font(_font);
             disposedValue = true;
         }
         ~RgbLedFont()

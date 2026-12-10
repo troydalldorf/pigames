@@ -201,6 +201,46 @@ double Walk(double fps)
 double slow = Walk(20), fast = Walk(60);
 Check(Math.Abs(slow - fast) < 0.2, $"Walking speed doesn't depend on frame rate ({slow:0.00} vs {fast:0.00} tiles)");
 
+// The storm: lightning strikes now and then, lights the dark maze for a moment, and can be turned off.
+m = Match.Ready(5);
+bool struck = false;
+double peak = 0;
+for (int i = 0; i < 30 * 20; i++)
+{
+    m.Frame();
+    struck |= m.Game.Bolt != null;
+    peak = Math.Max(peak, m.Game.StormLight);
+}
+Check(struck && peak > 0.8, $"Lightning strikes within 20 seconds of play (peak light {peak:0.00})");
+m = Match.Ready(3);
+m.Game.Storm = false;
+one = m.Game.Players[0];
+two = m.Game.Players[1];
+m.FaceOff();
+m.Press(m.One, Buttons.Yellow);
+m.Press(m.Two, Buttons.Yellow);
+m.Frame();
+int unlit = m.Brightness(0, 32);
+m.Snap(snapDir, "storm-before");
+m.Game.StrikeNow();
+m.Frame();
+int flashed = m.Brightness(0, 32);
+m.Snap(snapDir, "storm-strike");
+Check(!one.TorchOn && !two.TorchOn && flashed > unlit * 3, $"A strike lights the dark maze ({unlit} lit before, {flashed} during)");
+m.Frame(2);
+m.Snap(snapDir, "storm-flicker");
+m.Frame(4);
+m.Snap(snapDir, "storm-fading");
+m.Frame(20);
+Check(m.Game.Bolt == null && m.Game.StormLight == 0, "The bolt fades and the dark comes back");
+bool any = false;
+for (int i = 0; i < 30 * 40; i++)
+{
+    m.Frame();
+    any |= m.Game.Bolt != null;
+}
+Check(!any, "With the storm off, no lightning");
+
 // Draw cost, both halves lit and busy.
 m = Match.Ready(9);
 m.One.Stick = JoystickDirection.Right;

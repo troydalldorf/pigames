@@ -158,6 +158,36 @@ void Run(TetrisBoard b, BoardInput input, int steps = 1)
     Check(d.IsToppedOut, "rubble that pushes the stack off the top tops out");
 }
 
+// A quad sets off lightning on the board: one bolt per cleared row and a strike from the top.
+{
+    var b = BoardStartingWith(0);
+    for (var y = 16; y < 20; y++) for (var x = 1; x < 10; x++) b.Cells[y, x] = Pieces.Garbage;
+    b.Cells[15, 9] = Pieces.Garbage;
+    var field = new TetrisField(b, 3);
+    var keys = new Keys();
+    void Press(JoystickDirection stick, Buttons buttons = Buttons.None)
+    {
+        keys.Stick = stick; keys.Buttons = buttons;
+        field.ReadInput(keys); field.Step();
+        keys.Stick = JoystickDirection.None; keys.Buttons = Buttons.None;
+        field.ReadInput(keys); field.Step();
+    }
+    Press(JoystickDirection.Up);
+    for (var i = 0; i < 6; i++) Press(JoystickDirection.Left);
+    Press(JoystickDirection.None, Buttons.Green);
+    var boltsAfterQuad = field.Bolts.Count;
+    var display = new CheckingDisplay();
+    var quadSnaps = Environment.GetEnvironmentVariable("TETRIS_SNAP");
+    for (var i = 0; i < 30; i++)
+    {
+        field.Draw(display);
+        if (quadSnaps != null && i < 12) { var pd = new PixelDisplay(); field.Draw(pd); pd.Save(Path.Combine(quadSnaps, $"quad-{i:D2}.ppm")); }
+        field.Step();
+    }
+    Check(boltsAfterQuad == 5, $"a quad sets off five bolts, one per row and a strike ({boltsAfterQuad})");
+    Check(field.Bolts.Count == 0 && display.OffScreen == 0, "the bolts fade and stay on screen");
+}
+
 // Player 2's display is turned round: a rectangle lands at the mirrored spot, the same size.
 {
     var display = new RecordingDisplay();
@@ -461,4 +491,13 @@ class Autopilot : IPlayerConsole
         }
         return -0.51 * height + 0.76 * lines - 0.58 * holes - 0.18 * bumps;
     }
+}
+
+class Keys : IPlayerConsole
+{
+    public JoystickDirection Stick;
+    public Buttons Buttons;
+    public JoystickDirection ReadJoystick() => Stick;
+    public Buttons ReadButtons() => Buttons;
+    public void LightButtons(bool red, bool green, bool blue, bool yellow) { }
 }

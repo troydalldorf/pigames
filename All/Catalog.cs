@@ -4,6 +4,7 @@ using Blackjack;
 using Blindside;
 using Blitz;
 using BomberMan;
+using Boomtown;
 using Breakout;
 using Brinepop;
 using CardSharp;
@@ -36,6 +37,7 @@ using RallyX;
 using RicochetTanks;
 using RootBeerTapper;
 using Round42;
+using Kartwheel;
 using Scaffold;
 using Snake;
 using Speed;
@@ -137,6 +139,9 @@ public static class Catalog
         Game("Card Sharp", Shelf.BatAndBall, M("1P", () => new CardSharpGame()), M("2P", () => new CardSharpGame(players: 2))),
         Game("Dragon Egg", Shelf.BatAndBall, M("1P", () => new DragonEggGame()), M("CO-OP", () => new DragonEggGame(coop: true))),
 
+        // 2P's track list ends with the battle bowl, so four ways to play fit in three chips.
+        Game("Kartwheel", Shelf.DriveAndFly, M("GP", () => new KartwheelGame(), play: PlayStyle.Solo), M("TIME", () => new KartwheelGame(KartwheelMode.TimeTrial), play: PlayStyle.Solo),
+            M("2P", () => new KartwheelGame(KartwheelMode.Versus))),
         Game("Undercut", Shelf.DriveAndFly, M("1P", () => new UndercutGame()), M("2P", () => new UndercutGame(UndercutMode.Versus)), M("CO-OP", () => new UndercutGame(UndercutMode.Coop))),
         Game("Rally-X", Shelf.DriveAndFly, M("1P", () => new RallyXGame())),
         Game("Lunar Lander", Shelf.DriveAndFly, M("1P", () => new LunarLanderGame(fonts))),
@@ -151,6 +156,7 @@ public static class Catalog
         Game("Echo", Shelf.Puzzle, M("1P", () => new EchoGame()), M("2P", () => new EchoGame(EchoMode.Chain))),
         Game("Glimpse", Shelf.Puzzle, M("1P", () => new GlimpseGame()), M("2P", () => new GlimpseGame(GlimpseMode.Race))),
 
+        Game("Boomtown", Shelf.Tabletop, M("1P", () => new BoomtownGame(BoomtownMode.VsComputer)), M("2P", () => new BoomtownGame())),
         Game("Chess", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Classic1P)), M("2P", () => new ChessGame(ChessMode.Classic2P)),
             M("MATE", () => new MateRushGame())),
         Game("Chess Rush", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Rush1P)), M("2P", () => new ChessGame(ChessMode.Rush2P))),

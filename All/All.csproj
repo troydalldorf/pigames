@@ -12,6 +12,7 @@
       <ProjectReference Include="..\AstroChicken\AstroChicken.csproj" />
       <ProjectReference Include="..\Blitz\Blitz.csproj" />
       <ProjectReference Include="..\BomberMan\BomberMan.csproj" />
+      <ProjectReference Include="..\Boomtown\Boomtown.csproj" />
       <ProjectReference Include="..\Breakout\Breakout.csproj" />
       <ProjectReference Include="..\CardSharp\CardSharp.csproj" />
       <ProjectReference Include="..\BuckRogers\BuckRogers.csproj" />
@@ -39,6 +40,7 @@
       <ProjectReference Include="..\Othello\Othello.csproj" />
       <ProjectReference Include="..\PacMan\PacMan.csproj" />
       <ProjectReference Include="..\PacificWings\PacificWings.csproj" />
+      <ProjectReference Include="..\Kartwheel\Kartwheel.csproj" />
       <ProjectReference Include="..\Undercut\Undercut.csproj" />
       <ProjectReference Include="..\Pong\Pong.csproj" />
       <ProjectReference Include="..\Rallyquake\Rallyquake.csproj" />

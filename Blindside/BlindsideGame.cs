@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Effects;
 
 namespace Blindside;
 
@@ -14,6 +15,9 @@ namespace Blindside;
 ///
 /// Green tags (hold to keep firing), Yellow switches your flashlight, Red uses the gadget you're
 /// carrying, Blue held turns the stick into a sidestep.
+///
+/// A storm rolls overhead: every 10-18 seconds lightning cracks across the ceiling and, for half
+/// a second, lights the whole maze, so no robot is hidden. A faint flicker gives a second's warning.
 /// </summary>
 public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights
 {
@@ -31,6 +35,9 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights
     private readonly Func<double> milliseconds;
     private readonly Random rng;
     private readonly Renderer renderer = new();
+    // The storm has its own dice, so mazes and pads come out the same with or without it.
+    private readonly Random stormRng;
+    private double nextStrike;
     private double previous, accumulated;
 
     public BlindsideGame() : this(() => Stopwatch.GetTimestamp() * (1000.0 / Stopwatch.Frequency), Environment.TickCount) { }
@@ -40,6 +47,8 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights
         this.milliseconds = milliseconds;
         previous = milliseconds();
         rng = new Random(seed);
+        stormRng = new Random(seed ^ 0x5717);
+        nextStrike = 8 + stormRng.NextDouble() * 6;
         Maze = new Maze(rng);
         Light = new Lighting(Maze);
         Players = new[] { new Player(0), new Player(1) };
@@ -66,6 +75,18 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights
     internal readonly List<Flare> Flares = new();
     internal readonly List<Decoy> Decoys = new();
     internal readonly List<Particle> Particles = new();
+
+    /// <summary>Lightning now and then lights the whole maze. On by default.</summary>
+    public bool Storm { get; set; } = true;
+
+    /// <summary>The bolt crossing the ceiling, drawn in view coordinates (x 0-63, y from the top).</summary>
+    internal Lightning? Bolt { get; private set; }
+
+    /// <summary>Light the storm adds everywhere this tick, 0 to about 1.</summary>
+    public double StormLight { get; private set; }
+
+    /// <summary>Seconds of play until the next strike.</summary>
+    public double NextStrike => nextStrike;
 
     internal bool Playing => Countdown <= 0 && Winner == null;
 
@@ -145,6 +166,7 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights
             if ((int)(Clock * 30) % 5 == 0) Firework(Winner);
             MoveParticles();
             if (CelebrationLeft < 0) State = Winner.Index == 0 ? GameOverState.Player1Wins : GameOverState.Player2Wins;
+            Weather(false);
             Relight();
             return;
         }
@@ -168,7 +190,38 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights
         MoveFlares();
         MoveDecoys();
         MoveParticles();
+        Weather(Storm);
         Relight();
+    }
+
+    // The storm: a running bolt fades, a second's faint flicker warns of the next, then it strikes.
+    private void Weather(bool newStrikes)
+    {
+        StormLight = 0;
+        if (Bolt != null)
+        {
+            Bolt.Update();
+            if (Bolt.Active) StormLight = 0.9 * Bolt.Brightness;
+            else Bolt = null;
+        }
+        if (!newStrikes) return;
+        nextStrike -= Step;
+        if (nextStrike is > 0 and < 1 && stormRng.Next(7) == 0) StormLight = Math.Max(StormLight, 0.14);
+        if (nextStrike <= 0) StrikeNow();
+    }
+
+    /// <summary>Lightning strikes now; the next comes 10-18 seconds later.</summary>
+    internal void StrikeNow()
+    {
+        nextStrike = 10 + stormRng.NextDouble() * 8;
+        // Near the middle, where a corridor's strip of ceiling is.
+        int x0 = stormRng.Next(22, 43), x1 = x0 + stormRng.Next(5, 13) * (stormRng.Next(2) == 0 ? -1 : 1);
+        Bolt = new Lightning(x0, 1, x1, 11, stormRng.Next())
+        {
+            Life = 16, Forks = 3, Roughness = 0.3f, GlowColor = Color.FromArgb(120, 150, 255),
+        };
+        StormLight = 0.9;
+        foreach (var p in Players) p.Shake = Math.Max(p.Shake, 0.2);
     }
 
     // Which buttons went down since last tick, so a press acts once.
