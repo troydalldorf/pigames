@@ -59,6 +59,33 @@ void Check(bool ok, string what)
     Check(Math.Abs(game.Steps - at33 * 2) <= 2, $"steps follow the clock ({at33}, then {game.Steps - at33})");
 }
 
+// Nova: discharges as radial lightning from the ship, with a bolt to each enemy it kills; it all fades.
+{
+    double clock = 0;
+    var game = new SwarmfallGame(SwarmfallMode.Solo, () => clock, new Random(3));
+    var display = new CheckingDisplay();
+    void Steps(int n) { for (var i = 0; i < n; i++) { clock += 1000.0 / 30; game.Update(); display.Clear(); game.Draw(display); } }
+    var ship = game.Ships[0];
+    ship.Invulnerable = 10000; // the test only watches the nova
+    while (game.Enemies.Count == 0 || game.Steps < 60) Steps(1);
+    Steps(60); // past the wave banner
+    // Bring three enemies down near the ship, as divers would.
+    foreach (var (e, i) in game.Enemies.Take(3).Select((e, i) => (e, i)))
+    {
+        e.State = EnemyState.Free; e.Vx = 0; e.Vy = 0;
+        e.X = 14 + i * 14; e.Y = 40;
+    }
+    ship.Nova = Ship.NovaCharge;
+    ship.PendingNova = true;
+    var kills = game.Kills;
+    var most = 0;
+    for (var i = 0; i < 30; i++) { Steps(1); most = Math.Max(most, game.NovaLightning); }
+    Check(game.Kills > kills && most >= 2, $"nova discharges as lightning ({game.Kills - kills} kills, up to {most} bolts at once)");
+    Steps(30);
+    Check(game.NovaLightning == 0, "nova lightning fades");
+    Check(display.OffScreen == 0, "nova lightning draws on screen");
+}
+
 // Whole games.
 var snapDir = Environment.GetEnvironmentVariable("SWARMFALL_SNAP");
 var runs = new List<(SwarmfallMode Mode, int Start, int Seed)>();

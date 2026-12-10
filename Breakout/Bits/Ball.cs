@@ -26,6 +26,21 @@ public class Ball
     /// <summary>Steps of Fireball left: goes through bricks without bouncing.</summary>
     public int Fire { get; set; }
 
+    /// <summary>Steps of Storm left: lightning crackles off the ball and strikes bricks in reach.</summary>
+    public int Storm { get; set; }
+
+    /// <summary>Steps until the storm can strike again.</summary>
+    public int StormCooldown { get; set; }
+
+    /// <summary>Steps the current strike stays locked on its brick.</summary>
+    public int StormHold { get; set; }
+
+    /// <summary>Where the current strike is locked on.</summary>
+    public (float X, float Y) StormTarget { get; set; }
+
+    /// <summary>The lightning riding the ball while Storm lasts.</summary>
+    public RadialLightning? Crackle { get; set; }
+
     /// <summary>Smashed off a paddle: the next brick it breaks scores double.</summary>
     public bool Smash { get; set; }
 
@@ -37,7 +52,7 @@ public class Ball
     {
         var ball = new Ball
         {
-            X = X, Y = Y, Speed = Speed, Owner = Owner, Combo = Combo, Fire = Fire,
+            X = X, Y = Y, Speed = Speed, Owner = Owner, Combo = Combo, Fire = Fire, Storm = Storm,
             Dx = MathF.Sin(angle) * Speed,
             Dy = -MathF.Abs(MathF.Cos(angle) * Speed),
         };

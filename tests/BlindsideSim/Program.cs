@@ -126,7 +126,7 @@ m.Press(m.One, Buttons.Yellow);
 Check(one.TorchOn, "…and back on");
 
 // Gadgets: walk onto a pad to pick one up; Red uses it.
-foreach (var kind in new[] { Gadget.Sonar, Gadget.Flare, Gadget.Decoy })
+foreach (var kind in new[] { Gadget.Sonar, Gadget.Flare, Gadget.Decoy, Gadget.Static })
 {
     m = Match.Ready(3);
     one = m.Game.Players[0];
@@ -143,9 +143,37 @@ foreach (var kind in new[] { Gadget.Sonar, Gadget.Flare, Gadget.Decoy })
     if (kind == Gadget.Sonar) Check(one.SonarSees > 0 && two.Warned > 0, "Sonar shows you the other robot and warns them");
     if (kind == Gadget.Flare) Check(m.Game.Flares.Count == 1, "A flare is thrown");
     if (kind == Gadget.Decoy) Check(m.Game.Decoys.Count == 1, "A decoy appears");
+    if (kind == Gadget.Static) Check(one.Charge > 0, "Static starts crackling");
     m.Frame(10);
     m.Snap(snapDir, $"gadget-{kind}");
 }
+// Static: close and in sight, a bolt snaps onto the other robot, who sees you light up; it wears off.
+m = Match.Ready(3);
+one = m.Game.Players[0];
+two = m.Game.Players[1];
+m.FaceOff();
+one.TorchOn = two.TorchOn = false; // only the lightning lights anything
+m.Frame(4);
+int darkView = m.Brightness(0, 28);
+one.Gadget = Gadget.Static;
+m.Press(m.One, Buttons.Red);
+Check(one.Charge > 0 && one.Zapping && two.Warned > 0, "Static snaps onto a robot in reach, and warns it");
+m.Frame(2);
+int charged = m.Brightness(0, 28);
+m.Snap(snapDir, "static-faceoff");
+Check(charged > darkView * 2 + 5, $"Player 2 sees player 1 crackle and light up ({darkView} dark, {charged} charged)");
+m.Frame(BlindsideGame.TickRate * 3);
+Check(one.Charge == 0 && !one.Zapping, "Static wears off");
+// Out of reach: it still lights you up, but nothing is zapped.
+m = Match.Ready(3);
+one = m.Game.Players[0];
+two = m.Game.Players[1];
+Match.Set(one, m.Game.Maze.Spawns[0].X + 0.5, m.Game.Maze.Spawns[0].Y + 0.5, 0);
+Match.Set(two, m.Game.Maze.Spawns[1].X + 0.5, m.Game.Maze.Spawns[1].Y + 0.5, 0);
+one.Gadget = Gadget.Static;
+m.Press(m.One, Buttons.Red);
+Check(one.Charge > 0 && !one.Zapping, "Out of reach, Static zaps nothing");
+
 // A decoy can be tagged, but scores nothing.
 m = Match.Ready(3);
 one = m.Game.Players[0];

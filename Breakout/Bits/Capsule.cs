@@ -10,6 +10,7 @@ public enum PowerUpKind
     Catch,
     Fire,
     Zap,
+    Storm,
     Shrink, // Keep last: gems drop anything but the last kind.
 }
 
@@ -41,6 +42,7 @@ public class Capsule
         PowerUpKind.Catch => Color.FromArgb(255, 196, 0),
         PowerUpKind.Fire => Color.FromArgb(255, 138, 31),
         PowerUpKind.Zap => Color.FromArgb(215, 225, 255),
+        PowerUpKind.Storm => Color.FromArgb(70, 120, 255),
         _ => Color.FromArgb(180, 107, 255),
     };
 
@@ -52,6 +54,7 @@ public class Capsule
         PowerUpKind.Catch => "CATCH",
         PowerUpKind.Fire => "FIRE",
         PowerUpKind.Zap => "ZAP",
+        PowerUpKind.Storm => "STORM",
         _ => "SHRINK",
     };
 }

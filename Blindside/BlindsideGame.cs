@@ -30,7 +30,8 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
     private const double Assist = 0.13;     // radians either side of the crosshair a tag still lands
     private const double TagRange = 9;
     private const double HitStopTime = 0.15, CelebrationTime = 3;
-    private static readonly Gadget[] Gadgets = { Gadget.Sonar, Gadget.Flare, Gadget.Decoy };
+    private static readonly Gadget[] Gadgets = { Gadget.Sonar, Gadget.Flare, Gadget.Decoy, Gadget.Static };
+    public const double StaticTime = 2.5, StaticReach = 3.5;
 
     private readonly Func<double> milliseconds;
     private readonly Random rng;
@@ -187,6 +188,7 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
         foreach (var pad in Pads)
             if (pad.Wait > 0 && (pad.Wait -= Step) <= 0)
                 pad.Kind = Gadgets[rng.Next(Gadgets.Length)];
+        Discharge();
         MoveFlares();
         MoveDecoys();
         MoveParticles();
@@ -417,9 +419,44 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
             case Gadget.Decoy:
                 Decoys.Add(new Decoy { X = p.X, Y = p.Y, Angle = p.Angle, Life = 8, Owner = p.Index });
                 break;
+            case Gadget.Static:
+                p.Charge = StaticTime;
+                p.Shake = Math.Max(p.Shake, 0.12);
+                Burst(p.X, p.Y, 0.5, GadgetColor(Gadget.Static), 12, 1.6);
+                break;
         }
         p.Gadget = Gadget.None;
         p.NewGadget = 0;
+    }
+
+    // Static: the charged robot crackles, and a bolt snaps onto the other robot while it's in reach
+    // and in sight. The lightning is drawn by each view; here it only steps on. It uses the storm's
+    // dice, so mazes and pads come out the same either way.
+    private void Discharge()
+    {
+        foreach (var p in Players)
+        {
+            if (p.Dead || p.Charge <= 0)
+            {
+                if (p.Dead) p.Charge = 0;
+                p.SelfCrackle = p.SeenCrackle = null;
+                p.Zapping = false;
+                continue;
+            }
+            p.SelfCrackle ??= new RadialLightning(32, 32, 15, 6, stormRng.Next()) { Forks = 2 };
+            p.SeenCrackle ??= new RadialLightning(32, 32, 9, 6, stormRng.Next()) { Forks = 1 };
+            p.SelfCrackle.Update();
+            p.SeenCrackle.Update();
+            var o = Other(p);
+            bool zap = !o.Dead && Distance(p.X, p.Y, o.X, o.Y) <= StaticReach && LineOfSight(p.X, p.Y, o.X, o.Y);
+            if (zap && !p.Zapping)
+            {
+                o.Shake = Math.Max(o.Shake, 0.15);
+                o.Warned = Math.Max(o.Warned, 1);
+                Burst(o.X, o.Y, 0.5, GadgetColor(Gadget.Static), 10, 1.2);
+            }
+            p.Zapping = zap;
+        }
     }
 
     private void Respawn(Player p)
@@ -555,6 +592,8 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
             if (p.Dead) continue;
             if (p.TorchOn) Light.Cone(p.Index, p.X, p.Y, p.Angle, Torch.Range, 1);
             if (p.Flash > 0) Light.Omni(p.Index, p.X, p.Y, 3.2, 1.3 * p.Flash / 0.12);
+            // Static lights the walls round you for everyone: you find them, but they see you.
+            if (p.Charge > 0) Light.Omni(Lighting.Shared, p.X, p.Y, 3.4, 0.55 + 0.45 * Math.Abs(Math.Sin(Clock * 41 + p.Index)));
         }
         foreach (var f in Flares)
             Light.Omni(Lighting.Shared, f.X, f.Y, 4.2, (0.75 + 0.25 * Math.Sin(Clock * 23 + f.X * 7)) * Math.Min(1, f.Life / 1.5));
@@ -589,6 +628,7 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
         Gadget.Sonar => Color.FromArgb(92, 255, 138),
         Gadget.Flare => Color.FromArgb(255, 110, 50),
         Gadget.Decoy => Color.FromArgb(185, 140, 255),
+        Gadget.Static => Color.FromArgb(90, 140, 255),
         _ => Color.Black,
     };
 

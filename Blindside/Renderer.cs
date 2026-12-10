@@ -39,6 +39,7 @@ internal sealed class Renderer
         [Gadget.Sonar] = new[] { ".xxx.", "x...x", "x.x.x", "x...x", ".xxx." },
         [Gadget.Flare] = new[] { "..x..", ".xx..", ".xxx.", "xxxxx", ".xxx." },
         [Gadget.Decoy] = new[] { ".xxx.", "xxxxx", "x.x.x", "xxxxx", "x.x.x" },
+        [Gadget.Static] = new[] { "..xx.", ".xx..", "xxxxx", "..xx.", ".xx.." },
     };
     private static readonly string[] Gun = { "..wcw..", "..ccc..", ".ccccc.", ".cdddc.", "ccdddcc", "ccdddcc" };
 
@@ -71,10 +72,12 @@ internal sealed class Renderer
             DrawBolt();
             DrawThings();
             DrawGlare();
+            DrawFoeStatic();
             if (!me.Dead)
             {
                 DrawTracer();
                 DrawGun();
+                DrawOwnStatic();
                 DrawCrosshair();
             }
             DrawSonar();
@@ -210,6 +213,53 @@ internal sealed class Renderer
     private void DrawBolt()
     {
         if (game.Bolt is { } bolt) bolt.Draw(new CeilingCanvas(this));
+    }
+
+    // The other robot's Static: lightning erupts from it where it stands, shrinking with distance;
+    // if it has you, one bolt reaches out of the screen towards you.
+    private void DrawFoeStatic()
+    {
+        if (foe.Dead || foe.Charge <= 0 || foe.SeenCrackle is not { } crackle) return;
+        if (!Project(foe.X, foe.Y, 0.45, out double sx, out double sy, out double f)) return;
+        int ix = (int)sx;
+        if (ix >= 0 && ix < W && depth[ix] < f - 0.3) return; // behind a wall: only its light gets through
+        crackle.Radius = (float)Math.Clamp(11 / f, 3, 14);
+        if (foe.Zapping) crackle.Touch((float)(W / 2.0 - sx + 32), (float)(ViewH + 2 - sy + 32));
+        else crackle.Release();
+        crackle.Draw(new ViewCanvas(this, (int)Math.Round(sx) - 32, (int)Math.Round(sy) - 32));
+    }
+
+    // Your own Static crackles up out of the gun; while it has the other robot, a bolt holds on it.
+    private void DrawOwnStatic()
+    {
+        if (me.Charge <= 0 || me.SelfCrackle is not { } crackle) return;
+        int ox = W / 2, oy = ViewH - Gun.Length - 1;
+        if (me.Zapping && Project(foe.X, foe.Y, 0.45, out double tx, out double ty, out _))
+            crackle.Touch((float)(tx - ox + 32), (float)(ty - oy + 32));
+        else crackle.Release();
+        crackle.Draw(new ViewCanvas(this, ox - 32, oy - 32));
+    }
+
+    // Lightning drawn round a local origin of (32, 32), shifted into the view and clipped to it.
+    private sealed class ViewCanvas : IDisplay
+    {
+        private readonly Renderer r;
+        private readonly int dx, dy;
+        public ViewCanvas(Renderer r, int dx, int dy) => (this.r, this.dx, this.dy) = (r, dx, dy);
+        public int Width => 64;
+        public int Height => 64;
+        public void SetPixel(int x, int y, Color color)
+        {
+            x += dx;
+            y += dy;
+            if (x < 0 || x >= W || y < 0 || y >= ViewH) return;
+            r.Set(x, y, color);
+        }
+        public void Clear() { }
+        public void Update(int? frameIntervalMs) { }
+        public void DrawCircle(int x, int y, int radius, Color color, Color? fillColor = null) => throw new NotSupportedException();
+        public void DrawLine(int x0, int y0, int x1, int y1, Color color) => throw new NotSupportedException();
+        public void DrawRectangle(int x, int y, int width, int height, Color color, Color? fillColor = null) => throw new NotSupportedException();
     }
 
     private sealed class CeilingCanvas : IDisplay
