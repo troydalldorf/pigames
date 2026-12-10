@@ -33,7 +33,7 @@ public partial class ThreadlightGame
         public int Color;
     }
 
-    private static readonly int[] Stone = { 0xd8a868, 0x5cc0ae, 0xd0644a, 0x9a9ef0 };
+    private static readonly int[] Stone = { 0xd8a868, 0x5cc0ae, 0x82b25a, 0x9a9ef0 };
     private const int Floor = 0x3a2a1c, ThreadCol = 0xff4a36, Bead = 0xffd0a0, Ember = 0xffae34, EmberHot = 0xfff0b0;
     private const int Lamp = 0xffe6a8, LampEdge = 0xffb050, GateCol = 0x52f0ff, GateShut = 0x3a9ab0;
     private const int Eye = 0xff2a14, EyeHot = 0xff8a30, Body = 0x9a2418, FlareCol = 0xfff0c8;
