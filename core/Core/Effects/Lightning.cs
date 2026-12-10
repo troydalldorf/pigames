@@ -60,6 +60,9 @@ public class Lightning : IGameElement
     /// <summary>The halo around the core and the colour of the forks.</summary>
     public Color GlowColor { get; set; } = Color.FromArgb(90, 130, 255);
 
+    /// <summary>Only draw inside this rectangle (a board, a panel); null draws anywhere on screen.</summary>
+    public Rectangle? Clip { get; set; }
+
     /// <summary>Draw the halo beside the core. Turn off for thin bolts in busy scenes.</summary>
     public bool Glow { get; set; } = true;
 
@@ -167,9 +170,10 @@ public class Lightning : IGameElement
         if (!coreSet.Contains((x, y))) Plot(display, x, y, color);
     }
 
-    private static void Plot(IDisplay display, int x, int y, Color color)
+    private void Plot(IDisplay display, int x, int y, Color color)
     {
         if (x < 0 || y < 0 || x >= display.Width || y >= display.Height) return;
+        if (Clip is { } c && !c.Contains(x, y)) return;
         display.SetPixel(x, y, color);
     }
 
