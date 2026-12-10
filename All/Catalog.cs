@@ -4,6 +4,7 @@ using Blackjack;
 using Blindside;
 using Blitz;
 using BomberMan;
+using Boomtown;
 using Breakout;
 using Brinepop;
 using CardSharp;
@@ -26,6 +27,7 @@ using Minesweeper;
 using MoonbootMechanic;
 using Othello;
 using Recall;
+using Rivetrun;
 using PacMan;
 using PacificWings;
 using Poker;
@@ -128,6 +130,7 @@ public static class Catalog
         Game("Cinderdeep", Shelf.Platform, M("1P", () => new CinderdeepGame()), M("RACE", () => new CinderdeepGame(CinderdeepMode.Race))),
         Game("Scaffold", Shelf.Platform, M("1P", () => new ScaffoldGame()), M("2P", () => new ScaffoldGame(versus: true))),
         Game("Skyspring", Shelf.Platform, M("1P", () => new SkyspringGame()), M("2P", () => new SkyspringGame(SkyspringMode.Duel))),
+        Game("Rivetrun", Shelf.Platform, M("1P", () => new RivetrunGame())),
 
         Game("Breakout", Shelf.BatAndBall, M("1P", () => new BreakoutGame(BreakoutMode.Solo)), M("2P", () => new BreakoutGame(BreakoutMode.Versus)), M("CO-OP", () => new BreakoutGame(BreakoutMode.Coop))),
         Game("Pulse Pong", Shelf.BatAndBall, M("2P", () => new PongPlayableGame())),
@@ -147,11 +150,12 @@ public static class Catalog
         Game("Tetris", Shelf.Puzzle, M("1P", () => new TetrisGame()), M("BLITZ", () => new TetrisGame(TetrisMode.Blitz)), M("2P", () => new DuoTetrisGame())),
         Game("Stacker", Shelf.Puzzle, M("1P", () => new StackerGame()), M("2P", () => new StackerGame(StackerMode.Duel))),
         Game("Mine Sweeper", Shelf.Puzzle, M("1P", () => new MinesweeperGame()), M("2P", () => new MinesweeperGame(MinesweeperMode.Hunt))),
-        Game("Master Mind", Shelf.Puzzle, M("1P", () => new Mastermind.MastermindGame(fonts)), M("2P", () => new Mastermind.DuoMastermindGame(fonts))),
+        Game("Master Mind", Shelf.Puzzle, M("1P", () => new Mastermind.MastermindGame()), M("2P", () => new Mastermind.MastermindGame(players: 2))),
         Game("Pairs", Shelf.Puzzle, M("1P", () => new PairsGame()), M("CPU", () => new PairsGame(PairsMode.VsComputer)), M("2P", () => new PairsGame(PairsMode.Versus))),
         Game("Echo", Shelf.Puzzle, M("1P", () => new EchoGame()), M("2P", () => new EchoGame(EchoMode.Chain))),
         Game("Glimpse", Shelf.Puzzle, M("1P", () => new GlimpseGame()), M("2P", () => new GlimpseGame(GlimpseMode.Race))),
 
+        Game("Boomtown", Shelf.Tabletop, M("1P", () => new BoomtownGame(BoomtownMode.VsComputer)), M("2P", () => new BoomtownGame())),
         Game("Chess", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Classic1P)), M("2P", () => new ChessGame(ChessMode.Classic2P)),
             M("MATE", () => new MateRushGame())),
         Game("Chess Rush", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Rush1P)), M("2P", () => new ChessGame(ChessMode.Rush2P))),

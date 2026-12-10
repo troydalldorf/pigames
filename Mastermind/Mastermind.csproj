@@ -7,6 +7,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+      <InternalsVisibleTo Include="MastermindSim" />
       <ProjectReference Include="..\core\Core\Core.csproj" />
     </ItemGroup>
 
