@@ -30,7 +30,7 @@
       <ProjectReference Include="..\LunarLander\LunarLander.csproj" />
       <ProjectReference Include="..\Mastermind\Mastermind.csproj" />
       <ProjectReference Include="..\Maze\Maze.csproj" />
-      <ProjectReference Include="..\MemoryCard\MemoryCard.csproj" />
+      <ProjectReference Include="..\Recall\Recall.csproj" />
       <ProjectReference Include="..\MetroRush\MetroRush.csproj" />
       <ProjectReference Include="..\Minesweeper\Minesweeper.csproj" />
       <ProjectReference Include="..\MoonbootMechanic\MoonbootMechanic.csproj" />

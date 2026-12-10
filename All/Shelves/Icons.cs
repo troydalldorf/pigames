@@ -572,7 +572,7 @@ public static class Icons
                 g.S(19, 4 + r * 5, r < 1 ? "#ffffff" : "#3a3449");
             }
         },
-        ["Memory"] = (g, t) =>
+        ["Pairs"] = (g, t) =>
         {
             var up = F(t / 1.2) % 4;
             var cards = new[] { (1, 1), (13, 1), (1, 13), (13, 13) };
@@ -590,6 +590,31 @@ public static class Icons
                     g.R(x, y, 10, 10, "#3b4cca"); g.B(x + 1, y + 1, 8, 8, "#6a7aff");
                 }
             }
+        },
+
+        ["Echo"] = (g, t) =>
+        {
+            string[] on = { "#ff2a1a", "#ffd000", "#18e040", "#1a6cff" };
+            string[] off = { "#3a0c08", "#3a3000", "#06361a", "#081c40" };
+            var lit = new[] { 0, 3, 1, 1, 2, 0 }[F(t * 2.5) % 6];
+            for (var i = 0; i < 4; i++)
+            {
+                int x = i % 2 * 13, y = i / 2 * 13;
+                g.R(x, y, 11, 11, i == lit ? on[i] : off[i]);
+            }
+            g.R(9, 9, 6, 6, "#000000");
+        },
+        ["Glimpse"] = (g, t) =>
+        {
+            var showing = F(t / 1.1) % 2 == 0;
+            var cells = new[] { 1, 7, 8, 12, 18, 23 };
+            for (var c = 0; c < 25; c++)
+            {
+                var col = showing && cells.Contains(c) ? "#ffc400" : "#141c2c";
+                g.R(c % 5 * 5, c / 5 * 5, 4, 4, col);
+            }
+            var cur = new[] { 6, 7, 12, 13 }[F(t * 3) % 4];
+            if (!showing) g.B(cur % 5 * 5, cur / 5 * 5, 4, 4, "#ffffff");
         },
 
         // ---- Tabletop

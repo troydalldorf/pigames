@@ -21,10 +21,10 @@ using Lanternfall;
 using Loosestone;
 using Skyspring;
 using LunarLander;
-using MemoryCard;
 using Minesweeper;
 using MoonbootMechanic;
 using Othello;
+using Recall;
 using PacMan;
 using PacificWings;
 using Pong;
@@ -118,7 +118,9 @@ public static class Catalog
         Game("Stacker", Shelf.Puzzle, M("1P", () => new StackerGame()), M("2P", () => new StackerGame(StackerMode.Duel))),
         Game("Mine Sweeper", Shelf.Puzzle, M("1P", () => new MinesweeperGame(fonts))),
         Game("Master Mind", Shelf.Puzzle, M("1P", () => new Mastermind.MastermindGame(fonts)), M("2P", () => new Mastermind.DuoMastermindGame(fonts))),
-        Game("Memory", Shelf.Puzzle, M("1P", () => new MemoryCardGame())),
+        Game("Pairs", Shelf.Puzzle, M("1P", () => new PairsGame()), M("CPU", () => new PairsGame(PairsMode.VsComputer)), M("2P", () => new PairsGame(PairsMode.Versus))),
+        Game("Echo", Shelf.Puzzle, M("1P", () => new EchoGame()), M("2P", () => new EchoGame(EchoMode.Chain))),
+        Game("Glimpse", Shelf.Puzzle, M("1P", () => new GlimpseGame()), M("2P", () => new GlimpseGame(GlimpseMode.Race))),
 
         Game("Chess", Shelf.Tabletop, M("2P", () => new ChessGame())),
         Game("Checkers", Shelf.Tabletop, M("1P", () => new CheckersGame(CheckersMode.VsComputer)), M("2P", () => new CheckersGame())),
