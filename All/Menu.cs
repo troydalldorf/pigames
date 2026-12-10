@@ -25,6 +25,7 @@ using PacificWings;
 using Pitstop;
 using Pong;
 using RallyX;
+using RicochetTanks;
 using RootBeerTapper;
 using Round42;
 using Snake;
@@ -109,6 +110,7 @@ public class Menu : IPlayableGameElement
             new("Pacific Wings 1P", () => new PacificWingsGame(fontFactory)),
             new("Pitstop 1P", () => new PitstopGame()),
             new("Rally-X 1P", () => new RallyXGame()),
+            new("Ricochet Tanks 2P", () => new RicochetTanksGame()),
             new("Root Beer Tapper", () => new RootBeerTapperGame()),
             new("Round 42 1P", () => new Round42Game()),
             new("Snake 1P", () => new SnakePlayableGame()),
