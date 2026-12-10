@@ -1,151 +1,146 @@
 using System.Drawing;
 using Core;
-using Core.Display;
-using Core.Display.Sprites;
-using Core.Inputs;
+using Core.Effects;
 
 namespace ConnectFour;
 
-public class ConnectFourGame : IDuoPlayableGameElement
+public partial class ConnectFourGame : IDuoPlayableGameElement, IOwnButtonLights
 {
-    private readonly Player[,] grid;
-    private Player currentPlayer;
-    private int selectedColumn;
-    private const int Rows = 6;
-    private const int Columns = 7;
-    private const int CellSize = 8;
-    private readonly SpriteAnimation gridPieces;
-    private readonly SpriteAnimation dropPieces;
+    private enum Phase { Aim, Drop, Bounce, Result }
+    private const int CellSize = 8, BoardTop = 9, BoardLeft = 4;
+    private const int ResultFrames = 75;
+    private readonly Board board = new();
+    private readonly List<Point[]> winningLines = new();
+    private readonly Particles sparks = new(0.12f, 48);
+    private readonly bool solo;
+    private readonly bool[] greenHeld = new bool[2];
+    private readonly bool?[] greenLight = new bool?[2];
+    private Disc turn = Disc.Red;
+    private Phase phase;
+    private int column = Board.Columns / 2;
+    private int heldDirection, nextRepeat, frame, phaseFrame, blockedUntil;
+    private int threats, cpuColumn;
+    private int discY, speed;
+    private Point lastDrop;
+    private GameOverState result;
 
-    public ConnectFourGame()
+    public ConnectFourGame() : this(false) { }
+    public ConnectFourGame(bool solo) => this.solo = solo;
+    public GameOverState State { get; private set; }
+
+    public void HandleInput(IPlayerConsole console) => ReadSeat(console, Disc.Red);
+    public void Handle2PInput(IPlayerConsole console) => ReadSeat(console, Disc.Blue);
+
+    private void ReadSeat(IPlayerConsole console, Disc seat)
     {
-        grid = new Player[Rows, Columns];
-        currentPlayer = Player.Red;
-        selectedColumn = 0;
-        State = GameOverState.None;
-        var image = SpriteImage.FromResource("c4.png");
-        gridPieces = image.GetSpriteAnimation(1, 1, 8, 8, 3, 1);
-        image = SpriteImage.FromResource("c4.png", new Point(1, 1));
-        dropPieces = image.GetSpriteAnimation(1, 1, 8, 8, 3, 1);
-    }
-
-    public void HandleInput(IPlayerConsole player1Console)
-    {
-        if (currentPlayer == Player.Blue) return;
-        HandleInputInternal(player1Console);
-    }
-
-    public void Handle2PInput(IPlayerConsole player2Console)
-    {
-        if (currentPlayer == Player.Red) return;
-        HandleInputInternal(new PlayerConsoleInversionDecorator(player2Console));
-    }
-
-    private void HandleInputInternal(IPlayerConsole playerConsole)
-    {
-        var joystick = playerConsole.ReadJoystick();
-        if (joystick.HasFlag(JoystickDirection.Left) && selectedColumn > 0)
-            selectedColumn--;
-        if (joystick.HasFlag(JoystickDirection.Right) && selectedColumn < Columns - 1)
-            selectedColumn++;
-
-        if (playerConsole.ReadButtons().HasFlag(Buttons.Green))
+        int index = (int)seat - 1;
+        bool human = seat == Disc.Red || !solo;
+        bool aiming = human && seat == turn && phase == Phase.Aim;
+        if (human)
         {
-            if (TryDropDisk(selectedColumn))
+            bool green = console.ReadButtons().IsGreenPushed();
+            bool pressed = green && !greenHeld[index];
+            greenHeld[index] = green;
+            if (aiming)
             {
-                if (CheckForWin(currentPlayer))
-                {
-                    State = currentPlayer == Player.Red ? GameOverState.Player1Wins : GameOverState.Player2Wins;
-                    return;
-                }
-
-                currentPlayer = currentPlayer ==Player.Red ? Player.Blue : Player.Red;
+                var stick = console.ReadJoystick();
+                int direction = (stick.IsRight() ? 1 : 0) - (stick.IsLeft() ? 1 : 0);
+                MoveCursor(seat == Disc.Red ? direction : -direction);
+                if (pressed) StartDrop();
             }
         }
+
+        bool light = aiming && phase == Phase.Aim && board.LandingRow(column) >= 0;
+        if (greenLight[index] != light || frame % 30 == 0)
+        {
+            console.LightButtons(false, light, false, false);
+            greenLight[index] = light;
+        }
+    }
+
+    private void MoveCursor(int direction)
+    {
+        if (direction != 0 && (direction != heldDirection || frame >= nextRepeat))
+        {
+            column = Math.Clamp(column + direction, 0, Board.Columns - 1);
+            nextRepeat = frame + (direction == heldDirection ? 3 : 8);
+            blockedUntil = 0;
+        }
+        heldDirection = direction;
+    }
+
+    private void StartDrop()
+    {
+        int row = board.LandingRow(column);
+        if (row < 0)
+        {
+            blockedUntil = frame + 15;
+            return;
+        }
+        lastDrop = new Point(column, row);
+        discY = 0;
+        speed = 0;
+        phase = Phase.Drop;
+        phaseFrame = 0;
     }
 
     public void Update()
     {
-    }
-
-    public void Draw(IDisplay display)
-    {
-        const int xOffset = 4;
-        const int yOffset = 12;
-        for (var y = 0; y < Rows; y++)
+        frame++;
+        phaseFrame++;
+        sparks.Update();
+        switch (phase)
         {
-            for (var x = 0; x < Columns; x++)
-                gridPieces.Draw(display, xOffset + x * CellSize, yOffset + y * CellSize, (int)grid[y, x]);
-        }
-
-        // Draw the current player's disk above the board
-        var diskX = xOffset + selectedColumn * CellSize;
-        const int diskY = yOffset - CellSize-1;
-        dropPieces.Draw(display, diskX, diskY, (int)currentPlayer);
-    }
-
-    public GameOverState State { get; private set; }
-
-    private bool TryDropDisk(int column)
-    {
-        for (var row = Rows - 1; row >= 0; row--)
-        {
-            if (grid[row, column] != Player.Empty) continue;
-            grid[row, column] = currentPlayer;
-            return true;
-        }
-
-        return false;
-    }
-
-    private bool CheckForWin(Player player)
-    {
-        for (var y = 0; y < Rows; y++)
-        {
-            for (var x = 0; x < Columns; x++)
-            {
-                if (grid[y, x] == player &&
-                    (CheckForWinDirection(x, y, 1, 0, player) ||
-                     CheckForWinDirection(x, y, 0, 1, player) ||
-                     CheckForWinDirection(x, y, 1, 1, player) ||
-                     CheckForWinDirection(x, y, 1, -1, player)))
+            case Phase.Aim when solo && turn == Disc.Blue:
+                if (phaseFrame == 6) cpuColumn = Computer.ChooseColumn(board);
+                if (phaseFrame >= 9 && phaseFrame % 3 == 0)
                 {
-                    return true;
+                    if (column == cpuColumn) StartDrop();
+                    else column += Math.Sign(cpuColumn - column);
                 }
-            }
+                break;
+            case Phase.Drop:
+                int floor = BoardTop + lastDrop.Y * CellSize;
+                discY = Math.Min(floor, discY + ++speed);
+                if (discY == floor)
+                {
+                    board.Drop(column, turn);
+                    int x = BoardLeft + column * CellSize + 3;
+                    sparks.Add(x - 2, floor + 5, -0.8f, -0.9f, Ink(turn), 6);
+                    sparks.Add(x + 3, floor + 5, 0.8f, -0.9f, Ink(turn), 6);
+                    phase = Phase.Bounce;
+                    phaseFrame = 0;
+                }
+                break;
+            case Phase.Bounce when phaseFrame >= 4:
+                FinishDrop();
+                break;
+            case Phase.Result:
+                if (phaseFrame >= ResultFrames) State = result;
+                break;
         }
-
-        return false;
     }
 
-    private bool CheckForWinDirection(int x, int y, int dx, int dy, Player player)
+    private void FinishDrop()
     {
-        var count = 0;
+        phaseFrame = 0;
+        if (board.CompletesFour(lastDrop, turn, winningLines))
+            result = turn == Disc.Red ? GameOverState.Player1Wins : GameOverState.Player2Wins;
+        else if (board.Moves == Board.Rows * Board.Columns)
+            result = GameOverState.Draw;
 
-        while (x >= 0 && x < Columns && y >= 0 && y < Rows)
+        if (result != GameOverState.None)
         {
-            if (grid[y, x] == player)
-            {
-                count++;
-                if (count == 4)
-                    return true;
-            }
-            else
-            {
-                count = 0;
-            }
-
-            x += dx;
-            y += dy;
+            phase = Phase.Result;
+            foreach (var cell in winningLines.SelectMany(line => line).Distinct())
+                sparks.Burst(BoardLeft + cell.X * CellSize + 2, BoardTop + cell.Y * CellSize, 3, 2, Gold, 3);
+            return;
         }
 
-        return false;
-    }
-
-    private enum Player
-    {
-        Empty = 0,
-        Blue  = 1,
-        Red   = 2
+        threats = board.WinningDrops(turn);
+        turn = Board.Rival(turn);
+        heldDirection = 0;
+        blockedUntil = 0;
+        phase = Phase.Aim;
     }
 }

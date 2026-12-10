@@ -7,11 +7,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <None Remove="c4.png" />
-      <EmbeddedResource Include="c4.png" />
-    </ItemGroup>
-
-    <ItemGroup>
       <ProjectReference Include="..\core\Core\Core.csproj" />
     </ItemGroup>
 
