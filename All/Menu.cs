@@ -96,7 +96,8 @@ public class Menu : IPlayableGameElement
             new("Stacker 2P", () => new StackerGame2P(), 75),
             new("Tic Tac Toe 2P", () => new TicTacToeGame(fontFactory)),
             new("Tetris 1P", () => new TetrisGame()),
-            new("Tetris 2P", () => new DuoTetrisGame(fontFactory)),
+            new("Tetris Blitz", () => new TetrisGame(TetrisMode.Blitz)),
+            new("Tetris 2P", () => new DuoTetrisGame()),
         };
     }
 

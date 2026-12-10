@@ -82,7 +82,7 @@ void Run(TetrisBoard b, BoardInput input, int steps = 1)
 // Speed: game steps follow the clock, not the frame count.
 {
     double clock = 0;
-    var game = new TetrisGame(() => clock);
+    var game = new TetrisGame(TetrisMode.Marathon, () => clock);
     for (var i = 0; i < 30; i++) { clock += 33.3; game.Update(); }
     var at33 = game.Steps;
     for (var i = 0; i < 15; i++) { clock += 66.6; game.Update(); }
@@ -113,14 +113,155 @@ void Run(TetrisBoard b, BoardInput input, int steps = 1)
     Check(drawn == 1 && !image.Active, "a streak is one rectangle, gone after its life");
 }
 
+// Rubble: what clears send, cancelling, and rubble rising when a piece clears nothing.
+{
+    Check(TetrisBoard.AttackFor(1, false, false, 0, false) == 0 && TetrisBoard.AttackFor(2, false, false, 0, false) == 1
+          && TetrisBoard.AttackFor(4, false, false, 0, false) == 4 && TetrisBoard.AttackFor(2, true, false, 0, false) == 4,
+        "attack: single 0, double 1, quad 4, T-spin double 4");
+    Check(TetrisBoard.AttackFor(4, false, true, 0, false) == 5 && TetrisBoard.AttackFor(1, false, false, 2, false) == 1
+          && TetrisBoard.AttackFor(1, false, false, 6, false) == 3 && TetrisBoard.AttackFor(1, false, false, 0, true) == 6,
+        "attack: +1 back-to-back, +1 for a 3-clear combo, +3 for 7, +6 perfect");
+
+    var b = BoardStartingWith(0);
+    b.QueueGarbage(3);
+    for (var x = 0; x < 10; x++) if (x < 3 || x > 6) b.Cells[19, x] = Pieces.Garbage;
+    b.Cells[18, 0] = Pieces.Garbage; // Left behind after the single, so the next piece can't clear.
+    Run(b, new BoardInput { HardDrop = true });
+    var events = b.TakeEvents();
+    Check(b.IncomingGarbage == 3 && !events.OfType<GarbageSent>().Any(), "a single sends nothing and cancels nothing");
+    Run(b, new BoardInput(), TetrisBoard.ClearSteps);
+    var stackBefore = b.StackTop;
+    Run(b, new BoardInput { HardDrop = true });
+    events = b.TakeEvents();
+    var landed = events.OfType<GarbageLanded>().SingleOrDefault();
+    var holes = Enumerable.Range(0, 10).Count(x => b.Cells[19, x] == 0);
+    Check(landed is { Rows: 3 } && b.IncomingGarbage == 0 && holes == 1,
+        $"placing a piece without clearing raises the 3 waiting rows, each with one gap (stack top {stackBefore} -> {b.StackTop})");
+
+    var c = BoardStartingWith(0);
+    c.QueueGarbage(2);
+    for (var y = 16; y < 20; y++) for (var x = 1; x < 10; x++) c.Cells[y, x] = Pieces.Garbage;
+    c.Cells[15, 9] = Pieces.Garbage; // Something left over, so it isn't a perfect clear.
+    Run(c, new BoardInput { RotateClockwise = true });
+    for (var i = 0; i < 14; i++) Run(c, new BoardInput { Left = i % 2 == 0 });
+    Run(c, new BoardInput { HardDrop = true });
+    events = c.TakeEvents();
+    var cleared = events.OfType<LinesCleared>().SingleOrDefault();
+    var sent = events.OfType<GarbageSent>().SingleOrDefault();
+    Check(cleared is { Count: 4 } && c.IncomingGarbage == 0 && sent is { Rows: 2 },
+        $"a quad cancels the 2 waiting rows and sends the other 2 ({cleared?.Count} lines, sent {sent?.Rows})");
+
+    var d = BoardStartingWith(0);
+    for (var y = 2; y < 20; y++) for (var x = 0; x < 9; x++) d.Cells[y, x] = (x + y) % 3 == 0 ? 0 : Pieces.Garbage;
+    d.QueueGarbage(8);
+    Run(d, new BoardInput { HardDrop = true });
+    Check(d.IsToppedOut, "rubble that pushes the stack off the top tops out");
+}
+
+// Player 2's display is turned round: a rectangle lands at the mirrored spot, the same size.
+{
+    var display = new RecordingDisplay();
+    new RotatedDisplay(display).DrawRectangle(1, 8, 3, 3, Color.Red);
+    new RotatedDisplay(display).SetPixel(0, 0, Color.Red);
+    Check(display.Rects.Single() == (60, 53, 3, 3) && display.Pixels.Single() == (63, 63),
+        $"a rotated 3x3 at (1,8) covers (60..62, 53..55); (0,0) becomes (63,63) ({display.Rects.Single()})");
+}
+
+// Flung particles arrive and call back once.
+{
+    var particles = new Core.Effects.Particles();
+    var arrived = 0;
+    particles.Fling(5, 40, 58, 5, Color.Red, 12, () => arrived++);
+    for (var i = 0; i < 100; i++) particles.Update();
+    Check(arrived == 1 && !particles.Flinging, "a fling arrives and calls back exactly once");
+}
+
+// Blitz ends after two minutes, with a score.
+{
+    var clock = 0.0;
+    var game = new TetrisGame(TetrisMode.Blitz, () => clock, new Random(7));
+    var pilot = new Autopilot(() => game.Board, new Random(8));
+    var display = new CheckingDisplay();
+    var frames = 0;
+    while (game.State == GameOverState.None && frames < 10 * 60 * 30)
+    {
+        clock += 33;
+        game.HandleInput(pilot);
+        game.Update();
+        game.Draw(display);
+        frames++;
+    }
+    var minutes = frames * 33 / 1000.0 / 60;
+    Console.WriteLine($"     blitz: ended after {minutes:0.00} min, {game.Board.Lines} lines, score {game.Board.Score}");
+    Check(game.State == GameOverState.EndOfGame && !game.Board.IsToppedOut && minutes is > 2 and < 2.1,
+        "Blitz ends when the two minutes are up");
+    Check(game.HighScoreKey == "tetris-blitz" && display.OffScreen == 0, "Blitz has its own table and draws on screen");
+}
+
+// Whole versus matches: a computer player on each controller.
+for (var run = 0; run < Math.Max(2, games / 2); run++)
+{
+    var clock = 0.0;
+    var game = new DuoTetrisGame(() => clock, new Random(run));
+    var display = new CheckingDisplay();
+    var pilots = new[]
+    {
+        new Autopilot(() => game.Board(0), new Random(run + 200)),
+        new Autopilot(() => game.Board(1), new Random(run + 300)),
+    };
+    int frames = 0, overlaps = 0;
+    while (game.State == GameOverState.None && frames < 30 * 60 * 30)
+    {
+        clock += 33 + frames % 4 * 4;
+        game.HandleInput(pilots[0]);
+        game.Handle2PInput(pilots[1]);
+        game.Update();
+        game.Draw(display);
+        frames++;
+        for (var p = 0; p < 2; p++)
+        {
+            var piece = game.Board(p).Current;
+            if (piece != null && !game.Board(p).Fits(piece.Type, piece.Rotation, piece.X, piece.Y)) overlaps++;
+        }
+    }
+    Console.WriteLine($"     match {run + 1}: {game.State} after {frames * 39 / 1000.0 / 60:0.0} min, {game.Round} rounds, " +
+                      $"wins {game.Wins(0)}-{game.Wins(1)}, {game.GarbageSentTotal} rubble rows sent");
+    Check(game.State is GameOverState.Player1Wins or GameOverState.Player2Wins && game.Wins(0) + game.Wins(1) is >= 2 and <= 3,
+        $"match {run + 1}: someone wins two rounds and the match ends");
+    Check(game.GarbageSentTotal > 0, $"match {run + 1}: rubble gets sent");
+    Check(display.OffScreen == 0, $"match {run + 1}: nothing drawn off screen ({display.OffScreen})");
+    Check(overlaps == 0, $"match {run + 1}: pieces never overlap the stack");
+}
+
+// Snapshots: set TETRIS_SNAP to a folder to save versus frames as images (every 30 s of play, and through each round's end).
+var snapDir = Environment.GetEnvironmentVariable("TETRIS_SNAP");
+if (snapDir != null)
+{
+    var clock = 0.0;
+    var game = new DuoTetrisGame(() => clock, new Random(3));
+    var pilots = new[] { new Autopilot(() => game.Board(0), new Random(4)), new Autopilot(() => game.Board(1), new Random(5)) };
+    for (var frame = 1; game.State == GameOverState.None && frame < 30 * 60 * 10; frame++)
+    {
+        clock += 33;
+        game.HandleInput(pilots[0]);
+        game.Handle2PInput(pilots[1]);
+        game.Update();
+        var roundJustEnded = game.Board(0).IsToppedOut || game.Board(1).IsToppedOut;
+        if (frame % 900 != 0 && !(roundJustEnded && frame % 20 == 0)) continue;
+        var pixels = new PixelDisplay();
+        game.Draw(pixels);
+        pixels.Save(Path.Combine(snapDir, $"versus-{frame:00000}.ppm"));
+    }
+}
+
 // Whole games.
 var levels = new List<int>();
 for (var run = 0; run < games; run++)
 {
     var clock = 0.0;
-    var game = new TetrisGame(() => clock, new Random(run));
+    var game = new TetrisGame(TetrisMode.Marathon, () => clock, new Random(run));
     var display = new CheckingDisplay();
-    var pilot = new Autopilot(game.Board, new Random(run + 100));
+    var pilot = new Autopilot(() => game.Board, new Random(run + 100));
     int frames = 0, overlaps = 0, stalled = 0, lastScore = -1, maxLevel = 1;
     while (game.State == GameOverState.None && frames < 60 * 60 * 30)
     {
@@ -144,10 +285,58 @@ for (var run = 0; run < games; run++)
     Check(stalled <= 30 * 60, $"game {run + 1}: the score never stops for a minute");
     Check(game.State == GameOverState.EndOfGame, $"game {run + 1}: the game ends");
 }
-Check(levels.Max() >= 11, $"games get past level 10 without crashing (best level {levels.Max()})");
+if (levels.Count > 0) Check(levels.Max() >= 11, $"games get past level 10 without crashing (best level {levels.Max()})");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
+
+class PixelDisplay : IDisplay
+{
+    private readonly Color[,] pixels = new Color[64, 64];
+    public int Width => 64;
+    public int Height => 64;
+    public void Clear() { }
+    public void Update(int? frameIntervalMs) { }
+    public void SetPixel(int x, int y, Color color) { if (x is >= 0 and < 64 && y is >= 0 and < 64) pixels[x, y] = color; }
+    public void DrawCircle(int x, int y, int radius, Color color, Color? fillColor = null) { }
+    public void DrawLine(int x0, int y0, int x1, int y1, Color color) { SetPixel(x0, y0, color); SetPixel(x1, y1, color); }
+    public void DrawRectangle(int x, int y, int width, int height, Color color, Color? fillColor = null)
+    {
+        for (var j = 0; j < height; j++)
+        for (var i = 0; i < width; i++)
+            if (fillColor != null || i == 0 || j == 0 || i == width - 1 || j == height - 1)
+                SetPixel(x + i, y + j, fillColor != null && i > 0 && j > 0 && i < width - 1 && j < height - 1 ? fillColor.Value : color);
+    }
+
+    /// <summary>Saves as a PPM, each LED an 8x8 square with a dark gap, like the panel.</summary>
+    public void Save(string path)
+    {
+        using var f = File.Create(path);
+        var header = System.Text.Encoding.ASCII.GetBytes("P6 512 512 255\n");
+        f.Write(header);
+        for (var y = 0; y < 512; y++)
+        for (var x = 0; x < 512; x++)
+        {
+            var c = x % 8 == 7 || y % 8 == 7 ? Color.FromArgb(9, 9, 11) : pixels[x / 8, y / 8];
+            if (c.R + c.G + c.B == 0 && x % 8 != 7 && y % 8 != 7) c = Color.FromArgb(20, 20, 25);
+            f.WriteByte(c.R); f.WriteByte(c.G); f.WriteByte(c.B);
+        }
+    }
+}
+
+class RecordingDisplay : IDisplay
+{
+    public readonly List<(int, int, int, int)> Rects = new();
+    public readonly List<(int, int)> Pixels = new();
+    public int Width => 64;
+    public int Height => 64;
+    public void Clear() { }
+    public void Update(int? frameIntervalMs) { }
+    public void SetPixel(int x, int y, Color color) => Pixels.Add((x, y));
+    public void DrawCircle(int x, int y, int radius, Color color, Color? fillColor = null) { }
+    public void DrawLine(int x0, int y0, int x1, int y1, Color color) { }
+    public void DrawRectangle(int x, int y, int width, int height, Color color, Color? fillColor = null) => Rects.Add((x, y, width, height));
+}
 
 class CheckingDisplay : IDisplay
 {
@@ -174,7 +363,7 @@ class CheckingDisplay : IDisplay
 /// </summary>
 class Autopilot : IPlayerConsole
 {
-    private readonly TetrisBoard board;
+    private readonly Func<TetrisBoard> boardOf;
     private readonly Random random;
     private ActivePiece? planned;
     private (int Rotation, int X) target;
@@ -183,9 +372,12 @@ class Autopilot : IPlayerConsole
     private Buttons buttons;
     public int Holds;
 
-    public Autopilot(TetrisBoard board, Random random)
+    private TetrisBoard board => boardOf();
+
+    /// <param name="board">The board to play; versus makes new boards each round.</param>
+    public Autopilot(Func<TetrisBoard> board, Random random)
     {
-        this.board = board;
+        boardOf = board;
         this.random = random;
     }
 

@@ -12,7 +12,7 @@ public static class Pieces
     public const int T = 6;
     public const int Garbage = 8;
 
-    // 4x4 bit masks, one per rotation, top-left bit first (the same shapes as Tetromino.cs).
+    // 4x4 bit masks, one per rotation, top-left bit first.
     private static readonly int[][] Masks =
     {
         new[] { 0x0F00, 0x2222, 0x00F0, 0x4444 }, // I

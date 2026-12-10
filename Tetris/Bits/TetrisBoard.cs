@@ -21,6 +21,10 @@ public sealed record LinesCleared(int[] Rows, int Count, bool TSpin, bool BackTo
 public sealed record TSpinNoLines : BoardEvent;
 public sealed record LevelUp(int Level) : BoardEvent;
 public sealed record ToppedOut : BoardEvent;
+/// <summary>A clear's attack, after cancelling any rubble waiting for this board: send it to the rival.</summary>
+public sealed record GarbageSent(int Rows) : BoardEvent;
+/// <summary>Waiting rubble rose from the bottom, because a piece locked without clearing anything.</summary>
+public sealed record GarbageLanded(int Rows) : BoardEvent;
 
 /// <summary>
 /// One player's board and its rules, with no drawing: movement, rotation with wall kicks, lock
@@ -36,6 +40,7 @@ public sealed class TetrisBoard
     private const int SlideEvery = 2;       // ...then a column every 67 ms.
     private const int LockDelay = 15;       // 500 ms on the stack before a piece locks.
     private const int MaxLockResets = 15;   // Moves that restart the lock timer, so a piece can't stall forever.
+    public const int MaxGarbagePerLock = 8; // Rubble beyond this waits for the next piece.
     public const int ClearSteps = 10;       // The pause while full rows clear.
 
     // Steps per row at each level, 1 to 15: one row a second, up to 30 a second.
@@ -58,8 +63,15 @@ public sealed class TetrisBoard
     private bool lastMoveWasRotation;
     private int clearCounter;
 
-    public TetrisBoard(int rows = 20, Random? random = null)
+    private readonly bool levelsFromLines;
+
+    /// <param name="levelsFromLines">
+    /// True: a level every 10 lines (Marathon, Blitz). False: the level only changes through
+    /// <see cref="SetLevel"/> (versus, where speed rises with time).
+    /// </param>
+    public TetrisBoard(int rows = 20, Random? random = null, bool levelsFromLines = true)
     {
+        this.levelsFromLines = levelsFromLines;
         Rows = rows;
         Cells = new int[rows, Columns];
         this.random = random ?? new Random();
@@ -83,6 +95,32 @@ public sealed class TetrisBoard
     public int Combo { get; private set; } = -1;
     public bool BackToBack { get; private set; }
     public bool IsToppedOut { get; private set; }
+
+    /// <summary>Rubble rows waiting to rise: cancelled by this board's clears, landing when a piece clears nothing.</summary>
+    public int IncomingGarbage { get; private set; }
+
+    public void QueueGarbage(int rows)
+    {
+        if (rows > 0 && !IsToppedOut) IncomingGarbage += rows;
+    }
+
+    /// <summary>Sets the speed and scoring level (1 to 15).</summary>
+    public void SetLevel(int level) => Level = Math.Clamp(level, 1, Gravity.Length);
+
+    /// <summary>
+    /// Rubble rows a clear sends in versus: 0/1/2/4 for 1-4 lines, 2 per line for a T-spin,
+    /// +1 back-to-back, +1/+2/+3 for 3/5/7 clears in a row, +6 for a perfect clear.
+    /// </summary>
+    public static int AttackFor(int lines, bool tSpin, bool backToBack, int combo, bool perfect)
+    {
+        if (lines == 0) return 0;
+        var rows = tSpin ? lines * 2 : new[] { 0, 0, 1, 2, 4 }[lines];
+        if (backToBack) rows++;
+        var chain = combo + 1;
+        if (chain >= 3) rows += Math.Min(4, (chain - 1) / 2);
+        if (perfect) rows += 6;
+        return rows;
+    }
 
     /// <summary>Rows being cleared, while the clear pause runs; null otherwise.</summary>
     public int[]? ClearingRows { get; private set; }
@@ -291,6 +329,11 @@ public sealed class TetrisBoard
                 Score += 400 * Level;
                 events.Add(new TSpinNoLines());
             }
+            if (IncomingGarbage > 0)
+            {
+                RaiseGarbage();
+                if (IsToppedOut) return;
+            }
             Spawn(TakeNext());
             return;
         }
@@ -315,8 +358,14 @@ public sealed class TetrisBoard
         Lines += count;
         events.Add(new LinesCleared(full, count, tSpin, backToBack, Combo, perfect, points));
 
+        // Clears cancel waiting rubble first; what's left goes to the rival.
+        var attack = AttackFor(count, tSpin, backToBack, Combo, perfect);
+        var cancelled = Math.Min(attack, IncomingGarbage);
+        IncomingGarbage -= cancelled;
+        if (attack > cancelled) events.Add(new GarbageSent(attack - cancelled));
+
         var level = Math.Min(15, 1 + Lines / 10);
-        if (level > Level)
+        if (levelsFromLines && level > Level)
         {
             Level = level;
             events.Add(new LevelUp(level));
@@ -324,6 +373,26 @@ public sealed class TetrisBoard
 
         ClearingRows = full;
         clearCounter = ClearSteps;
+    }
+
+    // Grey rows with one gap push the stack up from the bottom. Anything pushed off the top tops out.
+    private void RaiseGarbage()
+    {
+        var rows = Math.Min(IncomingGarbage, MaxGarbagePerLock);
+        IncomingGarbage -= rows;
+        var hole = random.Next(Columns);
+        var pushedOff = false;
+        for (var y = 0; y < rows; y++)
+            for (var x = 0; x < Columns; x++)
+                if (Cells[y, x] != 0) pushedOff = true;
+        for (var y = 0; y < Rows - rows; y++)
+            for (var x = 0; x < Columns; x++)
+                Cells[y, x] = Cells[y + rows, x];
+        for (var y = Rows - rows; y < Rows; y++)
+            for (var x = 0; x < Columns; x++)
+                Cells[y, x] = x == hole ? 0 : Pieces.Garbage;
+        events.Add(new GarbageLanded(rows));
+        if (pushedOff) TopOut();
     }
 
     private bool RowIsFull(int y)
