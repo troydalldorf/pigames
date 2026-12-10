@@ -667,6 +667,28 @@ public static class Icons
             X(3, 2); X(10, 10); g.O(18, 4, 2, "#3fa9ff"); g.O(5, 18, 2, "#3fa9ff");
             if (F(t * 2) % 2 == 1) X(17, 16);
         },
+        ["Blackjack"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#002c16");
+            for (var k = 0; k < 3; k++) Core.Cards.Chips.DrawChip(g, 1, 21 - k * 2, Core.Cards.Chips.Denominations[4].Color);
+            Core.Cards.CardArt.Draw(g, 4, 3, new Core.Cards.PlayingCard(1, Core.Cards.Suit.Spades));
+            // The king turns over, rests face up, and turns back.
+            var p = t * 0.6 % 2;
+            var king = new Core.Cards.PlayingCard(13, Core.Cards.Suit.Hearts);
+            if (p < 0.4) Core.Cards.CardArt.DrawFlip(g, 12, 8, king, (float)(p / 0.4));
+            else if (p < 1.6) Core.Cards.CardArt.Draw(g, 12, 8, king);
+            else Core.Cards.CardArt.DrawFlip(g, 12, 8, king, (float)(1 - (p - 1.6) / 0.4));
+        },
+        ["Poker"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#001e32");
+            Core.Cards.CardArt.Draw(g, 1, 6, new Core.Cards.PlayingCard(1, Core.Cards.Suit.Spades));
+            Core.Cards.CardArt.Draw(g, 7, 4, new Core.Cards.PlayingCard(1, Core.Cards.Suit.Hearts));
+            // The stack grows, chip by chip, and starts again: all in.
+            var n = F(t * 3) % 8;
+            for (var k = 0; k < Min(n, 6); k++) Core.Cards.Chips.DrawChip(g, 18, 21 - k * 2, Core.Cards.Chips.Denominations[k % 3 + 1].Color);
+            if (n >= 6) g.S(20, 8 - (n - 6), "#ffd23f");
+        },
         ["Speed"] = (g, t) =>
         {
             for (var k = 0; k < 4; k++)
