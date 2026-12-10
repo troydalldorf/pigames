@@ -38,6 +38,7 @@
       <ProjectReference Include="..\Threadlight\Threadlight.csproj" />
       <ProjectReference Include="..\Recall\Recall.csproj" />
       <ProjectReference Include="..\Patchbay\Patchbay.csproj" />
+      <ProjectReference Include="..\Tinmarch\Tinmarch.csproj" />
       <ProjectReference Include="..\MetroRush\MetroRush.csproj" />
       <ProjectReference Include="..\Minesweeper\Minesweeper.csproj" />
       <ProjectReference Include="..\MoonbootMechanic\MoonbootMechanic.csproj" />

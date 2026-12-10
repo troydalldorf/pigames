@@ -642,6 +642,26 @@ public static class Icons
             g.R(12, 12, 5, 5, lit ? "#ff2a1e" : "#6e160e"); g.R(13, 13, 3, 3, "#14141a");
             g.S(14, 12, "#d7d7e1"); g.S(12, 14, "#d7d7e1"); g.S(16, 14, "#d7d7e1"); g.S(14, 16, "#d7d7e1");
         },
+        ["Tinmarch"] = (g, t) =>
+        {
+            // Tin walkers marching up a stair to the door; the selected one blinks under its caret.
+            g.R(0, 0, 24, 24, "#0b0a14");
+            g.R(0, 19, 24, 5, "#6b3f1f"); g.L(0, 19, 23, 19, "#4f9a3a");
+            g.R(15, 13, 9, 11, "#7a4a24"); g.L(15, 13, 23, 13, "#4f9a3a");
+            for (var i = 0; i < 6; i++) g.S(8 + i, 18 - i, "#e0aa5c");
+            g.L(19, 6, 23, 6, "#f0c04c"); g.L(19, 6, 19, 12, "#f0c04c"); g.L(23, 6, 23, 12, "#f0c04c");
+            g.R(20, 7, 3, 6, F(t * 4) % 2 == 0 ? "#1f9a55" : "#2fe07a");
+            for (var k = 0; k < 3; k++)
+            {
+                var d = (t * 4 + k * 7) % 21;
+                var x = F(d);
+                var y = d < 8 ? 18 : d < 14 ? 17 - (x - 8) : 12;
+                var blink = k == 0 && F(t * 4) % 2 == 0;
+                g.S(x, y, blink ? "#ffffff" : "#2f6bff"); g.S(x, y - 1, blink ? "#ffffff" : "#ff3b30"); g.S(x, y - 2, blink ? "#ffffff" : "#ffcc33");
+                g.S(x - 1, y - 1, "#c9a227");
+                if (k == 0) { g.S(x, y - 4, "#ffffff"); g.S(x - 1, y - 5, "#ffffff"); g.S(x + 1, y - 5, "#ffffff"); }
+            }
+        },
         ["Patchbay"] = (g, t) =>
         {
             // A 4x4 board of 6-pixel cells: three wires laid, the yellow one being drawn, current on the red.

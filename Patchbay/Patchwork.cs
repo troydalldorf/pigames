@@ -18,13 +18,19 @@ public enum StepResult
 /// was entered. Once it reaches its other jack it's closed and only backs up. The board is solved
 /// when every wire is closed and every live cell carries one.
 ///
+/// A bridge carries two wires, one straight across and one straight up and down. A wire that
+/// enters a bridge must leave it straight ahead, can't cross itself there, and only cuts a wire
+/// already crossing the same way. A bridge counts as filled once both ways are in use.
+///
 /// With <see cref="LockClosed"/> (Claim), a closed wire belongs to whoever closed it and can't be
 /// cut, picked up or pulled.
 /// </summary>
 public sealed class Patchwork
 {
     private readonly List<int>[] paths;
-    private readonly int[] onCell;   // Wire on each cell, jacks included; -1 when empty.
+    private readonly int[] onCell;   // Wire on each ordinary cell, jacks included; -1 when empty.
+    private readonly int[] across;   // Bridges: the wire crossing them across (-1 when none).
+    private readonly int[] upDown;   // Bridges: the wire crossing them up and down.
     private readonly int[] owner;
 
     public Patchwork(PatchBoard board, bool lockClosed = false)
@@ -34,6 +40,8 @@ public sealed class Patchwork
         paths = board.Wires.Select(_ => new List<int>()).ToArray();
         owner = new int[board.Wires.Count];
         onCell = new int[board.Cells];
+        across = new int[board.Cells];
+        upDown = new int[board.Cells];
         Rebuild();
     }
 
@@ -41,9 +49,24 @@ public sealed class Patchwork
     public bool LockClosed { get; }
 
     public IReadOnlyList<int> Path(int wire) => paths[wire];
-    public int WireOn(int cell) => onCell[cell];
     /// <summary>Claim: who closed the wire (1 or 2), or 0.</summary>
     public int Owner(int wire) => owner[wire];
+
+    /// <summary>
+    /// The wire on a cell, or -1. On a bridge with two, the one that isn't closed (or, with both
+    /// closed or both open, the one going across): that's the one Green and Red act on.
+    /// </summary>
+    public int WireOn(int cell)
+    {
+        if (!Board.Bridge[cell]) return onCell[cell];
+        int a = across[cell], u = upDown[cell];
+        if (a < 0) return u;
+        if (u < 0) return a;
+        return Closed(a) && !Closed(u) ? u : a;
+    }
+
+    /// <summary>A bridge's two wires (across, up and down); -1 where none.</summary>
+    public (int Across, int UpDown) Crossing(int cell) => (across[cell], upDown[cell]);
 
     public bool Closed(int wire)
     {
@@ -53,13 +76,17 @@ public sealed class Patchwork
 
     public int ClosedCount => Enumerable.Range(0, paths.Length).Count(Closed);
     public bool AllClosed => ClosedCount == paths.Length;
-    /// <summary>Live cells carrying a wire or a jack.</summary>
+    /// <summary>Live cells carrying a wire or a jack; a bridge counts once both ways are used.</summary>
     public int Filled { get; private set; }
     public bool Solved => AllClosed && Filled == Board.LiveCells;
     /// <summary>Claim: cells in the wires each player closed.</summary>
     public int Claimed(int player) => Enumerable.Range(0, paths.Length).Where(w => owner[w] == player).Sum(w => paths[w].Count);
 
     private bool Locked(int wire) => LockClosed && Closed(wire);
+
+    /// <summary>The wire using a cell when entered from <paramref name="from"/> (the bridge's slot that way).</summary>
+    private int Occupant(int cell, int from) =>
+        Board.Bridge[cell] ? (Board.Across(from, cell) ? across[cell] : upDown[cell]) : onCell[cell];
 
     /// <summary>
     /// Picks up a wire at <paramref name="cell"/>: on a jack it starts afresh from there, on a
@@ -79,10 +106,11 @@ public sealed class Patchwork
             Rebuild();
             return jack;
         }
-        var wire = onCell[cell];
+        var wire = WireOn(cell);
         if (wire < 0 || Locked(wire)) return -1;
         var path = paths[wire];
-        path.RemoveRange(path.IndexOf(cell) + 1, path.Count - path.IndexOf(cell) - 1);
+        var at = path.IndexOf(cell);
+        path.RemoveRange(at + 1, path.Count - at - 1);
         Rebuild();
         return wire;
     }
@@ -95,15 +123,21 @@ public sealed class Patchwork
     {
         cutWire = -1;
         var p = paths[wire];
-        if (p.Count == 0 || !Board.Adjacent(p[^1], cell) || Board.Dead[cell]) return StepResult.Blocked;
+        if (p.Count == 0) return StepResult.Blocked;
+        var head = p[^1];
+        if (!Board.Adjacent(head, cell) || Board.Dead[cell]) return StepResult.Blocked;
         var i = p.IndexOf(cell);
         if (i >= 0)
         {
+            // Back over a bridge only the way the wire already crosses it: no crossing itself.
+            if (Board.Bridge[cell] && i > 0 && Board.Across(p[i - 1], cell) != Board.Across(head, cell)) return StepResult.Blocked;
             p.RemoveRange(i + 1, p.Count - i - 1);
             Rebuild();
             return StepResult.Backed;
         }
         if (Closed(wire)) return StepResult.Blocked;
+        // Out of a bridge only straight ahead.
+        if (Board.Bridge[head] && p.Count > 1 && cell - head != head - p[^2]) return StepResult.Blocked;
         var jack = Board.JackAt(cell);
         if (jack >= 0 && jack != wire) return StepResult.Blocked;
         if (jack == wire)
@@ -113,7 +147,7 @@ public sealed class Patchwork
             Rebuild();
             return StepResult.Closed;
         }
-        var other = onCell[cell];
+        var other = Occupant(cell, head);
         if (other >= 0 && other != wire)
         {
             if (Locked(other)) return StepResult.Blocked;
@@ -174,9 +208,10 @@ public sealed class Patchwork
     public void LayRoute(int wire)
     {
         var route = Board.Wires[wire].Route;
-        foreach (var cell in route)
+        for (var j = 0; j < route.Length; j++)
         {
-            var other = onCell[cell];
+            var cell = route[j];
+            var other = j > 0 ? Occupant(cell, route[j - 1]) : onCell[cell];
             if (other < 0 || other == wire) continue;
             var q = paths[other];
             var at = q.IndexOf(cell);
@@ -207,13 +242,24 @@ public sealed class Patchwork
             if (c == w.B) return true;
             foreach (var n in Board.Neighbours(c))
             {
-                if (seen[n] || Board.Dead[n]) continue;
-                var jack = Board.JackAt(n);
+                var to = n;
+                if (Board.Bridge[n])
+                {
+                    // A bridge is a tunnel: through it straight, if that way isn't locked.
+                    var on = Occupant(n, c);
+                    if (on >= 0 && on != wire && Locked(on)) continue;
+                    var tx = 2 * Board.X(n) - Board.X(c);
+                    var ty = 2 * Board.Y(n) - Board.Y(c);
+                    if (!Board.Inside(tx, ty)) continue;
+                    to = Board.Index(tx, ty);
+                }
+                if (seen[to] || Board.Dead[to] || Board.Bridge[to]) continue;
+                var jack = Board.JackAt(to);
                 if (jack >= 0 && jack != wire) continue;
-                var on = onCell[n];
-                if (on >= 0 && on != wire && Locked(on)) continue;
-                seen[n] = true;
-                queue.Enqueue(n);
+                var occupant = onCell[to];
+                if (occupant >= 0 && occupant != wire && Locked(occupant)) continue;
+                seen[to] = true;
+                queue.Enqueue(to);
             }
         }
         return false;
@@ -222,15 +268,33 @@ public sealed class Patchwork
     private void Rebuild()
     {
         Array.Fill(onCell, -1);
+        Array.Fill(across, -1);
+        Array.Fill(upDown, -1);
         for (var w = 0; w < paths.Length; w++)
         {
-            foreach (var c in paths[w]) onCell[c] = w;
+            var p = paths[w];
+            for (var j = 0; j < p.Count; j++)
+            {
+                var c = p[j];
+                if (!Board.Bridge[c])
+                {
+                    onCell[c] = w;
+                    continue;
+                }
+                var near = j > 0 ? p[j - 1] : j + 1 < p.Count ? p[j + 1] : -1;
+                if (near < 0) continue;
+                if (Board.Across(near, c)) across[c] = w;
+                else upDown[c] = w;
+            }
             onCell[Board.Wires[w].A] = w;
             onCell[Board.Wires[w].B] = w;
         }
         var filled = 0;
         for (var c = 0; c < onCell.Length; c++)
-            if (onCell[c] >= 0 && !Board.Dead[c]) filled++;
+        {
+            if (Board.Dead[c]) continue;
+            if (Board.Bridge[c] ? across[c] >= 0 && upDown[c] >= 0 : onCell[c] >= 0) filled++;
+        }
         Filled = filled;
         for (var w = 0; w < paths.Length; w++)
             if (!Closed(w)) owner[w] = 0;

@@ -33,6 +33,8 @@ public sealed partial class PatchbayGame
     private static readonly Color GridDot = Color.FromArgb(34, 34, 42);
     private static readonly Color Dull = Color.FromArgb(90, 90, 104);
     private static readonly Color DeadMark = Color.FromArgb(70, 22, 22);
+    private static readonly Color Plate = Color.FromArgb(92, 92, 110);
+    private static readonly Color Deck = Color.FromArgb(28, 28, 38);
     private static readonly Color CardBack = Color.FromArgb(8, 8, 12);
     private static readonly Color Warning = Color.FromArgb(255, 60, 40);
 
@@ -473,8 +475,21 @@ public sealed partial class PatchbayGame
             }
         }
 
-        // Wires and their glow.
+        // Bridges: a plate under the crossing, its corners brighter while a way across is unused.
         var fillHint = Phase == PatchbayPhase.Play && w.AllClosed && !w.Solved;
+        for (var c = 0; c < b.Cells; c++)
+        {
+            if (!b.Bridge[c]) continue;
+            int x0 = ox + b.X(c) * s, y0 = oy + b.Y(c) * s;
+            var (ac, ud) = w.Crossing(c);
+            var open = fillHint && (ac < 0 || ud < 0) && step / 8 % 2 == 0;
+            d.DrawRectangle(x0, y0, s + 1, s + 1, Scale(Plate, f), Scale(Deck, f));
+            var corner = open ? Color.FromArgb(190, 190, 205) : Scale(Plate, 1.3f * f);
+            d.SetPixel(x0, y0, corner); d.SetPixel(x0 + s, y0, corner);
+            d.SetPixel(x0, y0 + s, corner); d.SetPixel(x0 + s, y0 + s, corner);
+        }
+
+        // Wires and their glow.
         for (var wire = 0; wire < b.Wires.Count; wire++)
         {
             var path = w.Path(wire);
@@ -487,7 +502,7 @@ public sealed partial class PatchbayGame
                 var cell = path[j];
                 int x0 = ox + b.X(cell) * s, y0 = oy + b.Y(cell) * s;
                 var lit = wave >= 0 && Math.Min(j, path.Count - 1 - j) * 2 <= wave;
-                if (closed)
+                if (closed && !b.Bridge[cell])
                 {
                     var tint = lit ? 0.15f : claim && owner > 0 ? 0.13f : 0.07f;
                     d.DrawRectangle(x0 + 1, y0 + 1, s - 1, s - 1, Scale(col, tint * f), Scale(col, tint * f));
@@ -515,6 +530,29 @@ public sealed partial class PatchbayGame
                     var sc = Mix(col, Color.White, 0.7f);
                     d.DrawRectangle(x0, y0, lw, lw, sc, sc);
                 }
+            }
+        }
+
+        // The up-and-down wire passes over the one going across, with a dark edge either side.
+        for (var c = 0; c < b.Cells; c++)
+        {
+            if (!b.Bridge[c]) continue;
+            var ud = w.Crossing(c).UpDown;
+            if (ud < 0) continue;
+            int x0 = ox + b.X(c) * s, y0 = oy + b.Y(c) * s;
+            var owner = w.Owner(ud);
+            var col = claim && owner > 0 ? PlayerColor(owner) : WireColor(ud);
+            var path = w.Path(ud);
+            var j = path.ToList().IndexOf(c);
+            var lit = wave >= 0 && Math.Min(j, path.Count - 1 - j) * 2 <= wave;
+            var wc = Scale(col, (lit ? 0.9f : w.Closed(ud) ? 0.72f : 0.5f) * f);
+            var top = j > 0 && b.Y(path[j - 1]) < b.Y(c) || j + 1 < path.Count && b.Y(path[j + 1]) < b.Y(c) ? 0 : inset;
+            var bottom = j > 0 && b.Y(path[j - 1]) > b.Y(c) || j + 1 < path.Count && b.Y(path[j + 1]) > b.Y(c) ? s : inset + lw;
+            for (var y = y0 + top; y < y0 + bottom; y++)
+            {
+                if (inset > 0) d.SetPixel(x0 + inset - 1, y, Color.Black);
+                d.SetPixel(x0 + inset + lw, y, Color.Black);
+                for (var x = 0; x < lw; x++) d.SetPixel(x0 + inset + x, y, wc);
             }
         }
 
@@ -550,7 +588,7 @@ public sealed partial class PatchbayGame
         {
             for (var c = 0; c < b.Cells; c++)
             {
-                if (b.Dead[c] || w.WireOn(c) >= 0) continue;
+                if (b.Dead[c] || b.Bridge[c] || w.WireOn(c) >= 0) continue;
                 int cx = ox + b.X(c) * s + (s - 1) / 2, cy = oy + b.Y(c) * s + (s - 1) / 2;
                 d.SetPixel(cx, cy, Color.FromArgb(120, 120, 130));
                 if (s >= 8) d.SetPixel(cx + 1, cy, Color.FromArgb(120, 120, 130));

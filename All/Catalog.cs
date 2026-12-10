@@ -52,6 +52,7 @@ using Stacker;
 using Swarmfall;
 using Tetris;
 using Threadlight;
+using Tinmarch;
 using TicTacToe;
 using Undercut;
 
@@ -158,6 +159,7 @@ public static class Catalog
         Game("Stacker", Shelf.Puzzle, M("1P", () => new StackerGame()), M("2P", () => new StackerGame(StackerMode.Duel))),
         Game("Mine Sweeper", Shelf.Puzzle, M("1P", () => new MinesweeperGame()), M("2P", () => new MinesweeperGame(MinesweeperMode.Hunt))),
         // 1P opens on Patchbay's own picker (Ladder or Surge); 2P is Race; CLAIM shares one board.
+        Game("Tinmarch", Shelf.Puzzle, M("1P", () => new TinmarchGame()), M("CO-OP", () => new TinmarchGame(TinmarchMode.Coop))),
         Game("Patchbay", Shelf.Puzzle, M("1P", () => new PatchbayGame()), M("2P", () => new PatchbayGame(PatchbayMode.Race)),
             M("CLAIM", () => new PatchbayGame(PatchbayMode.Claim), play: PlayStyle.Versus)),
         Game("Master Mind", Shelf.Puzzle, M("1P", () => new Mastermind.MastermindGame()), M("2P", () => new Mastermind.MastermindGame(players: 2))),
