@@ -15,6 +15,7 @@
       <ProjectReference Include="..\Breakout\Breakout.csproj" />
       <ProjectReference Include="..\BuckRogers\BuckRogers.csproj" />
       <ProjectReference Include="..\Checkers\Checkers.csproj" />
+      <ProjectReference Include="..\Cinderdeep\Cinderdeep.csproj" />
       <ProjectReference Include="..\Chess\Chess.csproj" />
       <ProjectReference Include="..\ConnectFour\ConnectFour.csproj" />
       <ProjectReference Include="..\DigDug\DigDug.csproj" />

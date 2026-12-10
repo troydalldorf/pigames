@@ -6,6 +6,7 @@ using BomberMan;
 using Breakout;
 using Brinepop;
 using Checkers;
+using Cinderdeep;
 using Chess;
 using ConnectFour;
 using Core;
@@ -95,6 +96,8 @@ public class Menu : IPlayableGameElement
             new("Connect Four 2P", () => new ConnectFourGame()),
             new("Checkers 1P", () => new CheckersGame(CheckersMode.VsComputer)),
             new("Checkers 2P", () => new CheckersGame()),
+            new("Cinderdeep 1P", () => new CinderdeepGame()),
+            new("Cinderdeep 2P", () => new CinderdeepGame(CinderdeepMode.Race)),
             new("Chess", () => new ChessGame()),
             new("Dig Dug 1P", () => new DigDugGame()),
             new("Fire Brigade 1P", () => new FireBrigadeGame()),
