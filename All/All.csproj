@@ -42,6 +42,7 @@
       <ProjectReference Include="..\Patchbay\Patchbay.csproj" />
       <ProjectReference Include="..\Tinmarch\Tinmarch.csproj" />
       <ProjectReference Include="..\MetroRush\MetroRush.csproj" />
+      <ProjectReference Include="..\Brinkrun\Brinkrun.csproj" />
       <ProjectReference Include="..\Minesweeper\Minesweeper.csproj" />
       <ProjectReference Include="..\MoonbootMechanic\MoonbootMechanic.csproj" />
       <ProjectReference Include="..\Othello\Othello.csproj" />
