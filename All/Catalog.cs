@@ -3,6 +3,7 @@ using Asteroids;
 using Blitz;
 using BomberMan;
 using Breakout;
+using Brinepop;
 using Checkers;
 using Chess;
 using ConnectFour;
@@ -88,6 +89,7 @@ public static class Catalog
 
         Game("Spike Rush", Shelf.Platform, M("1P", () => new SpikeRushGame()), M("2P", () => new SpikeRushGame(SpikeRushMode.Duel))),
         Game("Moonboot", Shelf.Platform, M("1P", () => new MoonbootGame())),
+        Game("Brinepop", Shelf.Platform, M("1P", () => new BrinepopGame()), M("CO-OP", () => new BrinepopGame(BrinepopMode.Coop))),
         Game("Lanternfall", Shelf.Platform, M("1P", () => new LanternfallGame()), M("RELAY", () => new LanternfallGame(LanternfallMode.Relay))),
 
         Game("Breakout", Shelf.BatAndBall, M("1P", () => new BreakoutGame(BreakoutMode.Solo)), M("2P", () => new BreakoutGame(BreakoutMode.Versus)), M("CO-OP", () => new BreakoutGame(BreakoutMode.Coop))),

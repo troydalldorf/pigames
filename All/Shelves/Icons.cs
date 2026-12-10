@@ -246,6 +246,22 @@ public static class Icons
             var y = 13 - Sin(p * PI) * 11 + p * 2;
             g.R(x, y, 3, 3, "#e8f0ff"); g.S(x + 1, y, "#3fa9ff"); g.R(x, y + 3, 4, 1, "#ff8a2a");
         },
+        ["Brinepop"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#061a2a");
+            for (var k = 0; k < 4; k++)
+            {
+                var y = 20 - (t * 5 + k * 6) % 22;
+                var x = 14 + k * 3 % 8 + (int)Round(Sin(t * 2 + k) * 1.5);
+                g.O(x, y, 1 + k % 2, "#5fd8ff");
+            }
+            var by = 9 + (int)Round(Sin(t * 1.3) * 2);
+            g.O(7, by, 5, "#9fefff"); g.S(5, by - 3, "#ffffff");
+            g.R(5, by, 5, 2, "#ff6b4a"); g.S(4, by - 1, "#ff6b4a"); g.S(10, by - 1, "#ff6b4a"); g.S(6, by - 1, "#000000"); g.S(8, by - 1, "#000000");
+            g.R(0, 22, 24, 2, "#2a4a3a");
+            var hop = (int)Round(Abs(Sin(t * 3)) * 2);
+            g.C(17, 19 - hop, 2, "#4ee06e"); g.S(18, 18 - hop, "#ffffff");
+        },
         ["Lanternfall"] = (g, t) =>
         {
             g.R(0, 0, 24, 24, "#0a0812");
