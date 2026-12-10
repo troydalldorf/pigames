@@ -118,7 +118,7 @@ public static class Catalog
         Game("Checkers", Shelf.Tabletop, M("1P", () => new CheckersGame(CheckersMode.VsComputer)), M("2P", () => new CheckersGame())),
         Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),
         Game("Connect Four", Shelf.Tabletop, M("1P", () => new ConnectFourGame(solo: true)), M("2P", () => new ConnectFourGame())),
-        Game("Tic Tac Toe", Shelf.Tabletop, M("2P", () => new TicTacToeGame(fonts))),
+        Game("Tic Tac Toe", Shelf.Tabletop, M("1P", () => new TicTacToeGame(TicTacToeMode.VsComputer)), M("2P", () => new TicTacToeGame())),
         Game("Speed", Shelf.Tabletop, M("2P", () => new SpeedGame(fonts))),
     };
 }
