@@ -61,7 +61,7 @@ public sealed partial class DragonEggGame
             {
                 // A traveling reflection on the cushion leads the tip shot.
                 var railX = b.X < 31.5f ? 2 : 61;
-                var railY = Math.Clamp((int)(b.Y + 4 * b.Vy), 21, 42);
+                var railY = Math.Clamp((int)(b.Y + 4 * b.Vy), 22, 41);
                 field.DrawLine(railX, railY - 1, railX, railY + 1, Gold);
             }
             b.Trail.Draw(field, hot ? Color.OrangeRed : Color.SkyBlue, hot ? 2 : 1);
@@ -84,20 +84,24 @@ public sealed partial class DragonEggGame
         for (var hand = 0; hand < 2; hand++)
         {
             int X(int inset) => hand == 0 ? inset : 63 - inset;
-            var tip = (int)MathF.Round(BladeY(1, end.Lift));
-            d.DrawLine(X(2), 42, X(12), 50, Rail);
-            d.DrawLine(X(2), 44, X(10), 50, Shadow);
-            // Lamps chase down the apron outside the ball path.
+            // The player's left flipper is on screen left from their own seat.
+            var lift = end.Flippers[hand].Lift;
+            var (tx, ty) = BladePoint(hand == 0 ? 1 : -1, lift, 1);
+            var tipX = (int)MathF.Round(tx);
+            var tipY = (int)MathF.Round(ty);
+            // The outlane: a channel between the wall and the inlane post that runs past the flipper.
+            d.DrawLine(X(2), 42, X(2), 57, Rail);
+            d.DrawLine(X(GuideTopX), GuideTopY, X(12), 50, Rail);
+            d.DrawLine(X(GuideTopX + 1), GuideTopY + 2, X(11), 50, Shadow);
+            d.SetPixel(X(GuideTopX), GuideTopY - 1, color);
+            // Warning lamps chase down the outlane.
             for (var i = 0; i < 3; i++)
             {
-                var x = X(3 + i * 3);
-                var y = 48 + i * 2;
-                var ink = (tick / 6 + i) % 8 == 0 ? ColorFx.Dim(color, 0.56f) : Shadow;
-                d.DrawLine(x, y, x, y + 2, ink);
-                d.SetPixel(X(4 + i * 3), y + 2, ink);
+                var ink = (tick / 6 + i) % 6 == 0 ? Color.FromArgb(150, 50, 40) : Shadow;
+                d.SetPixel(X(4), 47 + i * 4, ink);
             }
-            d.DrawLine(X(12), 51, X(28), tip + 1, ColorFx.Dim(color, 0.42f));
-            d.DrawLine(X(12), 50, X(28), tip, color);
+            d.DrawLine(X(12), 51, tipX, tipY + 1, ColorFx.Dim(color, 0.42f));
+            d.DrawLine(X(12), 50, tipX, tipY, color);
             d.DrawRectangle(X(12) - 1, 49, 3, 3, color, Shadow);
         }
     }
@@ -106,10 +110,14 @@ public sealed partial class DragonEggGame
     {
         if (serving)
         {
-            var hint = seat != serveSeat ? "READY?" : saved ? "BALL SAVED" : "GREEN: FLIP";
+            var hint = seat != serveSeat ? "READY?" : saved ? "BALL SAVED" : "STICK FLIPS";
             if (tick / 65 % 2 == 1) hint = "LIGHT 3 GEMS";
             TinyFont.Draw(d, 1, 59, Mint, hint);
         }
+        else if (jackpotTick > 0)
+            TinyFont.Draw(d, 2, 59, tick % 6 < 3 ? Gold : Color.White, "JACKPOT " + jackpotText);
+        else if (balls.Count > 1 && tick / 45 % 2 == 1)
+            TinyFont.Draw(d, 2, 59, Gold, "GOLD GEMS");
         else TinyFont.Draw(d, 2, 59, Color.FromArgb(119, 161, 181), FinalScore.ToString());
         for (var i = 0; i < Lives; i++)
             d.DrawRectangle(59 - 4 * i, 60, 2, 3, Gold, Gold);
@@ -119,12 +127,13 @@ public sealed partial class DragonEggGame
 
     private void DrawCrystal(IDisplay d, Crystal c)
     {
-        var color = balls.Count > 1 ? ColorFx.Dim(c.Color, 0.38f) : c.Color;
+        // In multiball the gems turn gold one by one toward the jackpot.
+        var color = balls.Count > 1 ? (c.Jackpot ? Gold : ColorFx.Dim(c.Color, 0.45f)) : c.Color;
         for (var y = -4; y <= 4; y++)
         {
             var dx = 3 - (Math.Abs(y) * 3 + 1) / 4;
             d.DrawLine(c.X - dx, c.Y + y, c.X + dx, c.Y + y,
-                c.Lit ? ColorFx.Dim(color, 0.72f) : Shadow);
+                c.Lit && balls.Count == 1 || c.Jackpot ? ColorFx.Dim(color, 0.72f) : Shadow);
             d.SetPixel(c.X - dx, c.Y + y, color);
             d.SetPixel(c.X + dx, c.Y + y, ColorFx.Dim(color, 0.7f));
         }
@@ -178,5 +187,5 @@ public sealed partial class DragonEggGame
     }
 
     private static void DrawBall(IDisplay d, float x, float y) =>
-        d.DrawRectangle((int)MathF.Round(x), (int)MathF.Round(y), 2, 2, Color.White, Color.White);
+        d.DrawRectangle((int)MathF.Round(x - 0.5f), (int)MathF.Round(y - 0.5f), 2, 2, Color.White, Color.White);
 }

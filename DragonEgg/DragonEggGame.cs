@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing;
 using Core;
 using Core.Effects;
+using Core.Inputs;
 using Core.Scores;
 
 namespace DragonEgg;
@@ -14,6 +15,8 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
     private readonly bool coop;
     private readonly Func<double> clock;
     private double lastMs, remainder;
+    private int jackpotTick;
+    private string jackpotText = "";
     private int tick, serveSeat, serveNumber, saver, hatchTick, hatches, cracks;
     private bool serving = true, saved;
     private readonly End[] ends = { new(), new() };
@@ -30,9 +33,18 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
 
     private sealed class End
     {
-        public bool Held, Pending, Firing;
-        public float Lift;
+        // Index 0 is the player's left flipper, 1 their right.
+        public readonly Flipper[] Flippers = { new(), new() };
+        public bool Serve;
         public bool? Lamp;
+    }
+
+    internal sealed class Flipper
+    {
+        public bool Held, Pending;
+        public int Up;
+        // Lift at the start and end of the current tick, 0 resting and 1 fully raised.
+        public float Before, Lift;
     }
 
     private sealed class Crystal
@@ -40,16 +52,14 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
         public Crystal(int x, int y, Color color) => (X, Y, Color) = (x, y, color);
         public readonly int X, Y;
         public readonly Color Color;
-        public bool Lit;
+        public bool Lit, Jackpot;
     }
 
     internal sealed class Ball
     {
+        // X and Y are the centre of the 2x2 ball.
         public float X, Y, Vx, Vy;
-        // When riding a flipper, X and Y follow its surface. Travel runs from hinge to tip.
-        public int Seat = -1, Hand = 1;
-        public float Travel;
-        public int Comet;
+        public int Comet, KickCooldown;
         public readonly Trail Trail = new(5);
         public Ball(float x, float y, float vx, float vy) => (X, Y, Vx, Vy) = (x, y, vx, vy);
     }
@@ -68,6 +78,8 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
     internal int Lives { get; private set; } = 3;
     internal IReadOnlyList<Ball> Balls => balls;
     internal int Hatches => hatches;
+    internal int Jackpots { get; private set; }
+    internal Flipper FlipperAt(int seat, int hand) => ends[seat].Flippers[hand];
 
     public void HandleInput(IPlayerConsole console) => ReadEnd(console, 0);
     public void Handle2PInput(IPlayerConsole console) => ReadEnd(console, 1);
@@ -76,9 +88,19 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
     {
         var end = ends[seat];
         var active = seat == 0 || coop;
-        var down = active && console.ReadButtons().IsGreenPushed();
-        end.Pending |= down && !end.Held;
-        end.Held = down;
+        // The far player's stick is turned so that left is their own left.
+        var stick = active ? (seat == 0 ? console : new PlayerConsoleInversionDecorator(console)).ReadJoystick() : JoystickDirection.None;
+        var green = active && console.ReadButtons().IsGreenPushed();
+        var left = green || stick.IsLeft();
+        var right = green || stick.IsRight();
+        for (var i = 0; i < 2; i++)
+        {
+            var down = i == 0 ? left : right;
+            var flipper = end.Flippers[i];
+            flipper.Pending |= down && !flipper.Held;
+            end.Serve |= down && !flipper.Held;
+            flipper.Held = down;
+        }
         var lamp = active && (hatchTick >= BurstAt || (serving ? seat == serveSeat && tick % 30 < 23 :
             balls.Any(b => seat == 0 ? b.Y >= 31.5f : b.Y <= 31.5f)));
         if (end.Lamp != lamp || tick % 60 == 0)
@@ -106,11 +128,19 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
     {
         if (State != GameOverState.None) return;
         tick++;
+        var serve = ends[serveSeat].Serve;
         foreach (var end in ends)
         {
-            end.Firing = end.Pending;
-            end.Pending = false;
-            end.Lift = Math.Clamp(end.Lift + (end.Held || end.Firing ? 0.5f : -0.33f), 0, 1);
+            end.Serve = false;
+            foreach (var f in end.Flippers)
+            {
+                // A tap between two reads still gives a full flip.
+                if (f.Pending) f.Up = 4;
+                f.Pending = false;
+                f.Before = f.Lift;
+                f.Lift = Math.Clamp(f.Lift + (f.Held || f.Up > 0 ? 0.5f : -0.2f), 0, 1);
+                if (f.Up > 0) f.Up--;
+            }
         }
         particles.Update();
         shake.Update();
@@ -123,7 +153,7 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
         }
         if (serving)
         {
-            if (ends[serveSeat].Firing)
+            if (serve)
             {
                 var sign = (serveNumber++ % 2 == 0) ? 1 : -1;
                 balls.Add(new Ball(sign > 0 ? 18 : 45, FromSeat(48, serveSeat),
@@ -136,15 +166,18 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
         }
 
         if (saver > 0) saver--;
+        if (jackpotTick > 0) jackpotTick--;
         for (var i = balls.Count - 1; i >= 0; i--)
         {
             var b = balls[i];
-            b.Trail.Push(b.X, b.Y);
+            b.Trail.Push(b.X - 0.5f, b.Y - 0.5f);
             if (b.Comet > 0) b.Comet--;
+            if (b.KickCooldown > 0) b.KickCooldown--;
             MoveBall(b);
             if (hatchTick > 0) return;
             if (b.Y >= 5 && b.Y <= 58) continue;
             balls.RemoveAt(i);
+            if (balls.Count == 1) EndMultiball();
             if (balls.Count > 0) continue;
             saved = saver > 0;
             if (!saved && --Lives == 0)
@@ -159,8 +192,29 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
 
     private void HitCrystal(Crystal c)
     {
+        if (balls.Count > 1)
+        {
+            // Multiball: light all three gems again for a jackpot that grows with each egg.
+            FinalScore += c.Jackpot ? 5 : 50;
+            if (c.Jackpot) return;
+            c.Jackpot = true;
+            if (!crystals.All(crystal => crystal.Jackpot)) return;
+            Jackpots++;
+            var award = 250 * hatches;
+            FinalScore += award;
+            jackpotTick = 45;
+            jackpotText = award.ToString();
+            wave = new Ring(32, 32, 1.8f, 39) { Color = Gold, AltColor = Color.White };
+            shake.Start(6, sidewaysOnly: true);
+            foreach (var crystal in crystals)
+            {
+                crystal.Jackpot = false;
+                particles.Burst(crystal.X, crystal.Y, 6, 3, Gold, 14);
+            }
+            return;
+        }
         FinalScore += c.Lit ? 5 : 25;
-        if (c.Lit || balls.Count > 1) return;
+        if (c.Lit) return;
         c.Lit = true;
         var crack = 1 << Array.IndexOf(crystals, c);
         var targetX = 32 + Math.Sign(c.X - 32) * 4;
@@ -193,6 +247,11 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
         balls.Add(new Ball(34, 35, 0.85f, 1.25f));
         balls.Add(new Ball(29, 29, -0.85f, -1.25f));
         particles.Burst(29, 30, 5, 3, Color.OrangeRed, 9);
+    }
+
+    private void EndMultiball()
+    {
+        foreach (var c in crystals) c.Jackpot = false;
     }
 
     // A 180-degree seat transform is its own inverse. Both ends use the same table geometry.
