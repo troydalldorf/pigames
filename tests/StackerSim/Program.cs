@@ -87,7 +87,7 @@ void Check(bool ok, string what)
 // Playable on the box: frames there take 40-80 ms, so the row jumps several pixels a frame. A flawless player
 // pressing on the frame that looks right must still get perfects and never miss, all the way into orbit.
 foreach (var mode in new[] { StackerMode.Solo, StackerMode.Duel })
-foreach (var frameMs in new[] { 40, 80 })
+foreach (var frameMs in new[] { 40, 80, 175 })
 {
     var goal = mode == StackerMode.Duel ? StackerGame.DuelTarget : 70;
     var lowest = 999;
