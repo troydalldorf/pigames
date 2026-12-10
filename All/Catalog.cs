@@ -48,8 +48,11 @@ public enum Shelf { Recent, Shooters, Action, Platform, BatAndBall, DriveAndFly,
 
 public sealed record ShelfInfo(Shelf Id, string Title, Color Colour);
 
-/// <summary>One way to play a game: its chip label ("1P", "CO-OP"), how to make it, and its frame interval.</summary>
-public sealed record GameMode(string Label, Func<IPlayableGameElement> Create, int DisplayInterval = 33);
+/// <summary>
+/// One way to play a game: its chip label ("1P", "CO-OP"), how to make it, its frame interval, and
+/// who plays it, which tells the game-over screen whether an ending is a win, a loss or just over.
+/// </summary>
+public sealed record GameMode(string Label, Func<IPlayableGameElement> Create, int DisplayInterval = 33, PlayStyle Play = PlayStyle.Solo);
 
 /// <summary>A game in the menu, on one shelf, with one or more modes. The name keys its icon.</summary>
 public sealed record GameEntry(string Name, Shelf Shelf, IReadOnlyList<GameMode> Modes);
@@ -68,8 +71,23 @@ public static class Catalog
         new(Shelf.Tabletop, "TABLETOP", Color.FromArgb(143, 209, 79)),
     };
 
-    private static GameEntry Game(string name, Shelf shelf, params GameMode[] modes) => new(name, shelf, modes);
-    private static GameMode M(string label, Func<IPlayableGameElement> create, int interval = 33) => new(label, create, interval);
+    private static GameEntry Game(string name, Shelf shelf, params GameMode[] modes) =>
+        new(name, shelf, modes.Select(m => m with { Play = m.Play == PlayStyle.Solo ? PlayOf(m.Label, shelf) : m.Play }).ToArray());
+
+    private static GameMode M(string label, Func<IPlayableGameElement> create, int interval = 33, PlayStyle play = PlayStyle.Solo) =>
+        new(label, create, interval, play);
+
+    /// <summary>
+    /// Who plays a mode, read from its label: two players are rivals unless it says co-op, and a
+    /// tabletop game for one is played against the computer. Pass play to M() when that's wrong.
+    /// </summary>
+    public static PlayStyle PlayOf(string label, Shelf shelf) => label switch
+    {
+        "CO-OP" => PlayStyle.Coop,
+        "2P" or "RACE" or "RELAY" => PlayStyle.Versus,
+        "1P" when shelf == Shelf.Tabletop => PlayStyle.VsComputer,
+        _ => PlayStyle.Solo,
+    };
 
     /// <summary>Every game in the arcade, in the order they appear on their shelves.</summary>
     public static IReadOnlyList<GameEntry> Build(IFontFactory fonts) => new[]
@@ -84,7 +102,7 @@ public static class Catalog
         Game("Ricochet Tanks", Shelf.Shooters, M("2P", () => new RicochetTanksGame())),
 
         Game("Astro Chicken", Shelf.Action, M("1P", () => new AstroChicken.SoloAstroChicken()), M("2P", () => new AstroChicken.AstroChicken())),
-        Game("Bomber Man", Shelf.Action, M("1P", () => new BombermanGame(solo: true)), M("2P", () => new BombermanGame(fonts))),
+        Game("Bomber Man", Shelf.Action, M("1P", () => new BombermanGame(solo: true), play: PlayStyle.VsComputer), M("2P", () => new BombermanGame(fonts))),
         Game("Dig Dug", Shelf.Action, M("1P", () => new DigDugGame())),
         Game("Loosestone", Shelf.Action, M("1P", () => new LoosestoneGame()), M("RACE", () => new LoosestoneGame(LoosestoneMode.Race))),
         Game("Pac-Man", Shelf.Action, M("2P", () => new PacManGame())),

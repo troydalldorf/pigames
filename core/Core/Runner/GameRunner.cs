@@ -31,12 +31,16 @@ public class GameRunner : IDisposable
         this.gameOverElement = new PlayableGameOverElement(fontFactory);
     }
 
-    public void Run(Func<IPlayableGameElement> createGame, int? frameIntervalMs = 33, bool canPause = true, string name = "game")
+    /// <param name="play">Who is playing, so the game-over screen only says "lose" when someone beat you.</param>
+    /// <param name="title">The game's name, shown at the top of the game-over screen.</param>
+    public void Run(Func<IPlayableGameElement> createGame, int? frameIntervalMs = 33, bool canPause = true, string name = "game",
+        PlayStyle play = PlayStyle.Solo, string? title = null)
     {
         Console.WriteLine($"Starting {name}...");
         var playing = new RunnerState("playing", createGame(), GameState.Playing);
         var paused = new RunnerState("paused", pauseElement, GameState.Playing, pauseElement.Reset);
-        var gameOver = new RunnerState("game-over", gameOverElement, GameState.Playing, () => gameOverElement.Apply(playing.Element.State));
+        var gameOver = new RunnerState("game-over", gameOverElement, GameState.Playing,
+            () => gameOverElement.Begin(playing.Element, playing.Element.State, play, title));
         var exit = new RunnerState("exit", gameOverElement, GameState.Exit);
         var leaderboard = new RunnerState("leaderboard", leaderboardElement, GameState.Playing);
         
