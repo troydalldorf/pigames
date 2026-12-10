@@ -35,6 +35,7 @@
       <ProjectReference Include="..\Pitstop\Pitstop.csproj" />
       <ProjectReference Include="..\Pong\Pong.csproj" />
       <ProjectReference Include="..\RallyX\RallyX.csproj" />
+      <ProjectReference Include="..\Blindside\Blindside.csproj" />
       <ProjectReference Include="..\RicochetTanks\RicochetTanks.csproj" />
       <ProjectReference Include="..\RootBeerTapper\RootBeerTapper.csproj" />
       <ProjectReference Include="..\Round42\Round42.csproj" />

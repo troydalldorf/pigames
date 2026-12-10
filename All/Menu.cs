@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using Asteroids;
+using Blindside;
 using Blitz;
 using BomberMan;
 using Breakout;
@@ -79,6 +80,7 @@ public class Menu : IPlayableGameElement
             new("Asteroid", () => new AsteroidsGame(this.fontFactory)),
             new("Astro Chicken 1P", () => new AstroChicken.SoloAstroChicken()),
             new("Astro Chicken 2P", () => new AstroChicken.AstroChicken()),
+            new("Blindside 2P", () => new BlindsideGame()),
             new("Blitz", () => new BlitzGame()),
             new("Bomber Man 1P", () => new BombermanGame(solo: true)),
             new("Bomber Man 2P", () => new BombermanGame(fontFactory)),
