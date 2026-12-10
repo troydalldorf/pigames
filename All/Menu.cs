@@ -19,7 +19,6 @@ using MemoryCard;
 using Minesweeper;
 using Othello;
 using PacificWings;
-using ePong;
 using Pong;
 using Snake;
 using SpikeRush;
@@ -78,7 +77,6 @@ public class Menu : IPlayableGameElement
             new("Connect Four", () => new ConnectFourGame(), 100),
             new("Checkers", () => new CheckersGame(fontFactory)),
             new("Chess", () => new ChessGame()),
-            new("Ethan Pong 2P", () => new EPongPlayableGame(fontFactory)),
             new("Flappy Bird", () => new FlappyBirdGame(fontFactory), 50),
             new("Jaywalker 1P", () => new JaywalkerGame()),
             new("Jaywalker 2P", () => new JaywalkerGame(JaywalkerMode.Crossfire)),
