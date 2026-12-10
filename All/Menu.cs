@@ -23,7 +23,7 @@ using MoonbootMechanic;
 using Othello;
 using PacMan;
 using PacificWings;
-using Pitstop;
+using Undercut;
 using Pong;
 using RallyX;
 using RicochetTanks;
@@ -110,7 +110,8 @@ public class Menu : IPlayableGameElement
             new("Pulse Pong 2P", () => new PongPlayableGame()),
             new("Pac-Man 2P", () => new PacManGame()),
             new("Pacific Wings 1P", () => new PacificWingsGame(fontFactory)),
-            new("Pitstop 1P", () => new PitstopGame()),
+            new("Undercut 1P", () => new UndercutGame()),
+            new("Undercut 2P", () => new UndercutGame(UndercutMode.Versus)),
             new("Rally-X 1P", () => new RallyXGame()),
             new("Ricochet Tanks 2P", () => new RicochetTanksGame()),
             new("Root Beer Tapper", () => new RootBeerTapperGame()),
