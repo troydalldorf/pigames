@@ -1,125 +1,195 @@
+using System.Drawing;
 using Core;
 using Core.Display;
-using Core.Display.Fonts;
+using Core.Effects;
 using Core.Fonts;
 
 namespace Pong;
 
-using System;
-using System.Drawing;
-
 public class PongPlayableGame : IDuoPlayableGameElement
 {
-    private const int Width = 64;
-    private const int Height = 64;
-    private const int PaddleWidth = 8;
+    private const int CourtSize = 64;
+    private const int PaddleWidth = 11;
     private const int PaddleHeight = 2;
+    private const int TopPaddleY = 3;
+    private const int BottomPaddleY = CourtSize - TopPaddleY - PaddleHeight;
     private const int BallSize = 2;
+    private const int MaxBallX = CourtSize - BallSize;
+    private const int WinningScore = 7;
+    private const int ServeFrames = 32;
+    private static readonly Color Cyan = Color.FromArgb(34, 221, 248);
+    private static readonly Color Pink = Color.FromArgb(255, 66, 142);
+    private static readonly Color Gold = Color.FromArgb(255, 196, 51);
+    private static readonly Color CourtLine = Color.FromArgb(21, 31, 58);
 
-    private readonly IFont font;
-    private int p1Score;
-    private int p2Score;
+    private readonly Particles particles = new(gravity: 0, maxParticles: 70);
+    private readonly Trail trail = new(length: 5);
+    private readonly HitStop hitStop = new();
+    private Ring? wave;
+    private int bottomX = (CourtSize - PaddleWidth) / 2;
+    private int topX = CourtSize / 2 - PaddleWidth / 2;
+    private int bottomScore, topScore;
+    private float ballX, ballY, vx, vy;
+    private int rally, serveCountdown;
+    private Color ballColor;
 
-    private Rectangle player1Paddle;
-    private Rectangle player2Paddle;
-    private Point ballPosition;
-    private Point ballVelocity;
-    private readonly Random random;
+    public PongPlayableGame() => PrepareServe(Random.Shared.Next(2) == 0);
 
-    public PongPlayableGame(IFontFactory fontFactory)
+    public GameOverState State => serveCountdown > 0 ? GameOverState.None
+        : bottomScore == WinningScore ? GameOverState.Player1Wins
+        : topScore == WinningScore ? GameOverState.Player2Wins
+        : GameOverState.None;
+
+    public void HandleInput(IPlayerConsole console) =>
+        bottomX = MovePaddle(bottomX, console.ReadJoystick(), 2);
+
+    // The top player faces the court from the opposite end.
+    public void Handle2PInput(IPlayerConsole console) =>
+        topX = MovePaddle(topX, console.ReadJoystick(), -2);
+
+    private static int MovePaddle(int x, JoystickDirection stick, int step)
     {
-        this.font = fontFactory.GetFont(LedFontType.FontTomThumb);
-
-        player1Paddle = new Rectangle(Width / 2 - PaddleWidth / 2, Height - 1 - PaddleHeight, PaddleWidth, PaddleHeight);
-        player2Paddle = new Rectangle(Width / 2 - PaddleWidth / 2, 0, PaddleWidth, PaddleHeight);
-        ballPosition = new Point(Width / 2, Height / 2);
-        random = new Random();
-        ResetBall();
+        var delta = stick.IsRight() ? step : stick.IsLeft() ? -step : 0;
+        return Math.Clamp(x + delta, 0, CourtSize - PaddleWidth);
     }
 
-    public void HandleInput(IPlayerConsole player1Console)
+    private void PrepareServe(bool towardBottom)
     {
-        var stick1 = player1Console.ReadJoystick();
-
-        if (stick1.IsLeft() && player1Paddle.Left > 0)
-            player1Paddle.X -= 2;
-        if (stick1.IsRight() && player1Paddle.Right < Width)
-            player1Paddle.X += 2;
-    }
-    
-    public void Handle2PInput(IPlayerConsole player2Console)
-    {
-        var stick2 = player2Console.ReadJoystick();
-        if (stick2.IsLeft() && player2Paddle.Right < Width)
-            player2Paddle.X += 2;
-        if (stick2.IsRight() && player2Paddle.Left > 0)
-            player2Paddle.X -= 2;
+        ballX = ballY = MaxBallX / 2f;
+        vx = (0.45f + Random.Shared.NextSingle() * 0.6f) * (Random.Shared.Next(2) == 0 ? -1 : 1);
+        vy = towardBottom ? 1.4f : -1.4f;
+        rally = 0;
+        ballColor = towardBottom ? Cyan : Pink;
+        serveCountdown = ServeFrames;
+        trail.Clear();
     }
 
     public void Update()
     {
-        ballPosition.X += ballVelocity.X;
-        ballPosition.Y += ballVelocity.Y;
+        particles.Update();
+        wave?.Update();
+        if (serveCountdown > 0)
+        {
+            serveCountdown--;
+            return;
+        }
+        if (State != GameOverState.None || hitStop.Consume()) return;
 
-        // Ball collision with side walls
-        if (ballPosition.X <= 0 || ballPosition.X + BallSize >= Width)
+        trail.Push(ballX, ballY);
+        // Keep collision steps within one pixel even on the fastest pulse shot.
+        var steps = (int)MathF.Ceiling(Math.Max(Math.Abs(vx), Math.Abs(vy)));
+        for (var i = 0; i < steps; i++)
         {
-            ballVelocity.X = -ballVelocity.X;
-        }
+            var previousY = ballY;
+            ballX += vx / steps;
+            ballY += vy / steps;
+            if (ballX < 0 || ballX > MaxBallX)
+            {
+                ballX = ballX < 0 ? -ballX : 2 * MaxBallX - ballX;
+                vx = -vx;
+                Spray(ballX, ballY, ballColor, 4, Math.Sign(vx), 0);
+            }
 
-        // Ball collision with paddles
-        if (ballPosition.Y + BallSize >= player1Paddle.Top && ballPosition.X + BallSize >= player1Paddle.Left && ballPosition.X <= player1Paddle.Right)
-        {
-            ballVelocity.Y = -ballVelocity.Y;
-            ballPosition.Y = player1Paddle.Top - BallSize;
-        }
-        else if (ballPosition.Y <= player2Paddle.Bottom && ballPosition.X + BallSize >= player2Paddle.Left && ballPosition.X <= player2Paddle.Right)
-        {
-            ballVelocity.Y = -ballVelocity.Y;
-            ballPosition.Y = player2Paddle.Bottom;
-        }
+            var towardBottom = vy > 0;
+            var faceY = towardBottom ? BottomPaddleY - BallSize : TopPaddleY + PaddleHeight;
+            var crossesFace = towardBottom ? previousY < faceY && ballY >= faceY
+                : previousY > faceY && ballY <= faceY;
+            var paddleX = towardBottom ? bottomX : topX;
+            if (crossesFace && ballX + BallSize > paddleX && ballX < paddleX + PaddleWidth)
+            {
+                ReturnBall(paddleX, faceY, towardBottom);
+                return;
+            }
 
-        // Ball out of bounds (scoring)
-        if (ballPosition.Y < 0)
-        {
-            p2Score++;
-            ResetBall();
-        }
-        else if (ballPosition.Y + BallSize > Height)
-        {
-            p1Score++;
-            ResetBall();
+            if (ballY < 0 || ballY > CourtSize - BallSize)
+            {
+                ScorePoint(bottomWon: ballY < 0);
+                return;
+            }
         }
     }
 
-    private void ResetBall()
+    private void ReturnBall(int paddleX, int faceY, bool fromBottom)
     {
-        ballPosition = new Point(Width / 2, Height / 2);
-        var angle = random.Next(30, 150);
-        var radians = angle * Math.PI / 180;
-        var speed = 2;
-        ballVelocity = new Point(
-            (int)Math.Round(speed * Math.Cos(radians)) * (random.Next(2) == 0 ? 1 : -1),
-            (int)Math.Round(speed * Math.Sin(radians)) * (random.Next(2) == 0 ? 1 : -1)
-        );
+        rally++;
+        var pulse = rally % 3 == 0;
+        var offset = (ballX + BallSize / 2f - paddleX - PaddleWidth / 2f) / (PaddleWidth / 2f);
+        var angle = Math.Clamp(offset, -1f, 1f) * MathF.PI / 3;
+        var speed = Math.Min(2.9f, 1.7f + 0.12f * rally) + (pulse ? 0.9f : 0);
+        ballY = faceY;
+        vx = MathF.Sin(angle) * speed;
+        vy = MathF.Cos(angle) * speed * (fromBottom ? -1 : 1);
+        ballColor = pulse ? Gold : fromBottom ? Cyan : Pink;
+        Spray(ballX, ballY, ballColor, pulse ? 14 : 6, 0, Math.Sign(vy));
+        if (pulse)
+        {
+            StartWave(ballX, ballY, Gold, 13);
+            hitStop.Trigger(2);
+        }
+    }
+
+    private void ScorePoint(bool bottomWon)
+    {
+        if (bottomWon) bottomScore++;
+        else topScore++;
+        var color = bottomWon ? Cyan : Pink;
+        var goalY = bottomWon ? 0 : CourtSize - 1;
+        StartWave(ballX, goalY, color, 25);
+        Spray(ballX, goalY, color, 18, 0, bottomWon ? 1 : -1);
+        particles.Fling(ballX, goalY, bottomWon ? 5 : 58, bottomWon ? 38 : 25, color, 7);
+        PrepareServe(towardBottom: !bottomWon);
+    }
+
+    private void StartWave(float x, float y, Color color, int radius) =>
+        wave = new Ring(x, y, 1.4f, radius) { Color = color, AltColor = ColorFx.Dim(color, 0.45f) };
+
+    private void Spray(float x, float y, Color color, int count, int pushX, int pushY)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            var angle = Random.Shared.NextSingle() * MathF.Tau;
+            var speed = 0.4f + Random.Shared.NextSingle();
+            particles.Add(x, y, MathF.Cos(angle) * speed + pushX * 0.8f,
+                MathF.Sin(angle) * speed + pushY * 0.8f, color, Random.Shared.Next(6, 14));
+        }
     }
 
     public void Draw(IDisplay display)
     {
-        font.DrawText(display, 1, 28, Color.DimGray, p1Score.ToString());
-        font.DrawText(display, 1, 35, Color.DimGray, p2Score.ToString());
-        display.DrawRectangle(player1Paddle.X, player1Paddle.Y, PaddleWidth, PaddleHeight, Color.White);
-        display.DrawRectangle(player2Paddle.X, player2Paddle.Y, PaddleWidth, PaddleHeight, Color.White);
-        display.DrawRectangle(ballPosition.X, ballPosition.Y, BallSize, BallSize, Color.White);
+        for (var x = 1; x < CourtSize; x += 6)
+            display.DrawLine(x, 31, x + 1, 31, CourtLine);
+        TinyFont.Draw(display, 4, 36, ColorFx.Dim(Cyan, 0.65f), bottomScore.ToString());
+        TinyFont.Draw(new RotatedDisplay(display), 4, 36, ColorFx.Dim(Pink, 0.65f), topScore.ToString());
+        wave?.Draw(display);
+        particles.Draw(display);
+        trail.Draw(display, ballColor, BallSize);
+        DrawPaddle(display, bottomX, BottomPaddleY, Cyan);
+        DrawPaddle(display, topX, TopPaddleY, Pink);
+
+        if (bottomScore == WinningScore || topScore == WinningScore) return;
+        if (serveCountdown > 0)
+        {
+            // A shrinking pair of brackets marks the serve; the arrow points to the receiver.
+            var gap = 3 + serveCountdown / 4;
+            display.DrawLine(31 - gap, 29, 31 - gap, 34, ballColor);
+            display.DrawLine(32 + gap, 29, 32 + gap, 34, ballColor);
+            var tip = vy > 0 ? 38 : 25;
+            var wing = tip - Math.Sign(vy) * 2;
+            display.DrawLine(29, wing, 31, tip, ballColor);
+            display.DrawLine(31, tip, 33, wing, ballColor);
+        }
+        display.DrawRectangle((int)MathF.Round(ballX), (int)MathF.Round(ballY),
+            BallSize, BallSize, Color.White, Color.White);
     }
 
-    public GameOverState State
+    private void DrawPaddle(IDisplay display, int x, int y, Color color)
     {
-        get
+        display.DrawRectangle(x, y, PaddleWidth, PaddleHeight, color, color);
+        // Two gold segments warn both players that the next return will pulse.
+        for (var i = 0; i < rally % 3; i++)
         {
-            if (p1Score + p2Score >= 15)
-                return p1Score > p2Score ? GameOverState.Player1Wins : GameOverState.Player2Wins;
-            return GameOverState.None;
+            var start = x + 2 + 4 * i;
+            display.DrawLine(start, y, start + 2, y, Gold);
         }
     }
 }

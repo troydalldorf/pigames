@@ -21,7 +21,6 @@ using Minesweeper;
 using Othello;
 using PacificWings;
 using Pitstop;
-using ePong;
 using Pong;
 using Round42;
 using Snake;
@@ -87,7 +86,6 @@ public class Menu : IPlayableGameElement
             new("Checkers 2P", () => new CheckersGame()),
             new("Chess", () => new ChessGame()),
             new("Dig Dug 1P", () => new DigDugGame()),
-            new("Ethan Pong 2P", () => new EPongPlayableGame(fontFactory)),
             new("Fire Brigade 1P", () => new FireBrigadeGame()),
             new("Flappy Bird", () => new FlappyBirdGame(fontFactory), 50),
             new("Jaywalker 1P", () => new JaywalkerGame()),
@@ -100,7 +98,7 @@ public class Menu : IPlayableGameElement
             new("Maze 1/2P", () => new MazeGame(this.fontFactory)),
             new("Memory", () => new MemoryCardGame()),
             new("Mine Sweeper", () => new MinesweeperGame(fontFactory)),
-            new("Pong 2P", () => new PongPlayableGame(fontFactory)),
+            new("Pulse Pong 2P", () => new PongPlayableGame()),
             new("Pacific Wings 1P", () => new PacificWingsGame(fontFactory)),
             new("Pitstop 1P", () => new PitstopGame()),
             new("Round 42 1P", () => new Round42Game()),
