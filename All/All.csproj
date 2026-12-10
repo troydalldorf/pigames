@@ -16,6 +16,7 @@
       <ProjectReference Include="..\Checkers\Checkers.csproj" />
       <ProjectReference Include="..\Chess\Chess.csproj" />
       <ProjectReference Include="..\ConnectFour\ConnectFour.csproj" />
+      <ProjectReference Include="..\FireBrigade\FireBrigade.csproj" />
       <ProjectReference Include="..\FlappyBird\FlappyBird.csproj" />
       <ProjectReference Include="..\Jaywalker\Jaywalker.csproj" />
       <ProjectReference Include="..\LunarLander\LunarLander.csproj" />

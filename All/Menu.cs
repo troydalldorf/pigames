@@ -12,6 +12,7 @@ using Core.Display;
 using Core.Fonts;
 using Core.Runner;
 using Core.Sounds;
+using FireBrigade;
 using FlappyBird;
 using Jaywalker;
 using LunarLander;
@@ -79,6 +80,7 @@ public class Menu : IPlayableGameElement
             new("Checkers", () => new CheckersGame(fontFactory)),
             new("Chess", () => new ChessGame()),
             new("Ethan Pong 2P", () => new EPongPlayableGame(fontFactory)),
+            new("Fire Brigade 1P", () => new FireBrigadeGame()),
             new("Flappy Bird", () => new FlappyBirdGame(fontFactory), 50),
             new("Jaywalker 1P", () => new JaywalkerGame()),
             new("Jaywalker 2P", () => new JaywalkerGame(JaywalkerMode.Crossfire)),
