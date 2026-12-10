@@ -89,6 +89,30 @@ void Run(TetrisBoard b, BoardInput input, int steps = 1)
     Check(Math.Abs(game.Steps - at33 * 2) <= 2, $"steps follow the clock: {at33} steps per second at 33 ms frames, {game.Steps - at33} at 66 ms frames");
 }
 
+// Effects: a full row dissolves from the centre out and is gone before the board removes it.
+{
+    var dissolve = new Core.Effects.GridDissolve();
+    var order = new List<int>();
+    dissolve.Start(Enumerable.Range(0, 10).Select(x => (x, 5)), Core.Effects.GridDissolve.CentreOut(10), (x, _) => order.Add(x), delay: 3);
+    var steps = 0;
+    while (dissolve.Active && steps < 50) { dissolve.Update(); steps++; }
+    Check(order.Count == 10 && order.Take(2).All(x => x is 4 or 5) && order.Skip(8).All(x => x is 0 or 9),
+        $"a row dissolves from the middle outward ({string.Join(",", order)})");
+    Check(steps < TetrisBoard.ClearSteps, $"the dissolve finishes inside the clear pause ({steps} of {TetrisBoard.ClearSteps} steps)");
+    Check(dissolve.IsGone(0, 5) && !dissolve.IsGone(0, 6), "dissolved cells are gone; others aren't");
+}
+
+// Effects: a hard-drop streak covers the gap the shape fell through and fades away.
+{
+    var image = new Core.Effects.Afterimage();
+    var display = new CheckingDisplay();
+    image.AddPath(4, 2, 4, 20, 1, 3, Color.Red, life: 5);
+    image.Draw(display);
+    var drawn = display.Drawn;
+    for (var i = 0; i < 5; i++) image.Update();
+    Check(drawn == 1 && !image.Active, "a streak is one rectangle, gone after its life");
+}
+
 // Whole games.
 var levels = new List<int>();
 for (var run = 0; run < games; run++)
@@ -128,6 +152,7 @@ return failures == 0 ? 0 : 1;
 class CheckingDisplay : IDisplay
 {
     public int OffScreen;
+    public int Drawn;
     public int Width => 64;
     public int Height => 64;
     public void Clear() { }
@@ -137,6 +162,7 @@ class CheckingDisplay : IDisplay
     public void DrawLine(int x0, int y0, int x1, int y1, Color color) { SetPixel(x0, y0, color); SetPixel(x1, y1, color); }
     public void DrawRectangle(int x, int y, int width, int height, Color color, Color? fillColor = null)
     {
+        Drawn++;
         SetPixel(x, y, color);
         SetPixel(x + width - 1, y + height - 1, color);
     }

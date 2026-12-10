@@ -25,7 +25,9 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame
     private const int Cell = 3;
     private const int BoardLeft = 1;   // The board's cells start at x=1, y=2, inside a 1-pixel border.
     private const int BoardTop = 2;
-    private const int EndSteps = 90;   // Top-out animation and GAME OVER, before the runner moves on.
+    private const int EndSteps = 100;  // Top-out animation and GAME OVER, before the runner moves on.
+    private const int CrumbleAt = 26;  // Steps after topping out when the greyed stack crumbles.
+    private const int BannerSteps = 40;
 
     private static readonly Color[] LevelColors =
     {
@@ -34,6 +36,8 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame
         Color.FromArgb(40, 224, 224),
     };
     private static readonly Color Muted = Color.FromArgb(138, 138, 153);
+    private static readonly Color Danger = Color.FromArgb(255, 59, 48);
+    private static readonly Color FlashGrey = Color.FromArgb(43, 43, 51);
 
     private readonly Func<double> clockMs;
     private readonly TetrisBoard board;
@@ -44,6 +48,20 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame
     private bool pendingRotateCw, pendingRotateCcw, pendingHardDrop, pendingHold;
 
     private readonly List<(int X, int Y, int Steps)> lockFlash = new();
+
+    // Effects. The board and its pop-ups shake; the side panel stays put.
+    private readonly Particles particles = new();
+    private readonly FloatingText pops = new();
+    private readonly Afterimage streaks = new(0.2f);
+    private readonly GridDissolve dissolve = new();
+    private readonly ScreenShake shake = new();
+    private readonly HitStop hitStop = new();
+    private readonly ScreenFlash flash = new();
+    private readonly Random fxRandom = new();
+    private string bannerText = "";
+    private int bannerSteps;
+    private int levelFlash;
+    private bool crumbled;
     private double lastMs = double.NaN;
     private double accumulatedMs;
     private int step;
@@ -115,6 +133,14 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame
     private void Step()
     {
         step++;
+        if (hitStop.Consume()) return;
+        shake.Update();
+        flash.Update();
+        particles.Update();
+        pops.Update();
+        streaks.Update();
+        if (bannerSteps > 0) bannerSteps--;
+        if (levelFlash > 0) levelFlash--;
         for (var i = lockFlash.Count - 1; i >= 0; i--)
         {
             var f = lockFlash[i];
@@ -124,6 +150,7 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame
 
         if (endedAtStep >= 0)
         {
+            if (step - endedAtStep == CrumbleAt) Crumble();
             if (step - endedAtStep >= EndSteps && State == GameOverState.None) State = GameOverState.EndOfGame;
             return;
         }
@@ -140,6 +167,7 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame
         };
         pendingRotateCw = pendingRotateCcw = pendingHardDrop = pendingHold = false;
         board.Step(input);
+        if (board.ClearingRows == null) dissolve.Clear();
 
         foreach (var e in board.TakeEvents())
         {
@@ -148,27 +176,134 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame
                 case PieceLocked locked:
                     foreach (var (x, y) in locked.Cells) lockFlash.Add((x, y, 3));
                     break;
+                case HardDropped dropped:
+                    Streak(dropped);
+                    break;
+                case LinesCleared cleared:
+                    OnLinesCleared(cleared);
+                    break;
+                case TSpinNoLines:
+                    Pop("TSPIN", Pieces.ColorOf(Pieces.T), 0);
+                    break;
+                case LevelUp up:
+                    bannerText = "LEVEL " + up.Level;
+                    bannerSteps = BannerSteps;
+                    levelFlash = 20;
+                    break;
                 case ToppedOut:
                     endedAtStep = step;
                     break;
             }
         }
+        dissolve.Update();
     }
+
+    // A fading line down the middle of each column the piece fell through.
+    private void Streak(HardDropped drop)
+    {
+        if (drop.Rows <= 0) return;
+        var color = Pieces.ColorOf(drop.Type);
+        foreach (var column in drop.Cells.GroupBy(c => c.X))
+        {
+            var landedTop = column.Min(c => c.Y);
+            var fromTop = Math.Max(0, landedTop - drop.Rows);
+            if (landedTop <= fromTop) continue;
+            streaks.Add(BoardLeft + column.Key * Cell + 1, BoardTop + fromTop * Cell, 1, (landedTop - fromTop) * Cell, color);
+        }
+    }
+
+    private void OnLinesCleared(LinesCleared c)
+    {
+        // Rows flash for a few steps, then dissolve from the centre out, throwing their pixels.
+        var cells = c.Rows.SelectMany(y => Enumerable.Range(0, TetrisBoard.Columns).Select(x => (x, y)));
+        dissolve.Start(cells, GridDissolve.CentreOut(TetrisBoard.Columns), ThrowCell, delay: 3);
+
+        var line = 0;
+        if (c.TSpin) Pop(c.Count > 0 ? "TSPIN " + c.Count : "TSPIN", Pieces.ColorOf(Pieces.T), line++);
+        if (c.Count == 4) Pop("QUAD", Color.White, line++);
+        if (c.BackToBack) Pop("B2B", Color.FromArgb(255, 79, 166), line++);
+        if (c.Combo >= 2) Pop(c.Combo < 9 ? "COMBO " + (c.Combo + 1) : "COMBO" + (c.Combo + 1), Color.FromArgb(255, 196, 0), line++);
+        if (c.Perfect) Pop("PERFECT", Color.FromArgb(47, 224, 106), line);
+
+        if (c.Count == 4 || c.Perfect)
+        {
+            // Freeze, then a thud: a sideways rock of the board and a flash.
+            hitStop.Trigger(6);
+            shake.Start(6, 1, sidewaysOnly: true);
+            flash.Start(3, FlashGrey);
+        }
+        else if (c.TSpin)
+        {
+            hitStop.Trigger(3);
+            shake.Start(4, 1, sidewaysOnly: true);
+        }
+
+        if (c.Perfect)
+        {
+            for (var i = 0; i < 60; i++)
+                particles.Add(BoardLeft + Rand(0, 30), BoardTop + Rand(0, board.Rows * Cell), Rand(-1, 1), Rand(-1.4f, 0.2f),
+                    Pieces.ColorOf(i % Pieces.Count), (int)Rand(18, 32));
+        }
+    }
+
+    private void ThrowCell(int x, int y)
+    {
+        var cell = board.Cells[y, x];
+        if (cell == 0) return;
+        var color = Pieces.ColorOfCell(cell);
+        var (px, py) = CellCentre(x, y);
+        var outward = x < TetrisBoard.Columns / 2 ? -1 : 1;
+        for (var i = 0; i < 4; i++)
+            particles.Add(px + Rand(-1, 1), py + Rand(-1, 1), outward * Rand(0.2f, 1f), Rand(-1.2f, 0.1f), color, (int)Rand(14, 24));
+    }
+
+    // The greyed stack falls apart into dust.
+    private void Crumble()
+    {
+        crumbled = true;
+        for (var y = 0; y < board.Rows; y++)
+        for (var x = 0; x < TetrisBoard.Columns; x++)
+        {
+            if (board.Cells[y, x] == 0) continue;
+            var (px, py) = CellCentre(x, y);
+            for (var i = 0; i < 2; i++)
+                particles.Add(px + Rand(-1, 1), py + Rand(-1, 1), Rand(-0.5f, 0.5f), Rand(-0.6f, 0.3f), Pieces.GarbageColor, (int)Rand(14, 26));
+        }
+    }
+
+    /// <summary>Pop-up text over the middle of the board; <paramref name="line"/> stacks several.</summary>
+    private void Pop(string text, Color color, int line) =>
+        pops.Add(text, 16, BoardTop + board.Rows * Cell / 2 - 6 + line * 6, color, 34);
+
+    private static (float X, float Y) CellCentre(int x, int y) => (BoardLeft + x * Cell + 1, BoardTop + y * Cell + 1);
+
+    private float Rand(float min, float max) => min + (float)fxRandom.NextDouble() * (max - min);
 
     public void Draw(IDisplay display)
     {
-        DrawBorder(display);
-        DrawStack(display);
-        DrawPiece(display);
+        var d = new OffsetDisplay(display);
+        shake.Apply(d);
+        flash.Draw(display);
+        DrawBorder(d);
+        streaks.Draw(d);
+        DrawStack(d);
+        DrawPiece(d);
         DrawPanel(display);
-        if (endedAtStep >= 0) DrawGameOver(display);
+        particles.Draw(display);
+        pops.Draw(d);
+        DrawBanner(d);
+        if (endedAtStep >= 0) DrawGameOver(d);
     }
 
     private Color LevelColor => LevelColors[(board.Level - 1) % LevelColors.Length];
 
     private void DrawBorder(IDisplay d)
     {
-        var color = ColorFx.Dim(LevelColor, 0.55f);
+        // White flashes on a level-up; a throbbing red when the stack nears the top.
+        var danger = board.StackTop < 5 && endedAtStep < 0;
+        var color = levelFlash > 0 && levelFlash % 6 < 3 ? Color.White
+            : danger ? (step % 12 < 6 ? Danger : ColorFx.Dim(Danger, 0.4f))
+            : ColorFx.Dim(LevelColor, 0.55f);
         var bottom = BoardTop + board.Rows * Cell;
         for (var y = BoardTop - 1; y <= bottom; y++)
         {
@@ -184,10 +319,11 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame
 
     private void DrawStack(IDisplay d)
     {
+        if (crumbled) return;
         // After a top-out the stack turns grey from the bottom up, one row a step.
         var greyFrom = endedAtStep >= 0 ? board.Rows - (step - endedAtStep) : board.Rows;
         var clearing = board.ClearingRows;
-        var flashOn = clearing != null && board.ClearProgress % 2 == 0;
+        var flashOn = clearing != null && board.ClearProgress < 4 && board.ClearProgress % 2 == 0;
 
         for (var y = 0; y < board.Rows; y++)
         {
@@ -195,7 +331,7 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame
             for (var x = 0; x < TetrisBoard.Columns; x++)
             {
                 var cell = board.Cells[y, x];
-                if (cell == 0) continue;
+                if (cell == 0 || (clearingRow && dissolve.IsGone(x, y))) continue;
                 if (clearingRow && flashOn) DrawCell(d, x, y, Color.White, solid: true);
                 else if (y >= greyFrom) DrawCell(d, x, y, Pieces.GarbageColor);
                 else DrawCell(d, x, y, Pieces.ColorOfCell(cell));
@@ -267,9 +403,17 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame
     private static void DrawRight(IDisplay d, string text, int y, Color color) =>
         TinyFont.Draw(d, 64 - TinyFont.Width(text), y, color, text);
 
+    private void DrawBanner(IDisplay d)
+    {
+        if (bannerSteps <= 0 || endedAtStep >= 0) return;
+        var y = BoardTop + board.Rows * Cell * 2 / 3; // Below the pop-ups, which start mid-board.
+        d.DrawRectangle(1, y - 2, 30, TinyFont.CharHeight + 4, Color.Black, Color.Black);
+        TinyFont.DrawCentered(d, 16, y, Color.White, bannerText);
+    }
+
     private void DrawGameOver(IDisplay d)
     {
-        if (step - endedAtStep < board.Rows) return;
+        if (step - endedAtStep < CrumbleAt) return;
         var color = step % 20 < 14 ? Color.White : Muted;
         d.DrawRectangle(1, 24, 30, 15, Color.Black, Color.Black);
         TinyFont.DrawCentered(d, 16, 26, color, "GAME");

@@ -12,14 +12,19 @@ public class ScreenShake
     private readonly Random random = new();
     private int frames;
     private int amplitude = 1;
+    private bool sideways;
 
     public bool Active => frames > 0;
 
-    /// <summary>Starts a shake, or extends a running one.</summary>
-    public void Start(int forFrames, int withAmplitude = 1)
+    /// <summary>
+    /// Starts a shake, or extends a running one. <paramref name="sidewaysOnly"/> rocks it left and
+    /// right instead of in every direction, which reads as a thud rather than an explosion.
+    /// </summary>
+    public void Start(int forFrames, int withAmplitude = 1, bool sidewaysOnly = false)
     {
         frames = Math.Max(frames, forFrames);
         amplitude = Math.Max(1, withAmplitude);
+        sideways = sidewaysOnly;
     }
 
     public void Update()
@@ -29,6 +34,12 @@ public class ScreenShake
 
     public void Apply(OffsetDisplay display)
     {
+        if (Active && sideways)
+        {
+            display.OffsetX = frames % 2 == 0 ? amplitude : -amplitude;
+            display.OffsetY = 0;
+            return;
+        }
         display.OffsetX = Active ? random.Next(-amplitude, amplitude + 1) : 0;
         display.OffsetY = Active ? random.Next(-amplitude, amplitude + 1) : 0;
     }
