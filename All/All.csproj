@@ -22,6 +22,7 @@
       <ProjectReference Include="..\ConnectFour\ConnectFour.csproj" />
       <ProjectReference Include="..\DigDug\DigDug.csproj" />
       <ProjectReference Include="..\DragonEgg\DragonEgg.csproj" />
+      <ProjectReference Include="..\Fingerboard\Fingerboard.csproj" />
       <ProjectReference Include="..\FireBrigade\FireBrigade.csproj" />
       <ProjectReference Include="..\FlappyBird\FlappyBird.csproj" />
       <ProjectReference Include="..\Frontline\Frontline.csproj" />

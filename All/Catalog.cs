@@ -16,6 +16,7 @@ using ConnectFour;
 using DragonEgg;
 using Core;
 using Core.Fonts;
+using Fingerboard;
 using FireBrigade;
 using FlappyBird;
 using Frontline;
@@ -174,6 +175,9 @@ public static class Catalog
             M("MATE", () => new MateRushGame())),
         Game("Chess Rush", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Rush1P)), M("2P", () => new ChessGame(ChessMode.Rush2P))),
         Game("Frontline", Shelf.Tabletop, M("1P", () => new FrontlineGame(FrontlineMode.VsComputer)), M("2P", () => new FrontlineGame())),
+        Game("Fingerboard", Shelf.Tabletop, M("1P", () => new FingerboardGame(FingerboardMode.VsComputer)), M("2P", () => new FingerboardGame()),
+            M("RUSH", () => new FingerboardGame(FingerboardMode.Rush), play: PlayStyle.Versus)),
+        Game("Trick Shots", Shelf.Tabletop, M("1P", () => new FingerboardGame(FingerboardMode.Tricks), play: PlayStyle.Solo)),
         Game("Checkers", Shelf.Tabletop, M("1P", () => new CheckersGame(CheckersMode.VsComputer)), M("2P", () => new CheckersGame())),
         Game("Morris", Shelf.Tabletop, M("1P", () => new MorrisGame(MorrisMode.VsComputer)), M("2P", () => new MorrisGame())),
         Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),

@@ -894,6 +894,41 @@ public static class Icons
             g.S(17, 5, "#ffc400"); g.S(19, 5, "#ffc400"); g.S(18, 4, "#ffc400");
             g.R(3, 16, 5, 5, "#28e0e0");
         },
+        ["Fingerboard"] = (g, t) =>
+        {
+            // The neon board: violet frame, corner pockets, the rack round the magenta queen, a striker flicked in.
+            g.R(0, 0, 24, 24, "#0c0a24"); g.B(0, 0, 24, 24, "#46209a");
+            foreach (var (px, py) in new[] { (2, 2), (21, 2), (2, 21), (21, 21) }) { g.C(px, py, 2, "#5a28c8"); g.C(px, py, 1, "#000000"); }
+            g.O(12, 11, 5, "#5f0c50");
+            g.C(12, 11, 1, Sin(t * 5) > 0 ? "#ff28c8" : "#b81c90");
+            string[] cs = { "#00e1ff", "#ff7800" };
+            for (var i = 0; i < 6; i++) g.C(12 + Cos(i * PI / 3 + PI / 6) * 3.2, 11 + Sin(i * PI / 3 + PI / 6) * 3.2, 0.9, cs[i % 2]);
+            var k = t * 0.7 % 1;
+            var sy = k < 0.5 ? 20 - k * 10 : 15;
+            g.C(12, sy, 1.3, "#96faff"); g.S(12, sy, "#0c0a24");
+            if (k < 0.5) g.S(12, sy + 2, "#2a6a80");
+            g.L(5, 20, 19, 20, "#004b5f");
+        },
+        ["Trick Shots"] = (g, t) =>
+        {
+            // One cyan coin banked into a corner past an orange blocker, with the lime aim line.
+            g.R(0, 0, 24, 24, "#0c0a24"); g.B(0, 0, 24, 24, "#46209a");
+            g.C(2, 2, 2, "#5a28c8"); g.C(2, 2, 1, "#000000"); g.C(21, 2, 2, "#5a28c8"); g.C(21, 2, 1, "#000000");
+            g.C(9, 10, 1.4, "#ff7800");
+            var k = t * 0.6 % 1;
+            if (k < 0.6)
+            {
+                for (var i = 0; i < 9; i += 2) g.S(16 - i * 0.5, 19 - i, "#78ff8c");
+                g.C(6, 6, 1.4, "#00e1ff");
+            }
+            else
+            {
+                var f = (k - 0.6) / 0.4;
+                g.C(6 - f * 4, 6 - f * 4, 1.4 * (1 - f * 0.6), "#00e1ff");
+                g.O(2, 2, (int)(f * 4), "#00e1ff");
+            }
+            g.C(16, 20, 1.3, "#96faff");
+        },
         ["Tic Tac Toe"] = (g, t) =>
         {
             const string l = "#b9b2cc";
