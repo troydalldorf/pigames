@@ -1,5 +1,6 @@
 using System.Drawing;
 using Asteroids;
+using Emberhold;
 using Blackjack;
 using Blindside;
 using Blitz;
@@ -125,6 +126,7 @@ public static class Catalog
         Game("Root Beer Tapper", Shelf.Action, M("1P", () => new RootBeerTapperGame())),
         Game("Snake", Shelf.Action, M("1P", () => new SnakePlayableGame()), M("2P", () => new SnakeGame2P())),
         Game("Threadlight", Shelf.Action, M("1P", () => new ThreadlightGame()), M("RACE", () => new ThreadlightGame(ThreadlightMode.Race)), M("TAG", () => new ThreadlightGame(ThreadlightMode.Hunt), play: PlayStyle.Versus)),
+        Game("Emberhold", Shelf.Action, M("1P", () => new EmberholdGame()), M("CO-OP", () => new EmberholdGame(EmberholdMode.Coop))),
         Game("Jaywalker", Shelf.Action, M("1P", () => new JaywalkerGame()), M("2P", () => new JaywalkerGame(JaywalkerMode.Crossfire))),
 
         Game("Spike Rush", Shelf.Platform, M("1P", () => new SpikeRushGame()), M("2P", () => new SpikeRushGame(SpikeRushMode.Duel))),

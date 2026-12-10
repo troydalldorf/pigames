@@ -211,6 +211,26 @@ public static class Icons
             var hy = 14 + (int)Round(Sin((14 - t * 8) / 2.5) * 3);
             g.S(18, hy, "#7cff9c"); g.S(18, hy - 1, "#000000");
         },
+        ["Emberhold"] = (g, t) =>
+        {
+            // A hammer-and-shield hero swings at a club fighter on a road at night, a roof burning behind, embers rising.
+            for (var y = 0; y < 14; y++) g.R(0, y, 24, 1, y < 7 ? "#0a0814" : "#24101a");
+            g.R(14, 8, 8, 6, "#2a1a16"); g.L(13, 8, 18, 3, "#3a2218"); g.L(18, 3, 22, 8, "#3a2218");
+            for (var x = 14; x < 22; x++) if (F(t * 8 + x * 3) % 3 != 0) g.S(x, 7 - Abs(x - 18) / 2 - F(t * 6 + x) % 2, x % 2 == 0 ? "#ff8a20" : "#ffc040");
+            g.R(0, 14, 24, 10, "#1e1e28"); g.R(0, 14, 24, 1, "#2c2834");
+            for (var i = 0; i < 4; i++) { var k = (t * 0.6 + i * 0.25) % 1; g.S(3 + i * 6 + Sin(t * 3 + i) * 1.5, 13 - k * 12, "#ff9a30"); }
+            var swing = F(t * 2.5) % 2 == 1;
+            // Hero: grey helm, green tunic, round shield behind.
+            g.R(4, 15, 2, 4, "#966028"); g.R(6, 12, 3, 2, "#8c96a5"); g.S(7, 14, "#dca078"); g.R(6, 15, 3, 4, "#287848"); g.R(6, 19, 1, 3, "#5a3c28"); g.R(8, 19, 1, 3, "#5a3c28");
+            if (swing) { g.L(9, 16, 12, 16, "#6e4623"); g.R(12, 15, 2, 3, "#aab4c0"); g.S(14, 15, "#ffffff"); }
+            else { g.L(9, 16, 10, 12, "#6e4623"); g.R(9, 10, 3, 2, "#aab4c0"); }
+            // Club fighter, flinching when struck.
+            var fx = swing ? 17 : 16;
+            g.R(fx, 12, 3, 2, "#783c28"); g.S(fx, 14, "#ff5014"); g.R(fx, 15, 3, 4, "#6e4632"); g.R(fx, 19, 1, 3, "#463228"); g.R(fx + 2, 19, 1, 3, "#463228");
+            g.L(fx + 3, 16, fx + 4, 13, "#5a371e");
+            // Ember meter.
+            for (var i = 0; i < 4; i++) g.R(1 + i * 3, 22, 2, 1, i < 1 + F(t) % 4 ? "#ff7a22" : "#3c1808");
+        },
         ["Threadlight"] = (g, t) =>
         {
             // Dim stone walls, a coral thread paying out along the halls, the lamp at its end, an ember waiting.

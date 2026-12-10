@@ -30,6 +30,7 @@
       <ProjectReference Include="..\Lanternfall\Lanternfall.csproj" />
       <ProjectReference Include="..\Runback\Runback.csproj" />
       <ProjectReference Include="..\Skyspring\Skyspring.csproj" />
+      <ProjectReference Include="..\Emberhold\Emberhold.csproj" />
       <ProjectReference Include="..\Rivetrun\Rivetrun.csproj" />
       <ProjectReference Include="..\Scaffold\Scaffold.csproj" />
       <ProjectReference Include="..\LunarLander\LunarLander.csproj" />
