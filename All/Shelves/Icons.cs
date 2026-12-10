@@ -133,16 +133,6 @@ public static class Icons
         },
 
         // ---- Action
-        ["Astro Chicken"] = (g, t) =>
-        {
-            var y = (int)Round(Sin(t * 3));
-            g.R(5, 10 + y, 3, 6, "#8a8a99");
-            g.R(5, 16 + y, 3, 1 + F(t * 14) % 3, F(t * 14) % 2 == 1 ? "#ff7a1a" : "#ffd23f");
-            g.C(12, 13 + y, 5, "#f2f2f2"); g.C(15, 8 + y, 3, "#ffffff");
-            g.R(14, 4 + y, 3, 1, "#ff3b3b"); g.S(15, 3 + y, "#ff3b3b"); g.S(16, 7 + y, "#000000");
-            g.S(18, 8 + y, "#ffa62b"); g.S(19, 8 + y, "#ffa62b");
-            g.L(10, 18 + y, 9, 21 + y, "#ffa62b"); g.L(14, 18 + y, 15, 21 + y, "#ffa62b");
-        },
         ["Bomber Man"] = (g, t) =>
         {
             foreach (var (x, y) in new[] { (0, 0), (18, 0), (0, 18), (18, 18) })

@@ -118,7 +118,6 @@ public static class Catalog
         Game("Blindside", Shelf.Shooters, M("2P", () => new BlindsideGame())),
         Game("Ricochet Tanks", Shelf.Shooters, M("2P", () => new RicochetTanksGame())),
 
-        Game("Astro Chicken", Shelf.Action, M("1P", () => new AstroChicken.SoloAstroChicken()), M("2P", () => new AstroChicken.AstroChicken())),
         Game("Bomber Man", Shelf.Action, M("1P", () => new BombermanGame(solo: true), play: PlayStyle.VsComputer), M("2P", () => new BombermanGame(fonts))),
         Game("Dig Dug", Shelf.Action, M("1P", () => new DigDugGame())),
         Game("Loosestone", Shelf.Action, M("1P", () => new LoosestoneGame()), M("RACE", () => new LoosestoneGame(LoosestoneMode.Race))),
@@ -151,7 +150,7 @@ public static class Catalog
             M("2P", () => new KartwheelGame(KartwheelMode.Versus))),
         Game("Undercut", Shelf.DriveAndFly, M("1P", () => new UndercutGame()), M("2P", () => new UndercutGame(UndercutMode.Versus)), M("CO-OP", () => new UndercutGame(UndercutMode.Coop))),
         Game("Rally-X", Shelf.DriveAndFly, M("1P", () => new RallyXGame())),
-        Game("Lunar Lander", Shelf.DriveAndFly, M("1P", () => new LunarLanderGame(fonts))),
+        Game("Lunar Lander", Shelf.DriveAndFly, M("1P", () => new LunarLanderGame()), M("2P", () => new LunarLanderGame(LunarLanderMode.Versus))),
         Game("Flappy Bird", Shelf.DriveAndFly, M("1P", () => new FlappyBirdGame(fonts), 50)),
         Game("Blitz", Shelf.DriveAndFly, M("1P", () => new BlitzGame())),
 
