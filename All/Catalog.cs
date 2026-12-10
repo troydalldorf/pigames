@@ -1,0 +1,124 @@
+using System.Drawing;
+using Asteroids;
+using Blitz;
+using BomberMan;
+using Breakout;
+using Brinepop;
+using CardSharp;
+using Checkers;
+using Cinderdeep;
+using Chess;
+using ConnectFour;
+using DragonEgg;
+using Core;
+using Core.Fonts;
+using FireBrigade;
+using FlappyBird;
+using GeometryWars;
+using Jaywalker;
+using Lanternfall;
+using LunarLander;
+using MemoryCard;
+using Minesweeper;
+using MoonbootMechanic;
+using Othello;
+using PacMan;
+using PacificWings;
+using Pong;
+using Rallyquake;
+using RallyX;
+using RicochetTanks;
+using RootBeerTapper;
+using Round42;
+using Snake;
+using Speed;
+using SpikeRush;
+using Stacker;
+using Swarmfall;
+using Tetris;
+using TicTacToe;
+using Undercut;
+
+namespace All;
+
+public enum Shelf { Recent, Shooters, Action, Platform, BatAndBall, DriveAndFly, Puzzle, Tabletop }
+
+public sealed record ShelfInfo(Shelf Id, string Title, Color Colour);
+
+/// <summary>One way to play a game: its chip label ("1P", "CO-OP"), how to make it, and its frame interval.</summary>
+public sealed record GameMode(string Label, Func<IPlayableGameElement> Create, int DisplayInterval = 33);
+
+/// <summary>A game in the menu, on one shelf, with one or more modes. The name keys its icon.</summary>
+public sealed record GameEntry(string Name, Shelf Shelf, IReadOnlyList<GameMode> Modes);
+
+public static class Catalog
+{
+    public static readonly IReadOnlyList<ShelfInfo> Shelves = new ShelfInfo[]
+    {
+        new(Shelf.Recent, "RECENT", Color.FromArgb(190, 178, 230)),
+        new(Shelf.Shooters, "SHOOTERS", Color.FromArgb(63, 169, 255)),
+        new(Shelf.Action, "ACTION", Color.FromArgb(255, 138, 42)),
+        new(Shelf.Platform, "PLATFORM", Color.FromArgb(255, 77, 125)),
+        new(Shelf.BatAndBall, "BAT & BALL", Color.FromArgb(34, 211, 166)),
+        new(Shelf.DriveAndFly, "DRIVE & FLY", Color.FromArgb(255, 210, 63)),
+        new(Shelf.Puzzle, "PUZZLE", Color.FromArgb(183, 123, 255)),
+        new(Shelf.Tabletop, "TABLETOP", Color.FromArgb(143, 209, 79)),
+    };
+
+    private static GameEntry Game(string name, Shelf shelf, params GameMode[] modes) => new(name, shelf, modes);
+    private static GameMode M(string label, Func<IPlayableGameElement> create, int interval = 33) => new(label, create, interval);
+
+    /// <summary>Every game in the arcade, in the order they appear on their shelves.</summary>
+    public static IReadOnlyList<GameEntry> Build(IFontFactory fonts) => new[]
+    {
+        Game("Asteroid", Shelf.Shooters, M("1P", () => new AsteroidsGame(fonts))),
+        Game("Swarmfall", Shelf.Shooters, M("1P", () => new SwarmfallGame()), M("CO-OP", () => new SwarmfallGame(SwarmfallMode.Coop)), M("2P", () => new SwarmfallGame(SwarmfallMode.Versus))),
+        Game("Geometry Wars", Shelf.Shooters, M("1P", () => new GeometryWarsGame())),
+        Game("Pacific Wings", Shelf.Shooters, M("1P", () => new PacificWingsGame(fonts))),
+        Game("Buck Rogers", Shelf.Shooters, M("1P", () => new BuckRogersGame())),
+        Game("Round 42", Shelf.Shooters, M("1P", () => new Round42Game())),
+        Game("Ricochet Tanks", Shelf.Shooters, M("2P", () => new RicochetTanksGame())),
+
+        Game("Astro Chicken", Shelf.Action, M("1P", () => new AstroChicken.SoloAstroChicken()), M("2P", () => new AstroChicken.AstroChicken())),
+        Game("Bomber Man", Shelf.Action, M("1P", () => new BombermanGame(solo: true)), M("2P", () => new BombermanGame(fonts))),
+        Game("Dig Dug", Shelf.Action, M("1P", () => new DigDugGame())),
+        Game("Pac-Man", Shelf.Action, M("2P", () => new PacManGame())),
+        Game("Metro Rush", Shelf.Action, M("1P", () => new MetroRush.MetroRushGame(), 25)),
+        Game("Fire Brigade", Shelf.Action, M("1P", () => new FireBrigadeGame())),
+        Game("Root Beer Tapper", Shelf.Action, M("1P", () => new RootBeerTapperGame())),
+        Game("Snake", Shelf.Action, M("1P", () => new SnakePlayableGame()), M("2P", () => new SnakeGame2P())),
+        Game("Maze", Shelf.Action, M("1-2P", () => new MazeGame(fonts))),
+        Game("Jaywalker", Shelf.Action, M("1P", () => new JaywalkerGame()), M("2P", () => new JaywalkerGame(JaywalkerMode.Crossfire))),
+
+        Game("Spike Rush", Shelf.Platform, M("1P", () => new SpikeRushGame()), M("2P", () => new SpikeRushGame(SpikeRushMode.Duel))),
+        Game("Moonboot", Shelf.Platform, M("1P", () => new MoonbootGame())),
+        Game("Brinepop", Shelf.Platform, M("1P", () => new BrinepopGame()), M("CO-OP", () => new BrinepopGame(BrinepopMode.Coop))),
+        Game("Lanternfall", Shelf.Platform, M("1P", () => new LanternfallGame()), M("RELAY", () => new LanternfallGame(LanternfallMode.Relay))),
+        Game("Cinderdeep", Shelf.Platform, M("1P", () => new CinderdeepGame()), M("RACE", () => new CinderdeepGame(CinderdeepMode.Race))),
+
+        Game("Breakout", Shelf.BatAndBall, M("1P", () => new BreakoutGame(BreakoutMode.Solo)), M("2P", () => new BreakoutGame(BreakoutMode.Versus)), M("CO-OP", () => new BreakoutGame(BreakoutMode.Coop))),
+        Game("Pulse Pong", Shelf.BatAndBall, M("2P", () => new PongPlayableGame())),
+        Game("Rallyquake", Shelf.BatAndBall, M("1P", () => new RallyquakeGame()), M("2P", () => new RallyquakeGame(RallyquakeMode.Versus))),
+        Game("Card Sharp", Shelf.BatAndBall, M("1P", () => new CardSharpGame()), M("2P", () => new CardSharpGame(players: 2))),
+        Game("Dragon Egg", Shelf.BatAndBall, M("1P", () => new DragonEggGame()), M("CO-OP", () => new DragonEggGame(coop: true))),
+
+        Game("Undercut", Shelf.DriveAndFly, M("1P", () => new UndercutGame()), M("2P", () => new UndercutGame(UndercutMode.Versus)), M("CO-OP", () => new UndercutGame(UndercutMode.Coop))),
+        Game("Rally-X", Shelf.DriveAndFly, M("1P", () => new RallyXGame())),
+        Game("Lunar Lander", Shelf.DriveAndFly, M("1P", () => new LunarLanderGame(fonts))),
+        Game("Flappy Bird", Shelf.DriveAndFly, M("1P", () => new FlappyBirdGame(fonts), 50)),
+        Game("Blitz", Shelf.DriveAndFly, M("1P", () => new BlitzGame())),
+
+        Game("Tetris", Shelf.Puzzle, M("1P", () => new TetrisGame()), M("BLITZ", () => new TetrisGame(TetrisMode.Blitz)), M("2P", () => new DuoTetrisGame())),
+        Game("Stacker", Shelf.Puzzle, M("1P", () => new StackerGame()), M("2P", () => new StackerGame(StackerMode.Duel))),
+        Game("Mine Sweeper", Shelf.Puzzle, M("1P", () => new MinesweeperGame(fonts))),
+        Game("Master Mind", Shelf.Puzzle, M("1P", () => new Mastermind.MastermindGame(fonts)), M("2P", () => new Mastermind.DuoMastermindGame(fonts))),
+        Game("Memory", Shelf.Puzzle, M("1P", () => new MemoryCardGame())),
+
+        Game("Chess", Shelf.Tabletop, M("2P", () => new ChessGame())),
+        Game("Checkers", Shelf.Tabletop, M("1P", () => new CheckersGame(CheckersMode.VsComputer)), M("2P", () => new CheckersGame())),
+        Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),
+        Game("Connect Four", Shelf.Tabletop, M("1P", () => new ConnectFourGame(solo: true)), M("2P", () => new ConnectFourGame())),
+        Game("Tic Tac Toe", Shelf.Tabletop, M("2P", () => new TicTacToeGame(fonts))),
+        Game("Speed", Shelf.Tabletop, M("2P", () => new SpeedGame(fonts))),
+    };
+}
