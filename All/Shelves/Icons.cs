@@ -308,6 +308,23 @@ public static class Icons
             var hop = (int)Round(Abs(Sin(t * 3)) * 2);
             g.C(17, 19 - hop, 2, "#4ee06e"); g.S(18, 18 - hop, "#ffffff");
         },
+        ["Scaffold"] = (g, t) =>
+        {
+            // Night site: two sloped beams, an orange ladder, a cable spool rolling toward the climber.
+            g.R(0, 0, 24, 24, "#0c1020");
+            for (var x = 0; x < 24; x++)
+            {
+                g.S(x, 8 + x / 8, "#8096b0");
+                g.S(x, 19 - x / 8, "#8096b0");
+            }
+            g.R(4, 10, 1, 7, "#ff8c24"); g.R(7, 10, 1, 7, "#ff8c24");
+            for (var y = 11; y < 17; y += 2) g.R(5, y, 2, 1, "#ff8c24");
+            var sx = 20 - F(t * 5) % 12;
+            var sy = 17 - sx / 8;
+            g.R(sx - 1, sy - 2, 3, 3, "#b86834"); g.S(sx - 2, sy - 1, "#ffc043"); g.S(sx + 2, sy - 1, "#ffc043");
+            g.R(10, 2, 5, 3, "#fad428"); g.S(12, 3, "#1e3e56"); g.R(9, 5, 7, 1, "#282c34");
+            g.R(2, 14, 3, 1, "#fad428"); g.S(3, 15, "#e8aa78"); g.R(2, 16, 3, 1, "#ff7014"); g.S(2, 17, "#344a80"); g.S(4, 17, "#344a80");
+        },
         ["Skyspring"] = (g, t) =>
         {
             // Dusk sky scrolling down past Pip, who bounces from ledge to ledge.
