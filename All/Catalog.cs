@@ -1,5 +1,6 @@
 using System.Drawing;
 using Asteroids;
+using Blackjack;
 using Blindside;
 using Blitz;
 using BomberMan;
@@ -125,6 +126,7 @@ public static class Catalog
         Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),
         Game("Connect Four", Shelf.Tabletop, M("1P", () => new ConnectFourGame(solo: true)), M("2P", () => new ConnectFourGame())),
         Game("Tic Tac Toe", Shelf.Tabletop, M("1P", () => new TicTacToeGame(TicTacToeMode.VsComputer)), M("2P", () => new TicTacToeGame())),
+        Game("Blackjack", Shelf.Tabletop, M("1P", () => new BlackjackGame())),
         Game("Speed", Shelf.Tabletop, M("2P", () => new SpeedGame(fonts))),
     };
 }

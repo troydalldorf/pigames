@@ -137,6 +137,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SkyspringSim", "tests\Skysp
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Blindside", "Blindside\Blindside.csproj", "{95C5D15D-C96F-4F83-857C-0B70A7133888}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Blackjack", "Blackjack\Blackjack.csproj", "{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -843,6 +845,18 @@ Global
 		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Release|x64.Build.0 = Release|Any CPU
 		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Release|x86.ActiveCfg = Release|Any CPU
 		{95C5D15D-C96F-4F83-857C-0B70A7133888}.Release|x86.Build.0 = Release|Any CPU
+		{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}.Debug|x64.Build.0 = Debug|Any CPU
+		{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}.Debug|x86.Build.0 = Debug|Any CPU
+		{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}.Release|Any CPU.Build.0 = Release|Any CPU
+		{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}.Release|x64.ActiveCfg = Release|Any CPU
+		{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}.Release|x64.Build.0 = Release|Any CPU
+		{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}.Release|x86.ActiveCfg = Release|Any CPU
+		{57DF847E-21D0-4A07-A5C4-DD2E81ED9D47}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
