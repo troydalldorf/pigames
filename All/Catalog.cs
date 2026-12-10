@@ -28,6 +28,7 @@ using LunarLander;
 using Minesweeper;
 using MoonbootMechanic;
 using Othello;
+using Patchbay;
 using Recall;
 using Rivetrun;
 using Morris;
@@ -157,6 +158,9 @@ public static class Catalog
         Game("Tetris", Shelf.Puzzle, M("1P", () => new TetrisGame()), M("BLITZ", () => new TetrisGame(TetrisMode.Blitz)), M("2P", () => new DuoTetrisGame())),
         Game("Stacker", Shelf.Puzzle, M("1P", () => new StackerGame()), M("2P", () => new StackerGame(StackerMode.Duel))),
         Game("Mine Sweeper", Shelf.Puzzle, M("1P", () => new MinesweeperGame()), M("2P", () => new MinesweeperGame(MinesweeperMode.Hunt))),
+        // 1P opens on Patchbay's own picker (Ladder or Surge); 2P is Race; CLAIM shares one board.
+        Game("Patchbay", Shelf.Puzzle, M("1P", () => new PatchbayGame()), M("2P", () => new PatchbayGame(PatchbayMode.Race)),
+            M("CLAIM", () => new PatchbayGame(PatchbayMode.Claim), play: PlayStyle.Versus)),
         Game("Master Mind", Shelf.Puzzle, M("1P", () => new Mastermind.MastermindGame()), M("2P", () => new Mastermind.MastermindGame(players: 2))),
         Game("Pairs", Shelf.Puzzle, M("1P", () => new PairsGame()), M("CPU", () => new PairsGame(PairsMode.VsComputer)), M("2P", () => new PairsGame(PairsMode.Versus))),
         Game("Echo", Shelf.Puzzle, M("1P", () => new EchoGame()), M("2P", () => new EchoGame(EchoMode.Chain))),

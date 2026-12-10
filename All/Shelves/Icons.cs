@@ -652,6 +652,30 @@ public static class Icons
             g.R(12, 12, 5, 5, lit ? "#ff2a1e" : "#6e160e"); g.R(13, 13, 3, 3, "#14141a");
             g.S(14, 12, "#d7d7e1"); g.S(12, 14, "#d7d7e1"); g.S(16, 14, "#d7d7e1"); g.S(14, 16, "#d7d7e1");
         },
+        ["Patchbay"] = (g, t) =>
+        {
+            // A 4x4 board of 6-pixel cells: three wires laid, the yellow one being drawn, current on the red.
+            var wires = new (string C, int[] P)[]
+            {
+                ("#ff2828", new[] { 0, 1, 2, 3, 7 }), ("#2864ff", new[] { 4, 8, 12, 13 }),
+                ("#ffd200", new[] { 5, 6, 10, 9 }), ("#1ed246", new[] { 11, 15, 14 }),
+            };
+            for (var c = 0; c < 16; c++) g.S(c % 4 * 6, c / 4 * 6, "#22222a");
+            var grow = F(t * 3 % 8);
+            for (var i = 0; i < wires.Length; i++)
+            {
+                var (col, p) = wires[i];
+                var n = i == 2 ? Min(p.Length, 1 + grow) : p.Length;
+                for (var j = 1; j < n; j++)
+                {
+                    int ax = p[j - 1] % 4 * 6 + 2, ay = p[j - 1] / 4 * 6 + 2, bx = p[j] % 4 * 6 + 2, by = p[j] / 4 * 6 + 2;
+                    g.R(Min(ax, bx), Min(ay, by), Abs(ax - bx) + 2, Abs(ay - by) + 2, col);
+                }
+                foreach (var e in new[] { p[0], p[^1] }) g.R(e % 4 * 6 + 1, e / 4 * 6 + 1, 4, 4, col);
+            }
+            var s = F(t * 8) % 9;
+            if (s < 5) g.R(wires[0].P[s] % 4 * 6 + 2, wires[0].P[s] / 4 * 6 + 2, 2, 2, "#ffffff");
+        },
         ["Master Mind"] = (g, t) =>
         {
             string[] cs = { "#ff4d7d", "#ffd23f", "#3fa9ff", "#22d3a6", "#ff8a2a", "#b77bff" };
