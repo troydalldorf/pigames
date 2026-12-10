@@ -125,6 +125,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "DragonEgg", "DragonEgg\Drag
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CardSharp", "CardSharp\CardSharp.csproj", "{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Loosestone", "Loosestone\Loosestone.csproj", "{73623D94-62CC-4B03-94EC-168EAFA3FEAD}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -759,6 +761,18 @@ Global
 		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Release|x64.Build.0 = Release|Any CPU
 		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Release|x86.ActiveCfg = Release|Any CPU
 		{7C4E2B19-5D3A-4F8E-9B61-2A9D0C3E7F14}.Release|x86.Build.0 = Release|Any CPU
+		{73623D94-62CC-4B03-94EC-168EAFA3FEAD}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{73623D94-62CC-4B03-94EC-168EAFA3FEAD}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{73623D94-62CC-4B03-94EC-168EAFA3FEAD}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{73623D94-62CC-4B03-94EC-168EAFA3FEAD}.Debug|x64.Build.0 = Debug|Any CPU
+		{73623D94-62CC-4B03-94EC-168EAFA3FEAD}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{73623D94-62CC-4B03-94EC-168EAFA3FEAD}.Debug|x86.Build.0 = Debug|Any CPU
+		{73623D94-62CC-4B03-94EC-168EAFA3FEAD}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{73623D94-62CC-4B03-94EC-168EAFA3FEAD}.Release|Any CPU.Build.0 = Release|Any CPU
+		{73623D94-62CC-4B03-94EC-168EAFA3FEAD}.Release|x64.ActiveCfg = Release|Any CPU
+		{73623D94-62CC-4B03-94EC-168EAFA3FEAD}.Release|x64.Build.0 = Release|Any CPU
+		{73623D94-62CC-4B03-94EC-168EAFA3FEAD}.Release|x86.ActiveCfg = Release|Any CPU
+		{73623D94-62CC-4B03-94EC-168EAFA3FEAD}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

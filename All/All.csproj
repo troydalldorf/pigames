@@ -44,6 +44,7 @@
       <ProjectReference Include="..\Round42\Round42.csproj" />
       <ProjectReference Include="..\Snake\Snake.csproj" />
       <ProjectReference Include="..\Swarmfall\Swarmfall.csproj" />
+      <ProjectReference Include="..\Loosestone\Loosestone.csproj" />
       <ProjectReference Include="..\Brinepop\Brinepop.csproj" />
       <ProjectReference Include="..\SpikeRush\SpikeRush.csproj" />
       <ProjectReference Include="..\Speed\Speed.csproj" />

@@ -16,6 +16,7 @@ using FlappyBird;
 using GeometryWars;
 using Jaywalker;
 using Lanternfall;
+using Loosestone;
 using LunarLander;
 using MemoryCard;
 using Minesweeper;
@@ -81,6 +82,7 @@ public static class Catalog
         Game("Astro Chicken", Shelf.Action, M("1P", () => new AstroChicken.SoloAstroChicken()), M("2P", () => new AstroChicken.AstroChicken())),
         Game("Bomber Man", Shelf.Action, M("1P", () => new BombermanGame(solo: true)), M("2P", () => new BombermanGame(fonts))),
         Game("Dig Dug", Shelf.Action, M("1P", () => new DigDugGame())),
+        Game("Loosestone", Shelf.Action, M("1P", () => new LoosestoneGame()), M("RACE", () => new LoosestoneGame(LoosestoneMode.Race))),
         Game("Pac-Man", Shelf.Action, M("2P", () => new PacManGame())),
         Game("Metro Rush", Shelf.Action, M("1P", () => new MetroRush.MetroRushGame(), 25)),
         Game("Fire Brigade", Shelf.Action, M("1P", () => new FireBrigadeGame())),
