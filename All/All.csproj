@@ -39,6 +39,7 @@
       <ProjectReference Include="..\Mastermind\Mastermind.csproj" />
       <ProjectReference Include="..\Threadlight\Threadlight.csproj" />
       <ProjectReference Include="..\Recall\Recall.csproj" />
+      <ProjectReference Include="..\Ninefold\Ninefold.csproj" />
       <ProjectReference Include="..\Patchbay\Patchbay.csproj" />
       <ProjectReference Include="..\Tinmarch\Tinmarch.csproj" />
       <ProjectReference Include="..\MetroRush\MetroRush.csproj" />
