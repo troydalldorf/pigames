@@ -80,6 +80,7 @@ public class Menu : IPlayableGameElement
             new("Connect Four", () => new ConnectFourGame(), 100),
             new("Checkers", () => new CheckersGame(fontFactory)),
             new("Chess", () => new ChessGame()),
+            new("Dig Dug 1P", () => new DigDugGame()),
             new("Ethan Pong 2P", () => new EPongPlayableGame(fontFactory)),
             new("Fire Brigade 1P", () => new FireBrigadeGame()),
             new("Flappy Bird", () => new FlappyBirdGame(fontFactory), 50),

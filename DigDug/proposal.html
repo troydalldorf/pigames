@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#f6eedc">
+<title>Dig Dug · Arcade64 game proposal</title>
+<style>
+  :root { color-scheme:light; --paper:#f6eedc; --ink:#29251e; --rust:#aa4126; --line:#bdaf95; --mono:"IBM Plex Mono",ui-monospace,monospace }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--paper); color:var(--ink); font:16px/1.55 "DM Sans",system-ui,sans-serif }
+  main { max-width:1070px; margin:auto; padding:25px clamp(18px,5vw,62px) 48px }
+  header,footer { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; border-bottom:2px solid var(--ink); padding-bottom:10px }
+  header,footer,.label,button,figcaption { font:600 .76rem/1.5 var(--mono) }
+  .label,header,footer { text-transform:uppercase; letter-spacing:.07em }
+  h1,h2,h3,p,figure { margin:0 }
+  h1,h2,h3 { font-family:"Archivo Black","Arial Black",system-ui,sans-serif; letter-spacing:-.045em; line-height:1.08 }
+  h1 { font-size:clamp(4.3rem,11vw,8.5rem); margin:18px 0 5px; letter-spacing:-.08em }
+  h1 span,.label { color:var(--rust) }
+  .intro { max-width:48ch; font-size:clamp(1.15rem,2.2vw,1.48rem); line-height:1.38; margin-bottom:30px }
+  .study { display:grid; grid-template-columns:1fr 1fr; align-items:center; gap:clamp(22px,5vw,62px) }
+  figure { background:#29251e; color:#fff1d4; padding:20px; border-radius:4px }
+  canvas { display:block; width:min(100%,384px); height:auto; image-rendering:pixelated; margin:auto; background:#211c20 }
+  figcaption { display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; margin:14px auto 0; max-width:384px; color:#e9d9bb }
+  h2 { font-size:clamp(1.9rem,4.4vw,3.1rem); margin:8px 0 16px }
+  .switch { display:flex; gap:6px; flex-wrap:wrap; margin:20px 0 12px }
+  button { cursor:pointer; border:1px solid #716653; background:transparent; padding:8px 12px; color:var(--ink); border-radius:3px }
+  button[aria-pressed="true"] { color:#fff5e1; background:var(--ink) }
+  button:focus-visible { outline:3px solid var(--rust); outline-offset:2px }
+  #caption { min-height:4.7em }
+  .details { border-top:2px solid var(--ink); margin-top:34px; padding-top:14px }
+  .cards { display:grid; grid-template-columns:repeat(3,1fr); gap:24px }
+  article { border-top:1px solid var(--line); padding-top:12px }
+  h3 { font-size:1.25rem; margin-bottom:8px }
+  code { font-size:.9em; overflow-wrap:anywhere }
+  footer { margin-top:32px; border:0; border-top:1px solid var(--line); padding:10px 0 0 }
+  @media(max-width:700px) { .study,.cards { grid-template-columns:1fr } .study { gap:16px } figure { max-width:420px } #caption { min-height:0 } }
+  @media print { .switch { display:none } figure { print-color-adjust:exact } article,figure { break-inside:avoid } }
+</style>
+</head>
+<body><main>
+<header><b>Pi Games / Arcade64</b><span>Game design proposal</span></header>
+<h1>Dig <span>Dug</span></h1>
+<p class="intro">Carve a shortcut through the clay, turn to face the Pooka on your heels, and decide whether to finish pumping or duck out from under the rock.</p>
+<div class="study">
+<figure>
+<canvas width="64" height="64" id="mine" role="img" aria-label="Mine cross-section with a miner, Pooka, Fygar and two rocks">Four soil bands surround a tunnel beneath a loose rock.</canvas>
+<figcaption><span>Round 01 / Pump chamber</span><span>64 × 64 LED</span></figcaption>
+</figure>
+<section aria-labelledby="study-title">
+<div class="label">Opening round · Play study</div>
+<h2 id="study-title">Under the rock</h2>
+<p>A Pooka follows the tunnel you cut. The rock overhead gives you another way to clear the chamber, if you can get out in time.</p>
+<div class="switch" role="group" aria-label="Choose a frame of the encounter">
+<button type="button" data-frame="0" aria-pressed="true">Dig</button>
+<button type="button" data-frame="1" aria-pressed="false">Pump</button>
+<button type="button" data-frame="2" aria-pressed="false">Drop</button>
+</div>
+<p id="caption" aria-live="polite">You’ve cut away the last plug of soil beneath the rock. The Pooka approaches from the right as the rock starts to wobble.</p>
+</section>
+</div>
+<section class="details"><h2>At the controls</h2><div class="cards">
+<article><h3>Cut a tunnel</h3><p>Push the joystick in one of four directions. The miner cuts a passage one sprite wide and travels faster through open ground. Release the stick to stop and keep facing the last direction traveled.</p></article>
+<article><h3>Work the pump</h3><p>Hold Green to plant your feet and send a short hose straight ahead. Soil and rocks block it. A hooked enemy stops moving and swells through three visible stages before bursting. Let go early and it shrinks, then resumes the chase.</p></article>
+<article><h3>Drop a rock</h3><p>Remove the dirt directly below a rock to start a brief wobble. Once it falls, anything in its shaft can be crushed, including the miner. It shatters on the next solid floor.</p></article>
+</div></section>
+<section class="details"><h2>Inside the mine</h2><div class="cards">
+<article><h3>Two kinds of trouble</h3><p>A red, round Pooka tracks you through open passages. When cut off, it briefly becomes a pair of eyes and crosses dirt to reach a tunnel. A green, long-snouted Fygar pauses, flashes its mouth, then breathes fire horizontally down an open lane.</p></article>
+<article><h3>Three lives underground</h3><p>Enemy contact, flame or a falling rock costs one life. Respawn at the entrance with a short grace period. Dug passages and cleared enemies persist. The score and remaining lives stay in a six-row strip above the soil.</p></article>
+<article><h3>Clear the chamber</h3><p>Clear every enemy to advance. A pump finish earns 100 points, plus 50 for each deeper soil band. A falling rock earns 200 for the first enemy and 400 for each additional enemy in that fall.</p></article>
+</div></section>
+<section class="details"><h2>First cabinet build</h2><div class="cards">
+<article><h3>Three rounds</h3><p>Open with two Pookas, a Fygar and a shallow rock trap. Round two puts a Fygar across the central junction. The final mine splits the enemy pockets across two depths and offers a single rock between them. Clearing it wins the run.</p></article>
+<article><h3>Console integration</h3><p>Complete the existing <code>DigDug</code> project as a solo game. Store dug ground in a fixed-size map shared by drawing and collisions. Add <strong>Dig Dug 1P</strong> to the arcade menu and use the runner’s end-of-game and replay flow.</p></article>
+<article><h3>Cabinet playtest</h3><p>Check that the miner’s facing and Fygar’s wind-up read from the seat. Try a hose through a dirt wall, release a half-inflated Pooka, and lure two enemies under one rock. Play through both a final-life loss and a three-round win.</p></article>
+</div></section>
+<footer><span>Dig Dug / Solo arcade adaptation</span><span>Design for review</span></footer>
+</main>
+<script>
+const canvas = document.getElementById('mine');
+const ctx = canvas.getContext('2d');
+const captions = [
+  document.getElementById('caption').textContent,
+  'Hold Green facing right. The hose stops the Pooka and its body swells. The rock is still wobbling above the miner.',
+  'Release Green and retreat left. The Pooka shrinks and follows. The falling rock catches it as it crosses the shaft.'
+];
+const colors = {w:'#fff2c9', b:'#68b4cf', n:'#24202a', r:'#f24938', y:'#ffd35c', g:'#69c765', d:'#27775d', s:'#b6a7a1', h:'#e7d3b8', a:'#756971'};
+const miner = ['..www..','.wwbbw.','.wbbnn.','..wwww.','.rbby..','..bb.w.','.ww.ww.'];
+const pooka = ['..rrr..','.rrrrr.','ryyyyyy','rynynyy','.rrrrr.','..r.r..','.yy.yy.'];
+const inflated = ['...rrr...','.rrrrrrr.','rrrrrrrrr','rryyyyyyy','rrynnyyny','rrrrrrrrr','.rrrrrrr.','..rrrrr..','.yy...yy.'];
+const fygar = ['.g..g...','.ggggg..','gggwnggg','.ggggggg','ddgggy..','..ggg...','.gg.gg..'];
+const rock = ['..hhhh..','.hssssh.','hssssssa','hssasssa','.saasaaa','..aaaaa.'];
+const tunnel = '#221d26';
+function rect(x,y,w,h,color) { ctx.fillStyle=color; ctx.fillRect(x,y,w,h); }
+function sprite(rows,x,y) {
+  rows.forEach((row,j)=>Array.from(row).forEach((key,i)=>{ if(colors[key]) rect(x+i,y+j,1,1,colors[key]); }));
+}
+const digits = ['111101101101111','010110010010111','111001111100111','111001111001111'];
+function render(frame) {
+  rect(0,0,64,64,tunnel);
+  [0,0,0,0].forEach((digit,i)=>Array.from(digits[digit]).forEach((bit,j)=>{
+    if(bit==='1') rect(2+i*4+j%3,Math.floor(j/3),1,1,colors.w);
+  }));
+  for(let i=0;i<3;i++) sprite(['.ww.','wbww','.ww.'],48+i*5,1);
+  const strata = [['#c8854d','#e5a968'],['#b0653c','#ce8650'],['#944937','#b76345'],['#743a38','#9b5243']];
+  for(let y=6;y<64;y++) {
+    const [base,grain] = strata[Math.min(3,Math.floor((y-6)/15))];
+    rect(0,y,64,1,base);
+    for(let x=0;x<64;x++) if((x*37+y*17+x*y)%31===3) rect(x,y,1,1,grain);
+  }
+  for(const [x,y,w,h] of [[6,6,8,48],[6,16,24,8],[6,32,52,9],[47,32,9,24],[32,49,24,8],[24,26,8,8]]) rect(x,y,w,h,tunnel);
+  sprite(fygar,37,49);
+  sprite(pooka,19,16);
+  sprite(rock,56,20);
+  if(frame<2) {
+    sprite(rock,24+frame,22);
+    rect(23,24+frame,1,2,colors.y);
+    sprite(miner,24,33);
+    if(frame===1) rect(30,36,9,1,colors.w);
+    sprite(frame===0?pooka:inflated,frame===0?42:37,frame===0?33:32);
+  } else {
+    sprite(miner,12,33);
+    sprite(pooka,25,35);
+    sprite(rock,24,32);
+    for(const [x,y] of [[24,29],[27,26],[30,28],[22,38],[32,38]]) rect(x,y,1,2,colors.y);
+  }
+  canvas.setAttribute('aria-label',captions[frame]);
+}
+const buttons = document.querySelectorAll('[data-frame]');
+buttons.forEach(button=>button.addEventListener('click',()=>{
+  const frame = Number(button.dataset.frame);
+  buttons.forEach(other=>other.setAttribute('aria-pressed',String(other===button)));
+  document.getElementById('caption').textContent=captions[frame];
+  render(frame);
+}));
+render(0);
+</script></body></html>

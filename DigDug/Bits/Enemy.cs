@@ -1,46 +1,52 @@
 using System.Drawing;
-using Core;
-using Core.Display;
 
 namespace DigDug.Bits;
 
-public class Enemy : IGameElement
+internal sealed class Enemy
 {
-    public int X { get; private set; }
-    public int Y { get; private set; }
+    public readonly Point Spawn;
+    public readonly bool Fygar;
+    public Point Position, Destination;
+    public int Inflation, Stranded, FireTimer, FireCooldown;
+    public bool Ghost, Left;
 
-    public Enemy(int x, int y)
+    public Enemy(Point position, bool fygar)
     {
-        X = x;
-        Y = y;
+        Spawn = position;
+        Fygar = fygar;
+        Reset();
     }
 
-    public void Update()
+    public void Reset()
     {
-        // Update enemy AI and movement
-        // Implement simple enemy movement or more advanced pathfinding logic
-        // Example: simple random movement
-        var random = new Random();
-        var direction = random.Next(0, 4);
-        switch (direction)
+        Position = Destination = Spawn;
+        Inflation = Stranded = FireTimer = 0;
+        FireCooldown = 45;
+        Ghost = Left = false;
+    }
+
+    public void Chase(Tunnel tunnel, Point player, IReadOnlyList<Rock> rocks, int frame, int round)
+    {
+        if (Position == Destination)
         {
-            case 0:
-                X += Constants.EnemySpeed;
-                break;
-            case 1:
-                X -= Constants.EnemySpeed;
-                break;
-            case 2:
-                Y += Constants.EnemySpeed;
-                break;
-            case 3:
-                Y -= Constants.EnemySpeed;
-                break;
+            int here = Tunnel.Cell(Position);
+            int next = tunnel.NextStep(here, Tunnel.Cell(player), false, rocks);
+            if (tunnel.IsPassage(here) && next >= 0) Ghost = false;
+            if (next < 0 || Ghost)
+            {
+                if (!Ghost && ++Stranded < 65) return;
+                if (Fygar) return;
+                Ghost = true;
+                next = tunnel.NextStep(here, Tunnel.Cell(player), true, rocks);
+            }
+            if (next < 0) return;
+            Stranded = 0;
+            Destination = Tunnel.Center(next);
         }
-    }
-
-    public void Draw(IDisplay display)
-    {
-        display.DrawCircle(X, Y, 3, Color.Red); // Simplified enemy representation
+        int period = Ghost ? 5 : round == 3 ? 3 : 4;
+        if (frame % period != 0) return;
+        int dx = Math.Sign(Destination.X - Position.X), dy = Math.Sign(Destination.Y - Position.Y);
+        if (dx != 0) Left = dx < 0;
+        Position.Offset(dx, dy);
     }
 }
