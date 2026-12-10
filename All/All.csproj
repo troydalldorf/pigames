@@ -28,6 +28,7 @@
       <ProjectReference Include="..\MemoryCard\MemoryCard.csproj" />
       <ProjectReference Include="..\Minesweeper\Minesweeper.csproj" />
       <ProjectReference Include="..\Othello\Othello.csproj" />
+      <ProjectReference Include="..\PacMan\PacMan.csproj" />
       <ProjectReference Include="..\PacificWings\PacificWings.csproj" />
       <ProjectReference Include="..\Pitstop\Pitstop.csproj" />
       <ProjectReference Include="..\Pong\Pong.csproj" />

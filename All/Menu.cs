@@ -20,6 +20,7 @@ using LunarLander;
 using MemoryCard;
 using Minesweeper;
 using Othello;
+using PacMan;
 using PacificWings;
 using Pitstop;
 using Pong;
@@ -103,6 +104,7 @@ public class Menu : IPlayableGameElement
             new("Memory", () => new MemoryCardGame()),
             new("Mine Sweeper", () => new MinesweeperGame(fontFactory)),
             new("Pulse Pong 2P", () => new PongPlayableGame()),
+            new("Pac-Man 2P", () => new PacManGame()),
             new("Pacific Wings 1P", () => new PacificWingsGame(fontFactory)),
             new("Pitstop 1P", () => new PitstopGame()),
             new("Rally-X 1P", () => new RallyXGame()),
