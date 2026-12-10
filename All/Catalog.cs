@@ -27,6 +27,7 @@ using Minesweeper;
 using MoonbootMechanic;
 using Othello;
 using Recall;
+using Rivetrun;
 using PacMan;
 using PacificWings;
 using Poker;
@@ -128,6 +129,7 @@ public static class Catalog
         Game("Cinderdeep", Shelf.Platform, M("1P", () => new CinderdeepGame()), M("RACE", () => new CinderdeepGame(CinderdeepMode.Race))),
         Game("Scaffold", Shelf.Platform, M("1P", () => new ScaffoldGame()), M("2P", () => new ScaffoldGame(versus: true))),
         Game("Skyspring", Shelf.Platform, M("1P", () => new SkyspringGame()), M("2P", () => new SkyspringGame(SkyspringMode.Duel))),
+        Game("Rivetrun", Shelf.Platform, M("1P", () => new RivetrunGame())),
 
         Game("Breakout", Shelf.BatAndBall, M("1P", () => new BreakoutGame(BreakoutMode.Solo)), M("2P", () => new BreakoutGame(BreakoutMode.Versus)), M("CO-OP", () => new BreakoutGame(BreakoutMode.Coop))),
         Game("Pulse Pong", Shelf.BatAndBall, M("2P", () => new PongPlayableGame())),
