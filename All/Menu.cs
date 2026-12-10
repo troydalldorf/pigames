@@ -102,6 +102,7 @@ public class Menu : IPlayableGameElement
             new("Master Mind 2P", () => new Mastermind.DuoMastermindGame(fontFactory)),
             new("Maze 1/2P", () => new MazeGame(this.fontFactory)),
             new("Memory", () => new MemoryCardGame()),
+            new("Metro Rush 1P", () => new MetroRush.MetroRushGame(), 25),
             new("Mine Sweeper", () => new MinesweeperGame(fontFactory)),
             new("Pulse Pong 2P", () => new PongPlayableGame()),
             new("Pac-Man 2P", () => new PacManGame()),
