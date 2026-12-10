@@ -1,8 +1,6 @@
-using System.Numerics;
-
 namespace PacificWings.Bits.Movements;
 
-public interface IMovementStrategy
+internal interface IMovementStrategy
 {
     Point StartPosition { get; }
     bool Move(Enemy enemy);

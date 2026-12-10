@@ -1,13 +1,11 @@
-using PacificWings.Bits;
-using PacificWings.Bits.Movements;
+namespace PacificWings.Bits.Movements;
 
-public class CatmullRomMovementStrategy : IMovementStrategy
+internal class CatmullRomMovementStrategy : IMovementStrategy
 {
     private readonly List<Point> targets;
     private readonly int delay;
     private readonly Point offset;
     private int moveCount;
-    private Point currentPosition;
     private float t;
 
     public CatmullRomMovementStrategy(List<Point> targets, int delay, Point offset)
@@ -17,7 +15,6 @@ public class CatmullRomMovementStrategy : IMovementStrategy
         this.offset = offset;
         moveCount = 0;
         StartPosition = new Point(targets[0].X + offset.X, targets[0].Y + offset.Y);
-        currentPosition = StartPosition;
         t = 0;
     }
 
@@ -36,17 +33,17 @@ public class CatmullRomMovementStrategy : IMovementStrategy
             return false;
         }
 
-        currentPosition = CatmullRomPoint(t, targets);
+        var currentPosition = CatmullRomPoint(t, targets);
         enemy.X = (int)(currentPosition.X + offset.X);
         enemy.Y = (int)(currentPosition.Y + offset.Y);
 
-        t += enemy.Speed / 100f; // Adjust the divisor to control the speed of the movement along the curve
+        t += enemy.Speed / 180f;
         return true;
     }
 
     private static Point CatmullRomPoint(float t, List<Point> controlPoints)
     {
-        var segmentCount = controlPoints.Count - 3;
+        var segmentCount = controlPoints.Count - 1;
         var tPerSegment = 1f / segmentCount;
         var segmentIndex = (int)(t / tPerSegment);
         var segmentT = (t - segmentIndex * tPerSegment) / tPerSegment;

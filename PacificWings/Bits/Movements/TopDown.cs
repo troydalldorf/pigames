@@ -1,10 +1,8 @@
-using System.Numerics;
 using Core.Display.Sprites;
-using SixLabors.ImageSharp.Processing.Processors.Filters;
 
 namespace PacificWings.Bits.Movements;
 
-public class TopDown : IMovementStrategyFactory
+internal class TopDown : IMovementStrategyFactory
 {
     private readonly int total;
     private readonly int spacing;
@@ -19,14 +17,8 @@ public class TopDown : IMovementStrategyFactory
     
     public IMovementStrategy Create(int no)
     {
-        var targets = new List<Point>
-        {
-            new(0, -sprite.Height),
-            new(0, 64)
-        };
-        const int delay = 0;
-        var left = (64 - total * (sprite.Width + spacing)) / 2;
-        var offset = new Point(left + no * (sprite.Width + spacing), 0);
-        return new BezierMovementStrategy(targets, delay, offset);
+        int stride = sprite.Width + spacing;
+        int x = (64 - (total - 1) * stride) / 2 + no * stride;
+        return new LinearMovementStrategy(new(x, -sprite.Height), new(x, 72));
     }
 }

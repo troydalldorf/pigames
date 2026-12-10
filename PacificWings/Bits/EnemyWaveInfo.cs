@@ -1,5 +1,6 @@
+using Core.Display.Sprites;
 using PacificWings.Bits.Movements;
 
 namespace PacificWings.Bits;
 
-public record EnemyWaveInfo(int Speed, int EnemyCount, int EnemySpacing, IMovementStrategyFactory MovementStrategyFactory);
+internal record EnemyWaveInfo(EnemyKind Kind, SpriteAnimation Sprite, int Count, float Speed, IMovementStrategyFactory Route, bool Supply);

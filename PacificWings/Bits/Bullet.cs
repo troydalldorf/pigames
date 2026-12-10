@@ -1,34 +1,31 @@
 using System.Drawing;
-using Core;
 using Core.Display;
-using Core.Display.Sprites;
 
 namespace PacificWings.Bits;
 
-public class Bullet
+internal sealed class Bullet
 {
-    private readonly SpriteAnimation sprite;
-    public int X { get; }
-    public int Y { get; private set; }
-    private int Speed { get; }
-    public int Width => sprite.Width;
-    public int Height => sprite.Height;
+    private readonly float dx, dy;
+    private float x, y;
+    public Bullet(float x, float y, float dx, float dy) =>
+        (this.x, this.y, this.dx, this.dy) = (x, y, dx, dy);
 
-    public Bullet(int x, int y, int speed, SpriteAnimation sprite)
-    {
-        this.sprite = sprite;
-        this.X = x;
-        this.Y = y;
-        this.Speed = speed;
-    }
+    public int X => (int)MathF.Round(x);
+    public int Y => (int)MathF.Round(y);
+    public bool Offscreen => X < 0 || X > 63 || Y < 6 || Y > 64;
+    public void Update() { x += dx; y += dy; }
 
-    public void Update()
+    public void Draw(IDisplay display, bool hostile)
     {
-        Y -= Speed;
-    }
-
-    public void Draw(IDisplay display)
-    {
-        this.sprite.Draw(display, this.X, this.Y, 0);
+        if (hostile)
+        {
+            display.SetPixel(X, Y - 1, Color.OrangeRed);
+            display.SetPixel(X, Y, Color.FromArgb(255, 222, 102));
+        }
+        else
+        {
+            display.DrawLine(X, Y, X, Y + 2, Color.FromArgb(122, 222, 239));
+            display.SetPixel(X, Y, Color.White);
+        }
     }
 }

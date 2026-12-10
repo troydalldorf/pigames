@@ -1,111 +1,91 @@
-using Core;
+using System.Drawing;
 using Core.Display;
 using Core.Display.Sprites;
-using Core.Effects;
-using Core.Sprites;
 using PacificWings.Bits.Movements;
-using Point = System.Drawing.Point;
 
 namespace PacificWings.Bits;
 
-public class Enemy
+internal enum EnemyKind { Fighter, Bomber, Boat, Flagship }
+
+internal sealed class Enemy
 {
+    private readonly IMovementStrategy route;
+    private readonly SpriteAnimation sprite;
+    private readonly int fireInterval;
+    private int fireIn, frame, hitFlash;
+    private int heading;
+    private int headingX, headingY;
     public int X { get; set; }
     public int Y { get; set; }
-    public int Width { get; } = 8;
-    public int Height { get; } = 8;
-    public EnemyState State { get; private set; }
+    public float Speed { get; }
+    public EnemyKind Kind { get; }
+    public bool HasUpgrade { get; }
+    public int Health { get; private set; }
+    public bool Gone { get; private set; }
+    public bool Airborne => Kind is EnemyKind.Fighter or EnemyKind.Bomber;
+    public int Points => Kind switch { EnemyKind.Fighter => 100, EnemyKind.Bomber => 300, EnemyKind.Boat => 400, _ => 2000 };
+    public Rectangle Bounds => new(X - sprite.Width / 2 + 1, Y - sprite.Height / 2 + 1, sprite.Width - 2, sprite.Height - 2);
 
-    public int Speed { get; set; }
-    private readonly IMovementStrategy movementStrategyStrategy;
-    private readonly SpriteAnimation sprite;
-    private readonly LinkedList<Point> lastPositions;
-
-    public Enemy(int x, int y, int speed, IMovementStrategy movementStrategyStrategy, SpriteAnimation sprite)
+    public Enemy(EnemyKind kind, SpriteAnimation sprite, IMovementStrategy route, float speed, int mission, int index, bool upgrade)
     {
-        X = x;
-        Y = y;
-        this.Speed = speed;
-        this.movementStrategyStrategy = movementStrategyStrategy;
+        Kind = kind;
         this.sprite = sprite;
-        State = EnemyState.Alive;
-        lastPositions = new LinkedList<Point>();
-        lastPositions.AddLast(new Point(X, Y));
-        lastPositions.AddLast(new Point(X, Y));
-        lastPositions.AddLast(new Point(X, Y));
+        this.route = route;
+        Speed = speed;
+        HasUpgrade = upgrade;
+        X = headingX = (int)route.StartPosition.X;
+        Y = headingY = (int)route.StartPosition.Y;
+        Health = kind switch { EnemyKind.Fighter => 1, EnemyKind.Bomber => 4, EnemyKind.Boat => 6, _ => 36 };
+        fireInterval = (kind == EnemyKind.Flagship ? 47 : 88) - mission * 4;
+        fireIn = 12 + index * 7;
     }
 
-    private void Move()
+    public void Fly(Player player, List<Bullet> fire)
     {
-        if (State != EnemyState.Alive) return;
-        if (!this.movementStrategyStrategy.Move(this))
+        if (!route.Move(this))
         {
-            State = EnemyState.Destroyed;
+            Gone = true;
+            return;
         }
-        else
+        frame++;
+        if (hitFlash > 0) hitFlash--;
+        if (Math.Abs(X - headingX) + Math.Abs(Y - headingY) >= 3)
         {
-            lastPositions.AddLast(new Point(X, Y));
-            if (lastPositions.Count > 3)
-            {
-                lastPositions.RemoveFirst();
-            }
+            heading = (int)Math.Round(Math.Atan2(headingX - X, Y - headingY) / (Math.PI / 4));
+            headingX = X;
+            headingY = Y;
+        }
+
+        if (X < 3 || X > 60 || Y < 10 || Y > 48 || --fireIn > 0) return;
+        fireIn = fireInterval;
+        float dx = player.X - X, dy = player.Y - Y;
+        float length = Math.Max(1, MathF.Sqrt(dx * dx + dy * dy));
+        float speed = Airborne ? 0.94f : 1.12f;
+        fire.Add(new Bullet(X, Y, dx / length * speed, dy / length * speed));
+        if (Kind == EnemyKind.Flagship)
+        {
+            fire.Add(new Bullet(X - 3, Y + 3, -0.38f, 1.15f));
+            fire.Add(new Bullet(X + 3, Y + 3, 0.38f, 1.15f));
         }
     }
 
-    public void Update(List<Bullet> bullets, Player player, Explosions explosions)
+    public void Hit()
     {
-        Move();
-        
-        foreach (var bullet in bullets.ToArray())
-        {
-            if (!IsCollidingWithBullet(bullet) || State != EnemyState.Alive) continue;
-            player.AddScore(1);
-            explosions.Explode(this.X, this.Y, () => State = EnemyState.Destroyed);
-            State = EnemyState.Exploding;
-            bullets.Remove(bullet);
-            break;
-        }
+        Health--;
+        Gone = Health == 0;
+        hitFlash = 3;
     }
 
     public void Draw(IDisplay display)
     {
-        var angle = CalculateAngle();
-
-        switch (State)
-        {
-            case EnemyState.Alive:
-                this.sprite.DrawRotated(display, X, Y, angle);
-                break;
-        }
-    }
-    
-    private double CalculateAngle()
-    {
-        var p1 = lastPositions.First.Value;
-        var p2 = lastPositions.First.Next.Value;
-        var p3 = lastPositions.Last.Value;
-
-        double dx1 = p2.X - p1.X;
-        double dy1 = p2.Y - p1.Y;
-        double dx2 = p3.X - p2.X;
-        double dy2 = p3.Y - p2.Y;
-
-        var avgDx = (dx1 + dx2) / 2;
-        var avgDy = (dy1 + dy2) / 2;
-
-        var angle = Math.Atan2(avgDy, avgDx);
-        return angle * 180 / Math.PI + 270;
-    }
-
-    private bool IsCollidingWithBullet(Bullet bullet)
-    {
-        return bullet.X + bullet.Width >= X && bullet.X <= X + Width && bullet.Y + bullet.Height >= Y && bullet.Y <= Y + Height;
-    }
-
-    public enum EnemyState
-    {
-        Alive,
-        Exploding,
-        Destroyed,
+        if (X < -8 || X > 71 || Y < 0 || Y > 72) return;
+        var animation = frame / 3 % 2;
+        if (Kind == EnemyKind.Fighter)
+            AircraftArt.DrawFighter(display, X, Y, heading, animation);
+        else
+            sprite.Draw(display, X - sprite.Width / 2, Y - sprite.Height / 2, animation);
+        if (HasUpgrade) display.SetPixel(X, Y - 1, Color.Gold);
+        if (fireIn <= 6 || hitFlash > 0)
+            display.SetPixel(X, Y + 1, hitFlash > 0 ? Color.White : Color.OrangeRed);
     }
 }

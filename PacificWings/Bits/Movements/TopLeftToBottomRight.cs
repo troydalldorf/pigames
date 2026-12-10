@@ -1,33 +1,21 @@
-using System.Numerics;
 using Core.Display.Sprites;
-using SixLabors.ImageSharp.Processing.Processors.Filters;
 
 namespace PacificWings.Bits.Movements;
 
-public class TopLeftToBottomRight : IMovementStrategyFactory
+internal class TopLeftToBottomRight : IMovementStrategyFactory
 {
-    private readonly int total;
     private readonly int spacing;
-    private readonly int speed;
     private readonly ISprite sprite;
 
-    public TopLeftToBottomRight(int total, int spacing, int speed, ISprite sprite)
+    public TopLeftToBottomRight(int spacing, ISprite sprite)
     {
-        this.total = total;
         this.spacing = spacing;
-        this.speed = speed;
         this.sprite = sprite;
     }
     
     public IMovementStrategy Create(int no)
     {
-        var targets = new List<Point>
-        {
-            new(48, -sprite.Height),
-            new(-sprite.Width, 64)
-        };
-        var delay = no * (sprite.Width + spacing) / this.speed;
-        var offset = new Point(0, 0);
-        return new BezierMovementStrategy(targets, delay, offset);
+        int delay = no * (sprite.Width + spacing);
+        return new LinearMovementStrategy(new(12, -sprite.Height), new(70, 70), delay);
     }
 }

@@ -1,48 +1,46 @@
-using Core;
 using Core.Display;
-using Core.Display.Sprites;
-using Core.Effects;
 
 namespace PacificWings.Bits;
 
-public class EnemyWave
+internal sealed class EnemyWave
 {
-    private readonly SpriteAnimation enemySprite;
-    private readonly List<Enemy> enemies;
-    private Explosions explosions = new();
+    private readonly List<Enemy> enemies = new();
     public bool IsComplete => enemies.Count == 0;
+    public bool Touches(Player player) =>
+        enemies.Exists(e => e.Airborne && e.Bounds.IntersectsWith(player.Hitbox));
 
-    public EnemyWave(EnemyWaveInfo info, SpriteAnimation enemySprite)
+    public EnemyWave(EnemyWaveInfo info, int mission)
     {
-        this.enemySprite = enemySprite;
-        this.enemies = new List<Enemy>();
-        this.SpawnWave(info);
+        for (int i = 0; i < info.Count; i++)
+            enemies.Add(new Enemy(info.Kind, info.Sprite, info.Route.Create(i), info.Speed, mission, i,
+                info.Supply && i == info.Count / 2));
     }
 
-    public void Update(List<Bullet> bullets, Player player)
+    public void Update(Player player, List<Bullet> fire, Action<Enemy> onKill)
     {
-        explosions.Update();
         foreach (var enemy in enemies)
         {
-            enemy.Update(bullets, player, explosions);
+            enemy.Fly(player, fire);
+            if (enemy.Gone || enemy.Y < 7) continue;
+            for (int i = player.Bullets.Count - 1; i >= 0; i--)
+            {
+                var shot = player.Bullets[i];
+                var bounds = enemy.Bounds;
+                if (shot.X < bounds.Left || shot.X >= bounds.Right || shot.Y >= bounds.Bottom || shot.Y + 2 < bounds.Top) continue;
+                player.Bullets.RemoveAt(i);
+                enemy.Hit();
+                if (enemy.Gone)
+                {
+                    onKill(enemy);
+                    break;
+                }
+            }
         }
-        enemies.RemoveAll(enemy => enemy.State == Enemy.EnemyState.Destroyed);
+        enemies.RemoveAll(e => e.Gone);
     }
 
     public void Draw(IDisplay display)
     {
-        foreach (var enemy in enemies)
-            enemy.Draw(display);
-        explosions.Draw(display);
-    }
-
-    private void SpawnWave(EnemyWaveInfo info)
-    {
-         var startX = (64 - info.EnemySpacing * 3) / 2;
-        for (var i = 0; i < info.EnemyCount; i++)
-        {
-            var strategy = info.MovementStrategyFactory.Create(i);
-            enemies.Add(new Enemy((int)strategy.StartPosition.X, (int)strategy.StartPosition.Y, info.Speed, strategy, this.enemySprite));
-        }
+        foreach (var enemy in enemies) enemy.Draw(display);
     }
 }
