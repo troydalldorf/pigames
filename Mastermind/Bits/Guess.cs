@@ -7,7 +7,7 @@ public class Guess : Code
     
     public void NextValue(int cursorPosition)
     {
-        var current = (int)(this[cursorPosition] ?? 0);
+        var current = this[cursorPosition] is { } value ? (int)value : -1;
         this[cursorPosition] = (CodeValue)((current + 1) % MaxCodeValue);
     }
     
@@ -19,10 +19,10 @@ public class Guess : Code
     
     public void CheckGuess(Code secretCode)
     {
-        var correctness = new Correctness[MaxCodeLength];
+        var correctness = new Correctness[Length];
         var remaining = new List<CodeValue?>();
 
-        for (var i = 0; i < MaxCodeLength; i++)
+        for (var i = 0; i < Length; i++)
         {
             if (secretCode[i] == this[i])
                 correctness[i] = Correctness.CorrectColorAndPosition;
@@ -30,7 +30,7 @@ public class Guess : Code
                 remaining.Add(secretCode[i]);
         }
 
-        for (var i = 0; i < MaxCodeLength; i++)
+        for (var i = 0; i < Length; i++)
         {
             if (correctness[i] != Correctness.None) continue;
 

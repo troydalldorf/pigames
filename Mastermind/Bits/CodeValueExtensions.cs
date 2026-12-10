@@ -13,9 +13,9 @@ public static class CodeValueExtensions
     {
         Color.White,
         Color.Yellow,
-        Color.Orange,
+        Color.FromArgb(255, 115, 18),
         Color.Red,
-        Color.Green,
-        Color.Purple
+        Color.FromArgb(50, 228, 105),
+        Color.FromArgb(184, 94, 255)
     };
 }

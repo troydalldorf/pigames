@@ -2,22 +2,21 @@ namespace MastermindGame.Bits;
 
 public class Code
 {
-    protected const int MaxCodeLength = 4;
+    public const int Length = 4;
     protected static readonly int MaxCodeValue = System.Enum.GetValues<CodeValue>().Length;
-    private static readonly Random Random = new Random();
     private readonly CodeValue?[] sequence;
 
     public Code()
     {
-        sequence = new CodeValue?[MaxCodeLength];
+        sequence = new CodeValue?[Length];
     }
     
     public static Code GenerateRandomCode()
     {
         var code = new Code();
-        for (var i = 0; i < MaxCodeLength; i++)
+        for (var i = 0; i < Length; i++)
         {
-            code.sequence[i] = (CodeValue)Random.Next(MaxCodeValue);
+            code.sequence[i] = (CodeValue)Random.Shared.Next(MaxCodeValue);
         }
         return code;
     }
