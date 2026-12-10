@@ -9,6 +9,7 @@ using Jaywalker;
 using Jaywalker.Bits;
 
 var failures = 0;
+var holdUpMedian = 0;
 var games = args.Length > 0 ? int.Parse(args[0]) : 6;
 void Check(bool ok, string what)
 {
@@ -86,6 +87,52 @@ void Check(bool ok, string what)
     Check(game.JayOf(0).R == r + 1, $"a push up hops one row ({r} to {game.JayOf(0).R})");
 }
 
+// Holding the stick up is no free ride: a plain hop is only 2 pixels high, so traffic hits Jay mid-hop.
+{
+    var reached = new List<int>();
+    var causes = "";
+    for (var seed = 0; seed < 12; seed++)
+    {
+        double clock = 0;
+        var game = new JaywalkerGame(JaywalkerMode.Solo, () => clock, new Random(seed));
+        var idle = new Stick(JoystickDirection.None);
+        var up = new Stick(JoystickDirection.Up);
+        while (!game.Running) { clock += 33.4; game.HandleInput(idle); game.Update(); }
+        for (var f = 0; f < 3000 && !game.JayOf(0).Down && game.State == GameOverState.None; f++)
+        {
+            clock += 33.4;
+            game.HandleInput(up);
+            game.Update();
+        }
+        reached.Add(game.JayOf(0).MaxRow);
+        causes += string.Concat(new[] { "SPLAT", "FLATTENED", "SPLASH", "SWEPT", "PAVED" }.Where(n => game.Count(n) > 0).Select(n => n + " "));
+    }
+    reached.Sort();
+    Check(reached[reached.Count / 2] < 30, $"holding up dies early (rows reached before the first death: {string.Join(", ", reached)}; killed by {causes})");
+}
+
+// A whole game holding the stick up, at the cabinet's frame rate: it must not out-run a careful walker.
+{
+    var rows = new List<int>();
+    for (var seed = 0; seed < 8; seed++)
+    {
+        double clock = 0;
+        var game = new JaywalkerGame(JaywalkerMode.Solo, () => clock, new Random(seed));
+        var up = new Stick(JoystickDirection.Up);
+        for (var f = 0; f < 20000 && game.State == GameOverState.None; f++)
+        {
+            clock += 45;
+            game.HandleInput(up);
+            game.Update();
+        }
+        rows.Add(game.JayOf(0).MaxRow);
+        Console.WriteLine($"     holding up, game {seed}: row {game.JayOf(0).MaxRow}, score {game.JayOf(0).Score}; " + string.Join(" ", new[] { "SPLAT", "FLATTENED", "SPLASH", "SWEPT", "PAVED", "SMASH" }.Where(n => game.Count(n) > 0).Select(n => $"{n.ToLower()} {game.Count(n)}")));
+    }
+    rows.Sort();
+    holdUpMedian = rows[rows.Count / 2];
+    Check(holdUpMedian < 35, $"holding up for a whole game gets nowhere much (median row {holdUpMedian}): no free run after a respawn");
+}
+
 // Whole games through the controllers.
 var snapDir = Environment.GetEnvironmentVariable("JAYWALKER_SNAP");
 var runs = new List<(JaywalkerMode Mode, int Seed, float Blunder)>();
@@ -145,6 +192,7 @@ foreach (var (mode, seed, blunder) in runs)
 }
 Check(p1Wins > 0 && p2Wins > 0, $"both seats win Crossfire matches ({p1Wins}-{p2Wins}): player 2's controls work the right way round");
 careful.Sort();
+Check(careful.Count > 0 && careful[careful.Count / 2] >= 4 * holdUpMedian, $"a careful walker goes far beyond one holding the stick up (median {holdUpMedian})");
 Check(careful.Count > 0 && careful[careful.Count / 2] >= 60, $"a careful walker gets well into the game (rows reached: {string.Join(", ", careful)})");
 Console.WriteLine("     totals: " + string.Join(" ", totals.Select(kv => $"{kv.Key.ToLower()} {kv.Value}")));
 foreach (var n in new[] { "SPLAT", "SPLASH", "PAVED", "SKIM", "STOMP", "OVERDRIVE", "SMASH", "RUSH", "REVERSE", "BLACKOUT", "ROCKET", "CROSSED" })

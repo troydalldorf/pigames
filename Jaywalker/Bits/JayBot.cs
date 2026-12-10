@@ -48,7 +48,7 @@ public class JayBot
         var tc = jay.C + dc;
         if (row.Kind != RowKind.River) tc = MathF.Round(tc);
         if (tc < 0 || tc > Street.Columns - 1) return false;
-        return Clear(street, row, tc, HopTicks, HopTicks + Horizon);
+        return Clear(street, row, tc, HopTicks / 2, HopTicks + Horizon);   // Traffic hits mid-hop too.
     }
 
     /// <summary>Whether standing at column c of this row stays safe from tick t0 to t1.</summary>

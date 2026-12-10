@@ -306,6 +306,8 @@ public partial class JaywalkerGame : IDuoPlayableGameElement, IHighScoreGame, IO
             j.HopLeft--;
             if (j.Leap > 1 || j.Dashing)
                 ghosts.Add(new Ghost((int)MathF.Round(j.VisualCol * 4), RowY(j.VisualRow) + 1 - j.Lift, j.Dashing ? DashBlue : Cone, 8));
+            MidHop(j);
+            if (j.Down) return;
             if (j.HopLeft == 0) Land(j);
             return;
         }
@@ -359,11 +361,23 @@ public partial class JaywalkerGame : IDuoPlayableGameElement, IHighScoreGame, IO
         j.ToR = tr;
         j.ToC = tc;
         j.HopLeft = j.HopLength = duration;
+        if (!row.Safe) j.Invulnerable = 0;   // The respawn blink guards the kerb, not a free run through traffic.
         j.Leap = leap;
         j.Dashing = dash;
         j.Ride = null;
         j.LastHopAt = tick;
         return true;
+    }
+
+    /// <summary>A plain hop or dash is only a couple of pixels high, so traffic in the row ahead hits Jay
+    /// for the second half of the hop: no hopping straight through a car. Leaving a row is forgiven, only
+    /// a charged leap clears traffic, and a truck is a roof to hop onto, not a wall.</summary>
+    private void MidHop(Jay j)
+    {
+        if (j.Leap > 1 || j.Invulnerable > 0 || j.Progress < 0.5f) return;
+        var row = street[j.ToR];
+        if (row.Safe || row.Kind == RowKind.River) return;
+        if (Street.Under(row, j.VisualCol, 0.3f) is { Kind: not VehicleKind.Truck } v) Hit(j, row, v);
     }
 
     private void Land(Jay j)
@@ -557,12 +571,16 @@ public partial class JaywalkerGame : IDuoPlayableGameElement, IHighScoreGame, IO
             GameOver();
             return;
         }
-        var r = Math.Max(j.R, (int)MathF.Ceiling(wall) + 5);
-        for (;; r++)
-        {
-            street.EnsureRows(r + 30);
-            if (street[r].Safe) break;
-        }
+        // Back to the last safe row behind the splat, clear of the Paver: dying never moves Jay forward.
+        var floor = Math.Max(0, (int)MathF.Ceiling(wall) + 5);
+        var r = j.R;
+        while (r > floor && !street[r].Safe) r--;
+        if (!street[r].Safe || r < floor)
+            for (r = Math.Max(j.R, floor);; r++)
+            {
+                street.EnsureRows(r + 30);
+                if (street[r].Safe) break;
+            }
         wall = Math.Min(wall, r - 6);
         j.Place(r, 7);
         j.Invulnerable = 60;
