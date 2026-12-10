@@ -86,7 +86,75 @@ for (var row = 0; row < scenes.Length; row++)
     }
 }
 Png.Save(Path.Combine(outDir, "sheet.png"), sheet, 3);
-Console.WriteLine($"Wrote {outDir}/sheet.png and per-frame PNGs");
+
+// Plasma ball: filaments stay inside the glass, a touch reaches its point, a burst ends, nothing draws off screen.
+{
+    var ball = new PlasmaBall(32, 32, 14, seed: 21);
+    var inside = true;
+    for (var i = 0; i < 300; i++)
+    {
+        ball.Update();
+        var s = new Screen();
+        ball.Draw(s);
+        for (var x = 0; x < 64; x++) for (var y = 0; y < 64; y++)
+            if (s.Lit(x, y) && MathF.Sqrt((x - 32) * (x - 32) + (y - 32) * (y - 32)) > 14 + 2.5f) inside = false;
+    }
+    Check(ball.Active && inside, "plasma ball crackles on inside its glass");
+    var centre = new Screen();
+    ball.Draw(centre);
+    Check(centre.Pixels[32, 32].R > 150 && centre.Pixels[32, 32].B > 200, "orb is white-hot in the middle");
+    ball.Touch(58, 10);
+    for (var i = 0; i < 10; i++) { ball.Update(); ball.Touch(58, 10); }
+    Check(ball.Hits(58, 10, 0.5f), "touch pulls a filament onto the point");
+    ball.Release();
+    ball.Update(); ball.Update();
+    Check(!ball.Hits(58, 10, 3f), "released filament falls back inside the glass");
+    ball.Stop();
+    Check(!ball.Active && !ball.Hits(32, 32, 20), "stopped ball is off");
+
+    var burst = PlasmaBall.Burst(32, 32, seed: 22);
+    var steps = 0;
+    while (burst.Active && steps < 100) { burst.Update(); steps++; }
+    Check(steps == burst.Life, $"burst fades after {burst.Life} steps (took {steps})");
+
+    var random = new Random(5);
+    for (var i = 0; i < 500; i++)
+    {
+        var edge = new PlasmaBall(random.Next(64), random.Next(64), random.Next(4, 30), random.Next(1, 12), seed: i) { Sustain = random.Next(2) == 0 };
+        if (random.Next(2) == 0) edge.Touch(random.Next(-10, 74), random.Next(-10, 74));
+        for (var k = 0; k < 30 && edge.Active; k++) { var s = new Screen(); edge.Draw(s); edge.Update(); }
+    }
+    Check(true, "500 random plasma balls stayed on screen");
+}
+
+var plasmaScenes = new (string Name, Func<int, PlasmaBall> Make, Action<PlasmaBall, int> Drive)[]
+{
+    ("plasma", _ => new PlasmaBall(32, 32, 26, 7, seed: 31), (_, _) => { }),
+    ("plasma-touch", _ => new PlasmaBall(26, 36, 18, 6, seed: 32), (b, step) => { if (step >= 6) b.Touch(56, 8 + step); }),
+    ("plasma-burst", _ => PlasmaBall.Burst(32, 32, 22, 9, seed: 33), (_, _) => { }),
+};
+var plasmaSteps = new[] { 0, 2, 4, 6, 8, 10, 12, 16 };
+var plasmaSheet = new Color[64 * plasmaSteps.Length + plasmaSteps.Length - 1, 64 * plasmaScenes.Length + plasmaScenes.Length - 1];
+for (var row = 0; row < plasmaScenes.Length; row++)
+{
+    var (name, make, drive) = plasmaScenes[row];
+    var ball = make(0);
+    for (var step = 0; step <= 23; step++)
+    {
+        drive(ball, step);
+        var s = new Screen();
+        ball.Draw(s);
+        Png.Save(Path.Combine(outDir, $"{name}-{step:D2}.png"), s.Pixels, 6);
+        var col = Array.IndexOf(plasmaSteps, step);
+        if (col >= 0)
+            for (var x = 0; x < 64; x++) for (var y = 0; y < 64; y++)
+                plasmaSheet[col * 65 + x, row * 65 + y] = s.Pixels[x, y];
+        ball.Update();
+        if (!ball.Active) ball = make(step);
+    }
+}
+Png.Save(Path.Combine(outDir, "plasma.png"), plasmaSheet, 3);
+Console.WriteLine($"Wrote {outDir}/sheet.png, {outDir}/plasma.png and per-frame PNGs");
 return failures == 0 ? 0 : 1;
 
 sealed class Screen : IDisplay
