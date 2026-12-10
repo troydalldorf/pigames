@@ -22,7 +22,7 @@ using PacificWings;
 using ePong;
 using Pong;
 using Snake;
-using SpaceInvaders2;
+using Swarmfall;
 using Speed;
 using Stacker;
 using Tetris;
@@ -92,7 +92,9 @@ public class Menu : IPlayableGameElement
             new("Pacific Wings 1P", () => new PacificWingsGame(fontFactory)),
             new("Snake 1P", () => new SnakePlayableGame(), 100),
             new("Snake 2P", () => new SnakeGame2P(), 100),
-            new("Space Invaders", () => new SpaceInvadersPlayableGame(), 75),
+            new("Swarmfall 1P", () => new SwarmfallGame()),
+            new("Swarmfall Co-op", () => new SwarmfallGame(SwarmfallMode.Coop)),
+            new("Swarmfall 2P", () => new SwarmfallGame(SwarmfallMode.Versus)),
             new("Speed 2P", () => new SpeedGame(fontFactory)),
             new("Stacker 2P", () => new StackerGame2P(), 75),
             new("Tic Tac Toe 2P", () => new TicTacToeGame(fontFactory)),
