@@ -15,6 +15,12 @@ public enum UndercutMode
     Solo,
     /// <summary>Two players on split screen, against each other and four rivals.</summary>
     Versus,
+    /// <summary>
+    /// One car, two people: player 1 drives; player 2, at the far end, is the crew chief. The chief
+    /// calls the stop (Yellow), sets fuel save (Blue) and picks the next tires (stick); in the box the
+    /// chief works the front wheel guns and the driver the rear ones.
+    /// </summary>
+    Coop,
 }
 
 public enum RacePhase { Select, Grid, Race, Over }
@@ -28,7 +34,8 @@ public enum RacePhase { Select, Grid, Race, Over }
 /// Controls: stick up throttle, down brake, left/right steer. Green boost (battery recharges under
 /// braking), Blue fuel save, Red brake, Yellow box. Some circuits get rain, which makes slicks slide.
 ///
-/// Two players race on split screen; player 2's half is turned round to face the far seat.
+/// Two players race on split screen; player 2's half is turned round to face the far seat. In co-op
+/// player 2 is the crew chief, with a strip of race information at their end.
 /// Runs in fixed 30-per-second steps timed by a clock.
 /// </summary>
 public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights
@@ -60,7 +67,8 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
     private readonly Func<double> clockMs;
     private readonly Random random;
     private readonly bool? forceRain;
-    private readonly Projection full = new(56), half = new(26);
+    private readonly Projection full = new(56), half = new(26), coop = new(48);
+    private readonly Racer chief = new(1, Color.White, 0, 0); // Co-op: the crew chief's controller.
     private Racer[] racers = Array.Empty<Racer>();
     private readonly List<Rival> rivals = new();
     private readonly Particles[] smoke = { new(gravity: 0), new(gravity: 0) };
@@ -93,9 +101,15 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
     }
 
     private bool TwoPlayer => mode == UndercutMode.Versus;
+    private bool Coop => mode == UndercutMode.Coop;
+    private Projection View => TwoPlayer ? half : Coop ? coop : full;
+    /// <summary>Every controller in play: the racers', plus the crew chief's in co-op.</summary>
+    private IEnumerable<Racer> Controllers => Coop ? racers.Append(chief) : racers;
+    /// <summary>Whose Yellow and Blue run the strategy for this car.</summary>
+    private Buttons StrategyPresses(Racer r) => Coop ? chief.Pressed : r.Pressed;
 
     public GameOverState State { get; private set; } = GameOverState.None;
-    public string HighScoreKey => $"undercut-{Circuit.Key}";
+    public string HighScoreKey => Coop ? $"undercut-coop-{Circuit.Key}" : $"undercut-{Circuit.Key}";
     public string HighScoreTitle => Circuit.Name;
     public int FinalScore { get; private set; }
 
@@ -147,12 +161,12 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
     // Player 2's half of the screen is turned round to face them, so their stick needs no turning.
     public void Handle2PInput(IPlayerConsole console)
     {
-        if (TwoPlayer) ReadInput(1, console);
+        if (TwoPlayer || Coop) ReadInput(1, console);
     }
 
     private void ReadInput(int i, IPlayerConsole console)
     {
-        var r = racers[i];
+        var r = i < racers.Length ? racers[i] : chief;
         var stick = console.ReadJoystick();
         var buttons = console.ReadButtons();
         r.Pressed |= buttons & ~lastButtons[i];
@@ -179,6 +193,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
     private (bool R, bool G, bool B, bool Y) Lights(Racer r)
     {
         if (Phase == RacePhase.Select) return (false, true, false, false);
+        if (Coop) return CoopLights(r);
         if (Phase == RacePhase.Over || r.Finished) return (false, !TwoPlayer && overSteps >= SoloOverWait, false, false);
         if (Phase == RacePhase.Grid) return (false, false, false, false);
         if (r.Crew != null)
@@ -189,6 +204,23 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
         }
         var yellow = r.Box ? step % 16 < 8 : !r.PitLane && NeedsStop(r);
         return (true, r.Battery > .15f, r.Save, yellow);
+    }
+
+    // Co-op: the driver has throttle, boost, brake and the rear guns; the chief has strategy and the front guns.
+    private (bool R, bool G, bool B, bool Y) CoopLights(Racer who)
+    {
+        var car = racers[0];
+        var isChief = who == chief;
+        if (Phase == RacePhase.Over || car.Finished) return (false, overSteps >= SoloOverWait, false, false);
+        if (Phase == RacePhase.Grid) return (false, false, false, false);
+        if (car.Crew != null)
+        {
+            bool Lit(int i) => car.Crew.Ready || car.Crew.Wheels[i].Stage == 0 || car.Crew.Wheels[i].InWindow;
+            return isChief ? (false, Lit(0), Lit(1), false) : (Lit(2), false, false, Lit(3));
+        }
+        if (!isChief) return (true, car.Battery > .15f, false, false);
+        var yellow = car.Box ? step % 16 < 8 : !car.PitLane && NeedsStop(car);
+        return (false, false, car.Save, yellow);
     }
 
     private bool NeedsStop(Racer r) => r.Stops == 0 && (r.Range < Remaining(r) || r.Wear > .6f) || r.Wear > .8f;
@@ -217,7 +249,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
         switch (Phase)
         {
             case RacePhase.Select:
-                foreach (var r in racers)
+                foreach (var r in Controllers)
                 {
                     var turn = (r.Pushed.IsRight() ? 1 : 0) - (r.Pushed.IsLeft() ? 1 : 0);
                     if (turn != 0)
@@ -226,7 +258,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
                         Setup();
                     }
                 }
-                if (racers.Any(r => (r.Pressed & Buttons.Green) != 0))
+                if (Controllers.Any(r => (r.Pressed & Buttons.Green) != 0))
                 {
                     Setup();
                     Phase = RacePhase.Grid;
@@ -250,7 +282,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
             smoke[i].Update();
             sparks[i].Update();
         }
-        foreach (var r in racers)
+        foreach (var r in Controllers)
         {
             r.Pressed = Buttons.None;
             r.Pushed = JoystickDirection.None;
@@ -261,6 +293,16 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
     {
         RaceTime += Dt;
         UpdateRain();
+        if (Coop && racers[0].Crew == null)
+        {
+            var turn = (chief.Pushed.IsRight() ? 1 : 0) - (chief.Pushed.IsLeft() ? 1 : 0);
+            if (turn != 0)
+            {
+                var car = racers[0];
+                car.Planned = (Compound)(((int)(car.Planned ?? car.Tires) + turn + 4) % 4);
+                car.Say($"NEXT {Tires.Names[(int)car.Planned]}", 45);
+            }
+        }
         foreach (var r in racers)
         {
             r.Bumped = false;
@@ -304,12 +346,12 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
         var brake = r.Down || r.Red;
         r.Braking = brake;
 
-        if ((r.Pressed & Buttons.Yellow) != 0 && !r.PitLane)
+        if ((StrategyPresses(r) & Buttons.Yellow) != 0 && !r.PitLane)
         {
             r.Box = !r.Box;
             r.Say(r.Box ? "BOX BOX" : "STAY OUT", 45);
         }
-        if ((r.Pressed & Buttons.Blue) != 0)
+        if ((StrategyPresses(r) & Buttons.Blue) != 0)
         {
             r.Save = !r.Save;
             r.Say(r.Save ? "FUEL SAVE ON" : "FULL POWER", 45);
@@ -367,7 +409,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
 
         if (r.PitLane && !r.Serviced && pos >= c.Box && pos < c.Box + 10)
         {
-            r.Crew = new PitCrew(r.Tires, random);
+            r.Crew = new PitCrew(r.Planned ?? r.Tires, random);
             r.V = 0;
             r.Say("BOX", 30);
             return;
@@ -396,7 +438,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
 
     private void Effects(Racer r)
     {
-        var p = TwoPlayer ? half : full;
+        var p = View;
         var spread = 5 * p.CarScale;
         float Side() => random.Next(2) == 0 ? -spread : spread;
         float Jitter(float a) => ((float)random.NextDouble() - .5f) * a;
@@ -411,10 +453,13 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
     private void Service(Racer r)
     {
         var crew = r.Crew!;
-        if (crew.Step(Dt, r.Pressed)) r.Say("CROSS THREAD", 25);
+        // In co-op the chief works the front guns (Green, Blue) and the driver the rear (Red, Yellow).
+        var guns = Coop ? (chief.Pressed & (Buttons.Green | Buttons.Blue)) | (r.Pressed & (Buttons.Red | Buttons.Yellow)) : r.Pressed;
+        if (crew.Step(Dt, guns)) r.Say("CROSS THREAD", 25);
         r.Fuel = Math.Min(1, r.Fuel + PitCrew.FuelRate * Dt);
-        if (r.Pushed.IsLeft()) crew.Pick = (Compound)(((int)crew.Pick + 3) % 4);
-        if (r.Pushed.IsRight()) crew.Pick = (Compound)(((int)crew.Pick + 1) % 4);
+        var pushed = Coop ? r.Pushed | chief.Pushed : r.Pushed;
+        if (pushed.IsLeft()) crew.Pick = (Compound)(((int)crew.Pick + 3) % 4);
+        if (pushed.IsRight()) crew.Pick = (Compound)(((int)crew.Pick + 1) % 4);
         if (!r.Pushed.IsUp()) return;
         if (!crew.Ready)
         {
@@ -422,6 +467,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
             return;
         }
         r.Tires = crew.Pick;
+        r.Planned = null;
         r.Wear = 0;
         r.Warned = 0;
         r.Serviced = true;
@@ -520,7 +566,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
                 r.Wear = Math.Min(1, r.Wear + .01f);
                 if (!r.Bumped)
                 {
-                    var p = TwoPlayer ? half : full;
+                    var p = View;
                     for (var i = 0; i < 6; i++)
                         sparks[r.Id].Add(32 + ((float)random.NextDouble() - .5f) * 8 * p.CarScale, p.CarY - 7 * p.CarScale,
                             ((float)random.NextDouble() - .5f) * 1.2f, -(float)random.NextDouble() * .8f,
@@ -565,7 +611,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
                 if (overSteps >= VersusOverWait && State == GameOverState.None)
                     State = racers[0].FinishPos < racers[1].FinishPos ? GameOverState.Player1Wins : GameOverState.Player2Wins;
             }
-            else if (overSteps >= SoloOverWait && (racers[0].Pressed & Buttons.Green) != 0 && State == GameOverState.None)
+            else if (overSteps >= SoloOverWait && Controllers.Any(c => (c.Pressed & Buttons.Green) != 0) && State == GameOverState.None)
                 State = GameOverState.ScoreComplete;
             return;
         }
@@ -604,6 +650,11 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
             DrawPlayer(new Viewport(display, 32, 32), racers[0], half);
             DrawPlayer(new Viewport(new RotatedDisplay(display), 32, 32), racers[1], half);
         }
+        else if (Coop)
+        {
+            DrawPlayer(new Viewport(display, 8, 56), racers[0], coop);
+            DrawChief(new Viewport(new RotatedDisplay(display), 56, 8));
+        }
         else DrawPlayer(new Viewport(display, 0, 64), racers[0], full);
     }
 
@@ -612,26 +663,33 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
 
     private void DrawPlayer(IDisplay d, Racer r, Projection p)
     {
-        var big = d.Height == 64;
+        var big = d.Height >= 56;
         if (r.Crew != null)
         {
             var needed = Math.Min(1, Remaining(r) / Racer.TankUnits + .02f);
             if (big)
             {
-                d.DrawRectangle(0, 0, 64, 64, RoadView.Dash, RoadView.Dash);
-                TinyFont.DrawCentered(d, 32, 3, RoadView.Gold, "PIT STOP");
-                if (r.MessageSteps > 0) TinyFont.DrawCentered(d, 32, 9, RoadView.White, r.Message);
-                else TinyFont.DrawCentered(d, 32, 9, RoadView.Grey, $"P{Rank(r)} LAP {Math.Min(Laps, r.Lap + 1)}/{Laps}");
-                RoadView.DrawCrew(new Viewport(d, 16, 32), r, needed, step);
+                var tall = d.Height >= 64;
+                var crewTop = tall ? 16 : 8;
+                d.DrawRectangle(0, 0, 64, d.Height, RoadView.Dash, RoadView.Dash);
+                if (tall)
+                {
+                    TinyFont.DrawCentered(d, 32, 3, RoadView.Gold, "PIT STOP");
+                    if (r.MessageSteps > 0) TinyFont.DrawCentered(d, 32, 9, RoadView.White, r.Message);
+                    else TinyFont.DrawCentered(d, 32, 9, RoadView.Grey, $"P{Rank(r)} LAP {Math.Min(Laps, r.Lap + 1)}/{Laps}");
+                }
+                else TinyFont.DrawCentered(d, 32, 1, r.MessageSteps > 0 ? RoadView.White : RoadView.Gold, r.MessageSteps > 0 ? r.Message : "PIT STOP");
+                RoadView.DrawCrew(new Viewport(d, crewTop, 32), r, needed, step);
+                var hint = crewTop + 35;
                 if (r.Crew.Ready)
                 {
-                    TinyFont.DrawCentered(d, 32, 51, RoadView.Mint, "STICK UP TO GO");
-                    TinyFont.DrawCentered(d, 32, 58, RoadView.Grey, "<> CHANGE TIRE");
+                    TinyFont.DrawCentered(d, 32, hint, RoadView.Mint, "STICK UP TO GO");
+                    TinyFont.DrawCentered(d, 32, hint + 7, RoadView.Grey, "<> CHANGE TIRE");
                 }
                 else
                 {
-                    TinyFont.DrawCentered(d, 32, 51, RoadView.White, "PRESS LIT WHEEL");
-                    TinyFont.DrawCentered(d, 32, 58, RoadView.Grey, "AGAIN IN WINDOW");
+                    TinyFont.DrawCentered(d, 32, hint, RoadView.White, Coop ? "REAR: RED YELLOW" : "PRESS LIT WHEEL");
+                    TinyFont.DrawCentered(d, 32, hint + 7, RoadView.Grey, "AGAIN IN WINDOW");
                 }
             }
             else RoadView.DrawCrew(d, r, needed, step);
@@ -663,9 +721,9 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
             d.DrawRectangle(0, 0, 64, 21, RoadView.Dash, RoadView.Dash);
             TinyFont.DrawCentered(d, 32, 2, RoadView.Gold, "UNDERCUT", 2);
             TinyFont.DrawCentered(d, 32, 14, RoadView.White, name);
-            d.DrawRectangle(0, 50, 64, 14, RoadView.Dash, RoadView.Dash);
-            TinyFont.DrawCentered(d, 32, 51, RoadView.Mint, "GREEN TO RACE");
-            TinyFont.DrawCentered(d, 32, 58, RoadView.Grey, Circuit.RainChance > .5f ? "RAIN LIKELY" : $"{Laps} LAPS 1 STOP");
+            d.DrawRectangle(0, d.Height - 14, 64, 14, RoadView.Dash, RoadView.Dash);
+            TinyFont.DrawCentered(d, 32, d.Height - 13, RoadView.Mint, "GREEN TO RACE");
+            TinyFont.DrawCentered(d, 32, d.Height - 6, RoadView.Grey, Circuit.RainChance > .5f ? "RAIN LIKELY" : $"{Laps} LAPS 1 STOP");
         }
         else
         {
@@ -696,6 +754,54 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
         TinyFont.Draw(d, 43, y, Tires.Colors[(int)r.Tires], Tires.Letters[(int)r.Tires]);
         var kmh = ((int)MathF.Round(r.V * 7.5f)).ToString();
         TinyFont.Draw(d, 64 - TinyFont.Width(kmh), y, RoadView.White, kmh);
+    }
+
+    /// <summary>
+    /// Co-op: the crew chief's 64 by 8 strip at the far end. Position and the gaps (in seconds) to the
+    /// cars ahead and behind, the tires ready for the stop, and whether the stop is called; tire and
+    /// fuel bars along the bottom row. In the box it shows which guns are theirs.
+    /// </summary>
+    private void DrawChief(IDisplay d)
+    {
+        var car = racers[0];
+        d.DrawRectangle(0, 0, 64, 8, RoadView.Dash, RoadView.Dash);
+        if (Phase is RacePhase.Select or RacePhase.Grid)
+        {
+            TinyFont.DrawCentered(d, 32, 1, RoadView.Gold, Phase == RacePhase.Select ? "CREW CHIEF" : "STAND BY");
+            return;
+        }
+        if (car.Finished)
+        {
+            TinyFont.DrawCentered(d, 32, 1, car.FinishPos == 1 ? RoadView.Gold : RoadView.White, $"P{car.FinishPos} {Time(car.FinishTime)}");
+            return;
+        }
+        if (car.Crew != null)
+        {
+            TinyFont.Draw(d, 1, 1, RoadView.White, "FRONT");
+            d.DrawRectangle(24, 1, 5, 5, RoadView.ButtonColors[0], RoadView.ButtonColors[0]);
+            d.DrawRectangle(31, 1, 5, 5, RoadView.ButtonColors[1], RoadView.ButtonColors[1]);
+            if (car.Crew.Ready && step % 16 < 10) TinyFont.Draw(d, 44, 1, RoadView.Mint, "GO");
+            return;
+        }
+        var rank = Rank(car);
+        TinyFont.Draw(d, 0, 1, rank == 1 ? RoadView.Gold : RoadView.White, $"P{rank}");
+        float? ahead = null, behind = null;
+        foreach (var v in rivals)
+        {
+            if (v.D > car.D) ahead = Math.Min(ahead ?? float.MaxValue, v.D - car.D);
+            else behind = Math.Min(behind ?? float.MaxValue, car.D - v.D);
+        }
+        static string Gap(float? units, char sign) => units == null ? "--" : $"{sign}{Math.Min(9.9f, units.Value / 36):0.0}";
+        TinyFont.Draw(d, 9, 1, Color.FromArgb(255, 120, 110), Gap(ahead, '-'));
+        TinyFont.Draw(d, 26, 1, Color.FromArgb(130, 220, 150), Gap(behind, '+'));
+        var next = car.Planned ?? car.Tires;
+        d.DrawRectangle(43, 2, 3, 3, Tires.Colors[(int)next], Tires.Colors[(int)next]);
+        if (car.Box && step % 16 < 10) TinyFont.Draw(d, 49, 1, RoadView.Yellow, "BOX");
+        else if (car.Save) TinyFont.Draw(d, 49, 1, Color.FromArgb(123, 211, 137), "ECO");
+        var tires = (int)MathF.Round((1 - car.Wear) * 31);
+        var fuel = (int)MathF.Round(Math.Clamp(car.Fuel, 0, 1) * 31);
+        if (tires > 0) d.DrawLine(0, 7, tires - 1, 7, Tires.WearColor(car.Wear));
+        if (fuel > 0) d.DrawLine(33, 7, 32 + fuel, 7, Amber);
     }
 
     private void DrawLights(IDisplay d, int y)
@@ -737,7 +843,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
             TinyFont.DrawCentered(d, 32, 22, gold, $"P{r.FinishPos}", 3);
             TinyFont.DrawCentered(d, 32, 39, RoadView.Grey, Time(r.FinishTime));
             if (Phase == RacePhase.Over && overSteps >= SoloOverWait && step % 30 < 20)
-                TinyFont.DrawCentered(d, 32, 58, RoadView.Mint, "GREEN");
+                TinyFont.DrawCentered(d, 32, d.Height - 6, RoadView.Mint, "GREEN");
         }
         else
         {

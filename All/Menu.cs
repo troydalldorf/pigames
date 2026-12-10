@@ -112,6 +112,7 @@ public class Menu : IPlayableGameElement
             new("Pacific Wings 1P", () => new PacificWingsGame(fontFactory)),
             new("Undercut 1P", () => new UndercutGame()),
             new("Undercut 2P", () => new UndercutGame(UndercutMode.Versus)),
+            new("Undercut Co-op", () => new UndercutGame(UndercutMode.Coop)),
             new("Rally-X 1P", () => new RallyXGame()),
             new("Ricochet Tanks 2P", () => new RicochetTanksGame()),
             new("Root Beer Tapper", () => new RootBeerTapperGame()),

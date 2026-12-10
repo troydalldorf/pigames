@@ -76,6 +76,20 @@ for (var c = 0; c < Circuit.All.Length; c++)
     Check(vs2.State is GameOverState.Player1Wins or GameOverState.Player2Wins, $"versus in the rain ends with a winner ({vs2.State})");
 }
 
+// Co-op: player 1 drives, player 2 is the crew chief who calls the stop and works the front guns.
+{
+    var co = Race(UndercutMode.Coop, 0, new[] { Skill.Flawless, Skill.Flawless }, rain: false, seed: 8, "COOP",
+        new[] { Role.Driver, Role.Chief });
+    Check(co.Finished[0] && co.Stops[0] == 1, $"co-op: the chief calls one stop and the car finishes (P{co.Pos[0]}, {co.Time[0]:0.0}s, stop {co.StopTime[0]:0.0}s)");
+    Check(co.State == GameOverState.ScoreComplete, $"co-op ends like a solo race ({co.State})");
+    var coWet = Race(UndercutMode.Coop, 3, new[] { Skill.Fallible, Skill.Fallible }, rain: true, seed: 9, "COOP rain",
+        new[] { Role.Driver, Role.Chief });
+    Check(coWet.Finished[0], $"co-op in the rain finishes (P{coWet.Pos[0]}, {coWet.Stops[0]} stops)");
+    var alone = Race(UndercutMode.Coop, 0, new[] { Skill.Flawless, Skill.Flawless }, rain: false, seed: 8, "COOP driver alone",
+        new[] { Role.Driver, Role.Idle });
+    Check(alone.Stops[0] == 0, "co-op: the driver's own Yellow doesn't call a stop");
+}
+
 // The circuit picker.
 {
     var clock = 0.0;
@@ -102,13 +116,13 @@ foreach (var line in results) Console.WriteLine(line);
 Console.WriteLine(failures == 0 ? "\nall ok" : $"\n{failures} FAILED");
 return failures == 0 ? 0 : 1;
 
-RaceResult Race(UndercutMode mode, int circuit, Skill[] skills, bool rain, int seed, string? label)
+RaceResult Race(UndercutMode mode, int circuit, Skill[] skills, bool rain, int seed, string? label, Role[]? roles = null)
 {
     var clock = 0.0;
     var rng = new Random(seed);
     var game = new UndercutGame(mode, () => clock, new Random(seed), circuit, rain);
     var consoles = skills.Select(_ => new FakeConsole()).ToArray();
-    var bots = skills.Select((s, i) => new Bot(s, i, new Random(seed * 31 + i))).ToArray();
+    var bots = skills.Select((s, i) => new Bot(s, i, new Random(seed * 31 + i), roles?[i] ?? Role.Solo)).ToArray();
     var display = new RecordingDisplay();
     var offScreen = 0;
     var stopTimes = new float[skills.Length];
@@ -120,7 +134,8 @@ RaceResult Race(UndercutMode mode, int circuit, Skill[] skills, bool rain, int s
             bots[i].Drive(game, consoles[i], frame);
             if (i == 0) game.HandleInput(consoles[i]);
             else game.Handle2PInput(consoles[i]);
-            if (game.Racers[i].Crew != null) stopTimes[i] = game.Racers[i].Crew!.Time;
+            var car = game.Racers[Math.Min(i, game.Racers.Count - 1)];
+            if (car.Crew != null) stopTimes[Math.Min(i, game.Racers.Count - 1)] = car.Crew!.Time;
         }
         clock += 1000.0 / 30;
         game.Update();
@@ -160,6 +175,9 @@ record RaceResult(bool[] Finished, int[] Pos, float[] Time, int[] Stops, float[]
 
 enum Skill { Flawless, Fallible, NeverStops }
 
+/// <summary>Solo does everything; in co-op the driver drives and works the rear guns, the chief runs strategy and the front guns.</summary>
+enum Role { Solo, Driver, Chief, Idle }
+
 /// <summary>Drives one car through its controller, the way a player would.</summary>
 sealed class Bot
 {
@@ -172,11 +190,14 @@ sealed class Bot
     private float wobble;
     private int mistakeUntil = -1, mistakeDir;
 
-    public Bot(Skill skill, int id, Random random)
+    private readonly Role role;
+
+    public Bot(Skill skill, int id, Random random, Role role = Role.Solo)
     {
         this.skill = skill;
         this.id = id;
         this.random = random;
+        this.role = role;
     }
 
     private bool Tap(Buttons b, int frame)
@@ -188,12 +209,18 @@ sealed class Bot
 
     public void Drive(UndercutGame game, FakeConsole con, int frame)
     {
-        var r = game.Racers[id];
+        var r = game.Racers[role is Role.Chief or Role.Idle ? 0 : id];
         var c = game.Circuit;
         var stick = JoystickDirection.None;
         var buttons = Buttons.None;
+        var drives = role is Role.Solo or Role.Driver;
+        var plans = role is Role.Solo or Role.Chief;
 
-        if (game.Phase == RacePhase.Over)
+        if (role == Role.Idle)
+        {
+            // An idle chief only ever taps Yellow and Blue, which should do nothing for the driver.
+        }
+        else if (game.Phase == RacePhase.Over)
         {
             var home = game.Rivals.All(v => v.FinishTime >= 0) || game.RaceTime > r.FinishTime + 60;
             if (home && frame % 4 == 0) buttons = Buttons.Green;
@@ -203,6 +230,7 @@ sealed class Bot
             var crew = r.Crew;
             for (var i = 0; i < 4; i++)
             {
+                if (role == Role.Driver && i < 2 || role == Role.Chief && i >= 2) continue;
                 var w = crew.Wheels[i];
                 var b = PitCrew.WheelButtons[i];
                 if (w.Stage == 0 && (skill == Skill.Flawless || random.NextDouble() < .25) && Tap(b, frame)) buttons |= b;
@@ -218,12 +246,12 @@ sealed class Bot
             var needed = Math.Min(1, (UndercutGame.Laps * c.Length - r.D) / Racer.TankUnits + .03f);
             if (frame - lastPush >= 2)
             {
-                if (crew.Pick != want)
+                if (crew.Pick != want && plans)
                 {
                     stick = JoystickDirection.Right;
                     lastPush = frame;
                 }
-                else if (crew.Ready && r.Fuel >= needed)
+                else if (crew.Ready && r.Fuel >= needed && drives)
                 {
                     stick = JoystickDirection.Up;
                     lastPush = frame;
@@ -262,11 +290,12 @@ sealed class Bot
             // Steer against the drift the bend is about to apply.
             var drift = c.CurveAt(r.D) *  r.V * r.V * UndercutGame.Drift;
             var aim = target - r.X - drift * .2f;
+            if (!drives) aim = 0;
             if (aim > .06f) stick |= JoystickDirection.Right;
             if (aim < -.06f) stick |= JoystickDirection.Left;
-            if (throttle) stick |= JoystickDirection.Up;
-            if (brake) stick |= JoystickDirection.Down;
-            if (r.Battery > .5f && curve < .006f && throttle) buttons |= Buttons.Green;
+            if (throttle && drives) stick |= JoystickDirection.Up;
+            if (brake && drives) stick |= JoystickDirection.Down;
+            if (r.Battery > .5f && curve < .006f && throttle && drives) buttons |= Buttons.Green;
 
             // Decide on the approach to the pit entry: stop if the fuel won't last another lap, the
             // tires are past halfway, or it's raining on slicks.
@@ -274,7 +303,7 @@ sealed class Bot
             var pos = c.Mod(r.D);
             var approach = game.Phase == RacePhase.Race && pos >= c.PitIn - 150 && pos < c.PitIn - 20 && remaining > c.Length * .5f;
             var toEntry = c.PitIn - pos;
-            var wantStop = skill != Skill.NeverStops && approach && !r.PitLane && !r.Box &&
+            var wantStop = skill != Skill.NeverStops && (plans || role == Role.Driver) && approach && !r.PitLane && !r.Box &&
                            (r.Range < Math.Min(remaining, toEntry + c.Length + 40) || r.Wear > .55f && remaining > c.Length * .9f
                             || game.Wetness > .5f && r.Tires != Compound.Wet);
             if (wantStop && !boxed && Tap(Buttons.Yellow, frame))

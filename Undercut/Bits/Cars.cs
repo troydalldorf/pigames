@@ -58,6 +58,7 @@ public sealed class Racer
     public float D, X, V;
     public float Fuel = StartFuel, Wear, Battery = .6f;
     public Compound Tires = Compound.Medium;
+    public Compound? Planned;     // Co-op: the tires the crew chief has ready for the next stop.
     public bool Save, Box, PitLane, Serviced;
     public float ExitAt;
     public PitCrew? Crew;
