@@ -99,6 +99,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Pitstop", "Pitstop\Pitstop.
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RallyX", "RallyX\RallyX.csproj", "{E5EA0729-89E0-4D22-A293-3465E98FEE58}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RootBeerTapper", "RootBeerTapper\RootBeerTapper.csproj", "{98BA6417-A1E3-46F5-8412-A2478A79CFE3}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -109,6 +111,18 @@ Global
 		Release|x86 = Release|x86
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{98BA6417-A1E3-46F5-8412-A2478A79CFE3}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{98BA6417-A1E3-46F5-8412-A2478A79CFE3}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{98BA6417-A1E3-46F5-8412-A2478A79CFE3}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{98BA6417-A1E3-46F5-8412-A2478A79CFE3}.Debug|x64.Build.0 = Debug|Any CPU
+		{98BA6417-A1E3-46F5-8412-A2478A79CFE3}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{98BA6417-A1E3-46F5-8412-A2478A79CFE3}.Debug|x86.Build.0 = Debug|Any CPU
+		{98BA6417-A1E3-46F5-8412-A2478A79CFE3}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{98BA6417-A1E3-46F5-8412-A2478A79CFE3}.Release|Any CPU.Build.0 = Release|Any CPU
+		{98BA6417-A1E3-46F5-8412-A2478A79CFE3}.Release|x64.ActiveCfg = Release|Any CPU
+		{98BA6417-A1E3-46F5-8412-A2478A79CFE3}.Release|x64.Build.0 = Release|Any CPU
+		{98BA6417-A1E3-46F5-8412-A2478A79CFE3}.Release|x86.ActiveCfg = Release|Any CPU
+		{98BA6417-A1E3-46F5-8412-A2478A79CFE3}.Release|x86.Build.0 = Release|Any CPU
 		{B33F24F5-D41E-473F-AF60-202710704058}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{B33F24F5-D41E-473F-AF60-202710704058}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{B33F24F5-D41E-473F-AF60-202710704058}.Debug|x64.ActiveCfg = Debug|Any CPU
