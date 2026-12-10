@@ -1,5 +1,4 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
     <PropertyGroup>
         <TargetFramework>net7.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
@@ -7,14 +6,6 @@
     </PropertyGroup>
 
     <ItemGroup>
-      <ProjectReference Include="..\core\Core.Display\Core.Display.csproj" />
+        <ProjectReference Include="..\core\Core\Core.csproj" />
     </ItemGroup>
-
-    <ItemGroup>
-      <None Remove="flappy.png" />
-      <EmbeddedResource Include="flappy.png">
-        <CopyToOutputDirectory>Never</CopyToOutputDirectory>
-      </EmbeddedResource>
-    </ItemGroup>
-
 </Project>

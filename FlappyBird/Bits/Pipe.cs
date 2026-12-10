@@ -1,48 +1,27 @@
 using System.Drawing;
-using Core;
 using Core.Display;
-using Core.Display.Sprites;
+using static FlappyBird.Bits.PixelArt;
 
 namespace FlappyBird.Bits;
 
-public class Pipe : IGameElement
+internal static class Pipe
 {
-    private int x;
-    public Rectangle Rectangle => new(x, y, width, height);
-    private readonly int y;
-    private readonly int width;
-    private readonly int height;
-    private readonly SpriteAnimation sprite;
-    private bool IsTop { get; }
+    private static readonly Color Outline = Color.FromArgb(15, 33, 44);
+    private static readonly Color Teal = Color.FromArgb(34, 141, 123);
+    private static readonly Color Mint = Color.FromArgb(120, 218, 164);
+    private static readonly Color Shadow = Color.FromArgb(25, 83, 89);
+    private static readonly Color Brass = Color.FromArgb(213, 143, 63);
+    private static readonly Color Glint = Color.FromArgb(255, 216, 124);
 
-    public Pipe(int x, int y, int width, int height, bool isTop, SpriteAnimation sprite)
+    public static void Draw(IDisplay display, int x, int y, int height, bool upper, bool golden)
     {
-        this.x = x;
-        this.y = y;
-        this.width = width;
-        this.height = height;
-        this.sprite = sprite;
-        this.IsTop = isTop;
-    }
-
-    public void Update()
-    {
-        x -= 1;
-    }
-    
-    public void Draw(IDisplay display)
-    {
-        var rows = height / sprite.Height;
-        for (var row = 0; row < rows; row++)
-            sprite.Draw(display, x, y + row * sprite.Height, 1);
-        if (IsTop)
-        {
-            sprite.Draw(display, x, y + height - sprite.Height, 2);
-        }
-        else
-        {
-            sprite.Draw(display, x, y + rows * sprite.Height, 1);
-            sprite.Draw(display, x, y, 0);
-        }
+        int lip = upper ? y + height - 3 : y;
+        Fill(display, x + 1, y, 7, height, Outline);
+        Fill(display, x + 2, y, 5, height, Teal);
+        Fill(display, x + 2, y, 1, height, Mint);
+        Fill(display, x + 6, y, 1, height, Shadow);
+        Fill(display, x, lip, 9, 3, Outline);
+        Fill(display, x + 1, lip, 7, 1, golden ? Glint : Mint);
+        Fill(display, x + 1, lip + 1, 7, 1, golden ? Brass : Teal);
     }
 }

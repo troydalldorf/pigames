@@ -1,113 +1,135 @@
+using System.Drawing;
 using Core;
 using Core.Display;
-using Core.Display.Fonts;
-using Core.Display.Sprites;
 using Core.Fonts;
+using Core.Scores;
 using FlappyBird.Bits;
 
 namespace FlappyBird;
 
-using System;
-using System.Drawing;
-
-public class FlappyBirdGame : IPlayableGameElement
+public partial class FlappyBirdGame : IPlayableGameElement, IHighScoreGame
 {
-    private const int Width = 64;
-    private const int Height = 64;
-    private const int BirdSize = 4;
-    private const int PipeWidth = 6;
-    private const int PipeGapStart = 32;
-    private int pipeGap = PipeGapStart;
-    private const int NumPipes = 3;
-    private const int PipeSpacing = Width / NumPipes;
-    private const int Gravity = 1;
-    private const int FlapPower = 4;
-    private int score;
-    private Rectangle bird;
-    private int birdVelocity;
-    private PipeColumn[] pipes;
-    private int pipeNo = 0;
+    private const int BirdX = 16;
+    internal const int GroundY = 58;
+    private const int Spacing = 36;
+    private const float Gravity = 0.39f;
+    private const float FlapSpeed = -2.95f;
+    private const int CrashFrames = 17;
+
+    private enum Phase { Ready, Flying, Crashed }
+    private Phase phase;
+    private readonly IFont promptFont;
     private readonly Random random = new();
-    private bool isDone;
-    private readonly IFont font;
-    private readonly Sprite birdSprite;
-    private readonly SpriteAnimation orangePipeSprite;
-    private readonly SpriteAnimation greenPipeSprite;
+    private readonly Queue<PipeColumn> pipes = new();
+    private Buttons previousButtons;
+    private bool flapPending;
+    private int frame, crashAge, wingAge, scorePulse;
+    private int generated, cleared, lastAward, lastCenter = 29;
+    private float birdY = 30, velocity, distance;
 
     public FlappyBirdGame(IFontFactory fontFactory)
     {
-        font = fontFactory.GetFont(LedFontType.FontTomThumb);
-        var image = SpriteImage.FromResource("flappy.png");
-        birdSprite = image.GetSprite(1, 1, 9, 8);
-        greenPipeSprite = image.GetSpriteAnimation(1, 10, 8, 8, 3, 1);
-        orangePipeSprite = image.GetSpriteAnimation(1, 19, 8, 8, 3, 1);
-        Initialize();
+        promptFont = fontFactory.GetFont(LedFontType.Font4x6);
+        for (int i = 0; i < 3; i++)
+            AddPipe(64 + i * Spacing);
     }
 
-    private void Initialize()
-    {
-        bird = new Rectangle(Width / 4, Height / 2, BirdSize, BirdSize);
-        birdVelocity = 0;
-        pipes = new PipeColumn[NumPipes];
-
-        for (var i = 0; i < NumPipes; i++)
-        {
-            pipes[i] = new PipeColumn(greenPipeSprite, orangePipeSprite, pipeNo++, i * PipeSpacing + Width, pipeGap);
-        }
-
-        score = 0;
-    }
+    public string HighScoreKey => "flappy-bird";
+    public string HighScoreTitle => "FLAPPY BIRD";
+    public int FinalScore { get; private set; }
+    public GameOverState State => phase == Phase.Crashed && crashAge >= CrashFrames
+        ? GameOverState.ScoreComplete : GameOverState.None;
 
     public void HandleInput(IPlayerConsole player1Console)
     {
-        // Update bird
-        birdVelocity += Gravity;
-        bird.Y += birdVelocity;
-        bird.Y = Math.Clamp(bird.Y, 0, Height - BirdSize);
+        var buttons = player1Console.ReadButtons() & (Buttons.Green | Buttons.Red | Buttons.Blue);
+        flapPending |= (buttons & ~previousButtons) != Buttons.None;
+        previousButtons = buttons;
+    }
 
-        // Flap
-        var buttons = player1Console.ReadButtons();
-        if (buttons > 0)
-        {
-            birdVelocity = -FlapPower;
-        }
+    private void AddPipe(float x)
+    {
+        // Limit the climb between gates even after the course reaches full difficulty.
+        int gap = Math.Max(18, 28 - 2 * (generated / 4));
+        int margin = 5 + gap / 2;
+        int center = generated == 0 ? lastCenter : random.Next(
+            Math.Max(margin, lastCenter - 8), Math.Min(GroundY - margin, lastCenter + 8) + 1);
+        generated++;
+        pipes.Enqueue(new PipeColumn(x, center, gap, generated % 5 == 0));
+        lastCenter = center;
     }
 
     public void Update()
     {
-        if (pipes.Any(pipe => pipe.IsBirdColliding(bird)))
+        frame++;
+        bool flap = flapPending;
+        flapPending = false;
+
+        if (phase == Phase.Crashed)
         {
-            isDone = true;
+            if (crashAge < CrashFrames)
+            {
+                crashAge++;
+                velocity = Math.Min(4, velocity + Gravity);
+                birdY = Math.Min(GroundY - 4, birdY + velocity);
+            }
             return;
         }
 
-        // Update pipes
-        for (var i = 0; i < pipes.Length; i++)
+        if (phase == Phase.Ready)
         {
-            pipes[i].Update();
-            if (pipes[i].IsOffScreen())
-                pipes[i] = new PipeColumn(greenPipeSprite, orangePipeSprite, pipeNo++, Width, pipeGap);
+            birdY = 30 + 1.5f * MathF.Sin(frame * 0.19f);
+            distance += 0.55f;
+            if (!flap) return;
+            phase = Phase.Flying;
         }
 
-        // Increase score if bird passes through a pair of pipes
-        if (pipes.Any(pipe => pipe.Right == bird.X))
+        if (flap)
         {
-            score++;
-            // Make gaps larger at the start and reduce them over time
-            if (score % 5 == 9 && pipeGap > BirdSize * 4)
+            velocity = FlapSpeed;
+            wingAge = 0;
+        }
+        else wingAge++;
+
+        velocity = Math.Min(3.6f, velocity + Gravity);
+        birdY += velocity;
+        if (birdY < 3)
+        {
+            birdY = 3;
+            velocity = 0;
+        }
+
+        // The body is solid. Wing tips, tail feathers and beak can brush the rim.
+        var body = new Rectangle(BirdX - 2, (int)MathF.Round(birdY) - 2, 5, 5);
+        float speed = 1.1f + 0.08f * Math.Min(cleared / 4, 6);
+        distance += speed;
+        foreach (var pipe in pipes) pipe.X -= speed;
+
+        if (body.Bottom >= GroundY || pipes.Any(pipe => pipe.Hits(body)))
+        {
+            phase = Phase.Crashed;
+            velocity = -1;
+            return;
+        }
+
+        if (scorePulse > 0) scorePulse--;
+        foreach (var pipe in pipes)
+        {
+            pipe.TryCollectRing(body);
+            if (!pipe.Passed && pipe.Right <= body.Left)
             {
-                pipeGap--;
+                pipe.Passed = true;
+                cleared++;
+                lastAward = pipe.RingCollected ? 2 : 1;
+                FinalScore += lastAward;
+                scorePulse = 10;
             }
         }
-    }
 
-    public void Draw(IDisplay display)
-    {
-        birdSprite.Draw(display, bird.X-2, bird.Y-2);
-        foreach (var pipe in pipes)
-            pipe.Draw(display);
-        font.DrawTextWithBorder(display, Width-8, 10, Color.DarkOliveGreen, Color.Black, score.ToString());
+        if (pipes.Peek().Right <= 0)
+        {
+            pipes.Dequeue();
+            AddPipe(pipes.Last().X + Spacing);
+        }
     }
-
-    public GameOverState State => isDone ? GameOverState.EndOfGame : GameOverState.None;
 }

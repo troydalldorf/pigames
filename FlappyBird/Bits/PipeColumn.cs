@@ -1,49 +1,57 @@
 using System.Drawing;
-using Core;
 using Core.Display;
-using Core.Display.Sprites;
+using static FlappyBird.Bits.PixelArt;
 
 namespace FlappyBird.Bits;
 
-public class PipeColumn : IGameElement
+internal sealed class PipeColumn
 {
-    private const int Width = 64;
-    private const int Height = 64;
-    private const int PipeWidth = 6;
-    
-    private static readonly Random Random = new();
-    private readonly Pipe topPipe;
-    private readonly Pipe bottomPipe;
-    
-    public PipeColumn(SpriteAnimation greenPipeSprite, SpriteAnimation orangePipeSprite, int pipeNo, int x, int pipeGap)
+    private const int Width = 9;
+    public float X;
+    private int Left => (int)MathF.Floor(X);
+    public int Right => Left + Width;
+    private readonly int top, bottom, center;
+    private readonly bool golden;
+    public bool Passed, RingCollected;
+
+    public PipeColumn(float x, int center, int gap, bool golden)
     {
-        var gapStart = Random.Next(greenPipeSprite.Height, Height - pipeGap - orangePipeSprite.Height);
-        var sprite = pipeNo % 2 == 0 ? greenPipeSprite : orangePipeSprite;
-        topPipe = new Pipe(x, 0, PipeWidth, gapStart, true, sprite);
-        bottomPipe = new Pipe(x, gapStart + pipeGap, PipeWidth, Height - gapStart - pipeGap, false, sprite);
+        X = x;
+        this.center = center;
+        top = center - gap / 2;
+        bottom = top + gap;
+        this.golden = golden;
     }
-    
-    public bool IsOffScreen()
+
+    public bool Hits(Rectangle bird)
     {
-        return topPipe.Rectangle.Right < 0;
+        if (bird.Left >= Right || bird.Right <= Left) return false;
+        // The two outer pixels belong only to the lips of the pipes.
+        if (bird.Right > Left + 1 && bird.Left < Right - 1)
+            return bird.Top < top || bird.Bottom > bottom;
+        return bird.IntersectsWith(new Rectangle(Left, top - 3, Width, 3))
+            || bird.IntersectsWith(new Rectangle(Left, bottom, Width, 3));
     }
-    
-    public bool IsBirdColliding(Rectangle bird)
+
+    public void TryCollectRing(Rectangle bird)
     {
-        return topPipe.Rectangle.IntersectsWith(bird) || bottomPipe.Rectangle.IntersectsWith(bird);
-    }
-    
-    public int Right => topPipe.Rectangle.Right;
-    
-    public void Update()
-    {
-        topPipe.Update();
-        bottomPipe.Update();
+        if (golden && !RingCollected && bird.Contains(Left + Width / 2, center))
+            RingCollected = true;
     }
 
     public void Draw(IDisplay display)
     {
-        topPipe.Draw(display);
-        bottomPipe.Draw(display);
+        if (Right <= 0 || Left >= display.Width) return;
+        Pipe.Draw(display, Left, 0, top, true, golden);
+        Pipe.Draw(display, Left, bottom, FlappyBirdGame.GroundY - bottom, false, golden);
+        if (golden && !RingCollected)
+        {
+            var gold = Color.FromArgb(255, 196, 59);
+            int x = Left + Width / 2;
+            Fill(display, x - 1, center - 2, 3, 1, Color.LightYellow);
+            Fill(display, x - 2, center - 1, 1, 3, gold);
+            Fill(display, x + 2, center - 1, 1, 3, gold);
+            Fill(display, x - 1, center + 2, 3, 1, gold);
+        }
     }
 }
