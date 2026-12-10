@@ -1,5 +1,6 @@
 using System.Drawing;
 using Asteroids;
+using Blackjack;
 using Blindside;
 using Blitz;
 using BomberMan;
@@ -21,18 +22,20 @@ using Lanternfall;
 using Loosestone;
 using Skyspring;
 using LunarLander;
-using MemoryCard;
 using Minesweeper;
 using MoonbootMechanic;
 using Othello;
+using Recall;
 using PacMan;
 using PacificWings;
+using Poker;
 using Pong;
 using Rallyquake;
 using RallyX;
 using RicochetTanks;
 using RootBeerTapper;
 using Round42;
+using Scaffold;
 using Snake;
 using Speed;
 using SpikeRush;
@@ -100,6 +103,7 @@ public static class Catalog
         Game("Brinepop", Shelf.Platform, M("1P", () => new BrinepopGame()), M("CO-OP", () => new BrinepopGame(BrinepopMode.Coop))),
         Game("Lanternfall", Shelf.Platform, M("1P", () => new LanternfallGame()), M("RELAY", () => new LanternfallGame(LanternfallMode.Relay))),
         Game("Cinderdeep", Shelf.Platform, M("1P", () => new CinderdeepGame()), M("RACE", () => new CinderdeepGame(CinderdeepMode.Race))),
+        Game("Scaffold", Shelf.Platform, M("1P", () => new ScaffoldGame()), M("2P", () => new ScaffoldGame(versus: true))),
         Game("Skyspring", Shelf.Platform, M("1P", () => new SkyspringGame()), M("2P", () => new SkyspringGame(SkyspringMode.Duel))),
 
         Game("Breakout", Shelf.BatAndBall, M("1P", () => new BreakoutGame(BreakoutMode.Solo)), M("2P", () => new BreakoutGame(BreakoutMode.Versus)), M("CO-OP", () => new BreakoutGame(BreakoutMode.Coop))),
@@ -116,15 +120,21 @@ public static class Catalog
 
         Game("Tetris", Shelf.Puzzle, M("1P", () => new TetrisGame()), M("BLITZ", () => new TetrisGame(TetrisMode.Blitz)), M("2P", () => new DuoTetrisGame())),
         Game("Stacker", Shelf.Puzzle, M("1P", () => new StackerGame()), M("2P", () => new StackerGame(StackerMode.Duel))),
-        Game("Mine Sweeper", Shelf.Puzzle, M("1P", () => new MinesweeperGame(fonts))),
+        Game("Mine Sweeper", Shelf.Puzzle, M("1P", () => new MinesweeperGame()), M("2P", () => new MinesweeperGame(MinesweeperMode.Hunt))),
         Game("Master Mind", Shelf.Puzzle, M("1P", () => new Mastermind.MastermindGame()), M("2P", () => new Mastermind.MastermindGame(players: 2))),
-        Game("Memory", Shelf.Puzzle, M("1P", () => new MemoryCardGame())),
+        Game("Pairs", Shelf.Puzzle, M("1P", () => new PairsGame()), M("CPU", () => new PairsGame(PairsMode.VsComputer)), M("2P", () => new PairsGame(PairsMode.Versus))),
+        Game("Echo", Shelf.Puzzle, M("1P", () => new EchoGame()), M("2P", () => new EchoGame(EchoMode.Chain))),
+        Game("Glimpse", Shelf.Puzzle, M("1P", () => new GlimpseGame()), M("2P", () => new GlimpseGame(GlimpseMode.Race))),
 
-        Game("Chess", Shelf.Tabletop, M("2P", () => new ChessGame())),
+        Game("Chess", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Classic1P)), M("2P", () => new ChessGame(ChessMode.Classic2P)),
+            M("MATE", () => new MateRushGame())),
+        Game("Chess Rush", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Rush1P)), M("2P", () => new ChessGame(ChessMode.Rush2P))),
         Game("Checkers", Shelf.Tabletop, M("1P", () => new CheckersGame(CheckersMode.VsComputer)), M("2P", () => new CheckersGame())),
         Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),
         Game("Connect Four", Shelf.Tabletop, M("1P", () => new ConnectFourGame(solo: true)), M("2P", () => new ConnectFourGame())),
         Game("Tic Tac Toe", Shelf.Tabletop, M("1P", () => new TicTacToeGame(TicTacToeMode.VsComputer)), M("2P", () => new TicTacToeGame())),
+        Game("Blackjack", Shelf.Tabletop, M("1P", () => new BlackjackGame())),
+        Game("Poker", Shelf.Tabletop, M("TEXAS", () => new HoldemGame()), M("DRAW", () => new VideoPokerGame())),
         Game("Speed", Shelf.Tabletop, M("2P", () => new SpeedGame(fonts))),
     };
 }
