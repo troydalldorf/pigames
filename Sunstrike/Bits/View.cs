@@ -97,6 +97,7 @@ public sealed class View
     private static readonly Color Hot = Art.Rgb(255, 92, 60);
     private static readonly Color LockRed = Art.Rgb(255, 70, 60);
     private static readonly Color Green = Art.Rgb(120, 255, 160);
+    private static readonly Color EnemyDot = Art.Rgb(70, 230, 255), BoatDot = Art.Rgb(255, 170, 60);
     private static readonly Color Haze = Art.Rgb(150, 70, 66);
     private static readonly Color SeaA = Art.Rgb(10, 14, 40), SeaB = Art.Rgb(20, 30, 70), SeaMid = Art.Rgb(15, 22, 55), SeaHaze = Art.Rgb(96, 48, 70);
     private static readonly Color Glint = Art.Rgb(255, 160, 72);
@@ -109,6 +110,9 @@ public sealed class View
     {
         (0, Art.Rgb(176, 78, 50)), (0.1f, Art.Rgb(128, 48, 60)), (0.35f, Art.Rgb(60, 22, 60)), (0.7f, Art.Rgb(26, 11, 44)), (1, Art.Rgb(9, 5, 24)),
     };
+
+    /// <summary>How much the sky and sea are dimmed, so aircraft stand out (and full frames stay easy on the supply).</summary>
+    private const float WorldDim = 0.22f;
 
     private const float SunPx = -15, SunPy = -4.5f, SunR = 5;
 
@@ -162,6 +166,8 @@ public sealed class View
             OnStage(f);
             lastStage = f.Stage;
         }
+        if (f.Stage == Stage.Intro && f.StageTick == 100) Banner("RED GUNS", "GREEN MISSILES", 60, Gold);
+        if (f.Stage == Stage.Intro && f.StageTick == 160) Banner("BLUE ROLL", "DODGES MISSILES", 50, Gold);
         foreach (var e in events) OnEvent(f, e);
 
         foreach (var m in f.PlayerMissiles) AddP(PKind.Smoke, m.X, m.Y, m.Z, 0, 0.01f, 0, Art.Rgb(150, 140, 160), 26, 0.4f);
@@ -203,7 +209,7 @@ public sealed class View
     {
         switch (f.Stage)
         {
-            case Stage.Intro: Banner("SUNSET", "STRAIT", Flight.IntroTicks, Gold); break;
+            case Stage.Intro: Banner("SUNSET", "STRAIT", 100, Gold); break;
             case Stage.WavesA:
             case Stage.WavesB: Banner("ENGAGE", "", 70, Hot); break;
             case Stage.Tanker: Banner("TANKER", "REFUEL", 200, Green); break;
@@ -410,7 +416,7 @@ public sealed class View
                 if (ridge > 0 && e < ridge) col = Mix(IslandInk, Haze, 0.25f);
                 if (e > 22 && Hash((int)MathF.Floor(px + f.X * 0.05f), (int)MathF.Floor(py)) % 173 == 0) col = Mix(col, Art.Rgb(190, 180, 220), 0.6f);
             }
-            c.Px[y * 64 + x] = col;
+            c.Px[y * 64 + x] = Mix(col, Art.Rgb(0, 0, 0), WorldDim);
         }
     }
 
@@ -463,7 +469,7 @@ public sealed class View
             {
                 if (!f.Project(s.X, s.Y, s.Z, out var x, out var y, out var dz)) return;
                 var rad = (s.Missile ? 0.7f : 0.5f) * Flight.F / dz;
-                var core = s.Missile ? (tick % 6 < 3 ? White : LockRed) : Art.Rgb(255, 190, 80);
+                var core = s.Missile ? (tick % 6 < 3 ? White : LockRed) : Art.Rgb(255, 240, 170);
                 if (rad < 1.2f) c.SetPixel((int)x, (int)y, core);
                 else
                 {
@@ -502,17 +508,17 @@ public sealed class View
         {
             case Kind.Fighter:
             case Kind.Crosser:
-                Place(c, f, Art.Fighter, t.X, t.Y, t.Z, t.Width, roll + t.Bank, Art.Rgb(196, 40, 44));
+                Place(c, f, Art.Fighter, t.X, t.Y, t.Z, t.Width, roll + t.Bank, EnemyDot, marker: true);
                 break;
             case Kind.Chaser:
-                Place(c, f, Art.Chaser, t.X, t.Y, t.Z, t.Width, roll + t.Bank, Art.Rgb(196, 40, 44));
+                Place(c, f, Art.Chaser, t.X, t.Y, t.Z, t.Width, roll + t.Bank, EnemyDot, marker: true);
                 break;
             case Kind.Boat:
-                Place(c, f, Art.Boat, t.X, t.Y, t.Z, t.Width, roll, Art.Rgb(140, 142, 156), onSea: true);
+                Place(c, f, Art.Boat, t.X, t.Y, t.Z, t.Width, roll, BoatDot, onSea: true, marker: true);
                 break;
             case Kind.Bomber:
-                Place(c, f, Art.Bomber, t.X, t.Y, t.Z, t.Width, roll + t.Bank * 0.3f + (t.Dying >= 0 ? (100 - t.Dying) * 0.004f : 0), Art.Rgb(100, 106, 88),
-                    flash: t.Dying >= 0 && tick % 4 < 2);
+                Place(c, f, Art.Bomber, t.X, t.Y, t.Z, t.Width, roll + t.Bank * 0.3f + (t.Dying >= 0 ? (100 - t.Dying) * 0.004f : 0), EnemyDot,
+                    flash: t.Dying >= 0 && tick % 4 < 2, marker: true);
                 break;
             case Kind.Tanker:
                 Place(c, f, Art.Tanker, t.X, t.Y, t.Z, t.Width, roll, Art.Rgb(176, 182, 196));
@@ -546,49 +552,81 @@ public sealed class View
                 var d2 = (i * i + j * j) / (pr * pr);
                 if (d2 > 1) continue;
                 var shade = Mix(CloudLit, CloudShade, Math.Clamp((j / pr + 1) / 2, 0, 1));
-                c.Blend((int)(sx + i), (int)(sy + j), shade, 0.36f * (1 - d2 * 0.5f) * Math.Min(1, 1.2f - dz / 260));
+                c.Blend((int)(sx + i), (int)(sy + j), shade, 0.26f * (1 - d2 * 0.5f) * Math.Min(1, 1.2f - dz / 260));
             }
         }
     }
 
-    /// <summary>A sprite at a world position, sized by distance and turned by the camera's roll.</summary>
-    private void Place(Canvas c, Flight f, Sprite sprite, float x, float y, float z, float width, float angle, Color dot, bool onSea = false, bool flash = false)
+    /// <summary>
+    /// A sprite at a world position, sized by distance and turned by the camera's roll. Enemies
+    /// (<paramref name="marker"/>) skip the haze, get a dark outline, and when too far off to make
+    /// out they show as a bright cross instead of a speck, so they read against the sunset.
+    /// </summary>
+    private void Place(Canvas c, Flight f, Sprite sprite, float x, float y, float z, float width, float angle, Color dot,
+        bool onSea = false, bool flash = false, bool marker = false)
     {
         var height = width * sprite.H / sprite.W;
         if (!f.Project(x, onSea ? y + height / 2 : y, z, out var sx, out var sy, out var dz)) return;
         var px = width * Flight.F / dz;
+        if (marker && px < 4.5f)
+        {
+            int ix = (int)sx, iy = (int)sy;
+            foreach (var (ox, oy) in new[] { (0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, -1), (1, -1), (-1, 1) })
+                c.SetPixel(ix + ox, iy + oy, Ink);
+            foreach (var (ox, oy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) }) c.SetPixel(ix + ox, iy + oy, dot);
+            c.SetPixel(ix, iy, Mix(dot, White, 0.6f));
+            return;
+        }
         if (px < 1.8f)
         {
             var fog = Math.Min(0.8f, dz / 400);
             c.SetPixel((int)sx, (int)sy, Mix(dot, Haze, fog));
             return;
         }
-        DrawSprite(c, sprite, sx, sy, px / sprite.W, angle, Math.Min(0.75f, MathF.Pow(dz / 360, 1.5f)), flash);
+        DrawSprite(c, sprite, sx, sy, px / sprite.W, angle, marker ? 0 : Math.Min(0.75f, MathF.Pow(dz / 360, 1.5f)), flash, outline: marker);
     }
 
-    private void DrawSprite(Canvas c, Sprite sp, float cx, float cy, float scale, float angle, float fog, bool flash)
+    private void DrawSprite(Canvas c, Sprite sp, float cx, float cy, float scale, float angle, float fog, bool flash, bool outline = false)
     {
         float cs = MathF.Cos(angle), sn = MathF.Sin(angle);
-        var half = MathF.Sqrt(sp.W * sp.W + sp.H * sp.H) * scale / 2 + 1;
-        int x0 = (int)MathF.Floor(cx - half), x1 = (int)MathF.Ceiling(cx + half);
-        int y0 = (int)MathF.Floor(cy - half), y1 = (int)MathF.Ceiling(cy + half);
-        for (var ty = Math.Max(0, y0); ty <= Math.Min(63, y1); ty++)
-        for (var tx = Math.Max(0, x0); tx <= Math.Min(63, x1); tx++)
+        var half = MathF.Sqrt(sp.W * sp.W + sp.H * sp.H) * scale / 2 + 2;
+        int x0 = Math.Max(0, (int)MathF.Floor(cx - half)), x1 = Math.Min(63, (int)MathF.Ceiling(cx + half));
+        int y0 = Math.Max(0, (int)MathF.Floor(cy - half)), y1 = Math.Min(63, (int)MathF.Ceiling(cy + half));
+        if (x1 < x0 || y1 < y0) return;
+        int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        var cover = new int[bw * bh];
+        for (var ty = y0; ty <= y1; ty++)
+        for (var tx = x0; tx <= x1; tx++)
         {
             float ox = tx + 0.5f - cx, oy = ty + 0.5f - cy;
             var sx = (ox * cs + oy * sn) / scale + sp.W / 2f;
             var sy = (-ox * sn + oy * cs) / scale + sp.H / 2f;
             if (sx < 0 || sy < 0 || sx >= sp.W || sy >= sp.H) continue;
             var i = (int)sy * sp.W + (int)sx;
-            var col = sp.Pixels[i];
-            if (col == null) continue;
+            if (sp.Pixels[i] != null) cover[(ty - y0) * bw + tx - x0] = i + 1;
+        }
+        if (outline)
+            for (var by = 0; by < bh; by++)
+            for (var bx = 0; bx < bw; bx++)
+            {
+                if (cover[by * bw + bx] != 0) continue;
+                var edge = bx > 0 && cover[by * bw + bx - 1] != 0 || bx < bw - 1 && cover[by * bw + bx + 1] != 0 ||
+                           by > 0 && cover[(by - 1) * bw + bx] != 0 || by < bh - 1 && cover[(by + 1) * bw + bx] != 0;
+                if (edge) c.Px[(by + y0) * 64 + bx + x0] = Mix(c.Px[(by + y0) * 64 + bx + x0], Ink, 0.85f);
+            }
+        for (var by = 0; by < bh; by++)
+        for (var bx = 0; bx < bw; bx++)
+        {
+            var k = cover[by * bw + bx];
+            if (k == 0) continue;
+            var i = k - 1;
             var code = sp.Codes[i];
-            var v = col.Value;
+            var v = sp.Pixels[i]!.Value;
             if (code == 'f') v = tick % 4 < 2 ? Art.Rgb(255, 150, 40) : Art.Rgb(255, 100, 30);
             else if (code == 'F') v = tick % 4 < 2 ? Art.Rgb(255, 232, 130) : Art.Rgb(255, 170, 60);
             else if (code == 'B') v = tick % 30 < 15 ? v : Mix(v, Ink, 0.7f);
             if (flash) v = Mix(v, Art.Rgb(255, 200, 120), 0.5f);
-            c.Px[ty * 64 + tx] = Mix(v, Haze, fog);
+            c.Px[(by + y0) * 64 + bx + x0] = Mix(v, Haze, fog);
         }
     }
 
@@ -615,12 +653,12 @@ public sealed class View
             case PKind.Smoke:
                 var sr = p.Size * Flight.F / dz;
                 if (sr < 0.7f) c.Blend((int)x, (int)y, p.Color, 0.45f * (1 - age));
-                else Disc(c, x, y, Math.Min(6, sr), p.Color, 0.4f * (1 - age));
+                else Disc(c, x, y, Math.Min(2.5f, sr), p.Color, 0.3f * (1 - age) * Math.Min(1, dz / 12));
                 break;
             case PKind.Blast:
                 var br = p.Size * (0.35f + age * 0.85f) * Flight.F / dz;
                 var bc = age < 0.12f ? White : age < 0.35f ? Art.Rgb(255, 226, 110) : age < 0.6f ? Art.Rgb(255, 130, 44) : Art.Rgb(150, 44, 36);
-                Disc(c, x, y, Math.Min(14, Math.Max(0.8f, br)), bc, age < 0.6f ? 0.95f : 1.4f - age * 1.3f);
+                Disc(c, x, y, Math.Min(9, Math.Max(0.8f, br)), bc, age < 0.6f ? 0.95f : 1.4f - age * 1.3f);
                 if (age < 0.5f && br > 2) Disc(c, x, y, br * 0.45f, White, 0.7f - age);
                 break;
         }
@@ -712,7 +750,8 @@ public sealed class View
             var low = f.Missiles < 5;
             var mText = $"M{f.Missiles}";
             if (!low || blink) Outlined(c, 1, 58, low ? Hot : Gold, mText);
-            if (f.Flying && f.RollCool == 0) c.SetPixel(62, 61, Art.Rgb(110, 170, 255));
+            if (f.Flying && f.RollCool == 0) c.SetPixel(1 + TinyFont.Width(mText) + 2, 62, Art.Rgb(110, 170, 255));
+            DrawRadar(c, f);
         }
 
         // The boss's health along the top.
@@ -755,6 +794,47 @@ public sealed class View
             TinyFont.DrawCentered(c, 32, y, col, bannerTop);
             if (bannerBottom != "") TinyFont.DrawCentered(c, 32, y + 7, Mix(Ink, White, fade), bannerBottom);
         }
+    }
+
+    /// <summary>
+    /// A top-down radar in the bottom-right corner: the jet is the white dot, enemies ahead are above it
+    /// and anything overtaking from behind shows below. Fighters cyan, gunboats orange, missiles red.
+    /// </summary>
+    private void DrawRadar(Canvas c, Flight f)
+    {
+        const int left = 49, top = 50, w = 14, h = 13, px = left + 7, py = top + 10;
+        for (var y = top; y < top + h; y++)
+        for (var x = left; x < left + w; x++)
+            c.Blend(x, y, Ink, 0.7f);
+        var rim = Mix(Ink, Green, 0.3f);
+        for (var x = left; x < left + w; x++) { c.SetPixel(x, top, rim); }
+        for (var y = top; y < top + h; y++) { c.SetPixel(left, y, rim); }
+        (int X, int Y)? Spot(float wx, float wz)
+        {
+            var rx = px + (int)MathF.Round(Math.Clamp((wx - f.X) / 7, -6, 6));
+            var ry = py - (int)MathF.Round(Math.Clamp((wz - f.T) / 18, -2, 9));
+            return (rx, ry);
+        }
+        foreach (var t in f.Things)
+        {
+            if (!t.Hostile || t.Dead || t.Escaping || t.Z - f.T > 170) continue;
+            var (x, y) = Spot(t.X, t.Z)!.Value;
+            var col = t.Kind == Kind.Boat ? BoatDot : t.Locked && tick % 8 < 4 ? LockRed : EnemyDot;
+            c.SetPixel(x, y, col);
+            if (t.Kind == Kind.Bomber) { c.SetPixel(x - 1, y, col); c.SetPixel(x + 1, y, col); }
+        }
+        if (tick % 6 < 4)
+            foreach (var s in f.EnemyShots.Where(s => s.Missile && s.Z - f.T < 170))
+            {
+                var (x, y) = Spot(s.X, s.Z)!.Value;
+                c.SetPixel(x, y, LockRed);
+            }
+        if (f.Stage is Stage.Approach && tick % 12 < 8)
+        {
+            var (x, y) = Spot(f.CarrierX, f.CarrierZ)!.Value;
+            c.SetPixel(x, y, Green);
+        }
+        c.SetPixel(px, py, White);
     }
 
     private void DrawTally(Canvas c, Flight f)

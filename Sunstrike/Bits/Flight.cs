@@ -252,7 +252,7 @@ public sealed class Flight
         if (Stage is Stage.WavesA or Stage.WavesB or Stage.Boss or Stage.Tanker && --cloudIn <= 0)
         {
             Things.Add(new Thing { Kind = Kind.Cloud, X = X + R(-46, 46), Y = Math.Clamp(Alt + R(-10, 16), 9, 40), Z = T + 240, Width = R(10, 22), Variant = rng.Next(3) });
-            cloudIn = 50 + rng.Next(70);
+            cloudIn = 100 + rng.Next(100);
         }
 
         switch (Stage)
@@ -386,7 +386,7 @@ public sealed class Flight
         var t = new Thing
         {
             Kind = kind, BaseX = x, X = x, Y = y, Z = z, Vz = vz, Amp = R(1.5f, 4), Freq = R(0.02f, 0.04f), Phase = R(0, 6),
-            Width = 7, Hostile = true, FireAt = rng.NextDouble() < fireChance ? fireAt : -1,
+            Width = 9, Hostile = true, FireAt = rng.NextDouble() < fireChance ? fireAt : -1,
         };
         Things.Add(t);
         Spawned++;
@@ -542,7 +542,7 @@ public sealed class Flight
     {
         Kind.Boat => (3.8f, 2.2f),
         Kind.Bomber => (13, 3.5f),
-        _ => (3.3f, 2.4f),
+        _ => (3.8f, 2.6f),
     };
 
     private void StepShots(List<FlightEvent> ev)

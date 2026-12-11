@@ -54,7 +54,7 @@ public static class Art
         ['h'] = Rgb(98, 104, 124), ['k'] = Rgb(46, 46, 58), ['f'] = Rgb(255, 150, 40), ['F'] = Rgb(255, 220, 90),
     });
 
-    /// <summary>An enemy fighter coming head-on.</summary>
+    /// <summary>An enemy fighter coming head-on. Enemies are cyan: it's the one colour the sunset hasn't got.</summary>
     public static readonly Sprite Fighter = new(new[]
     {
         "......r......",
@@ -64,7 +64,7 @@ public static class Art
         "....k...k....",
     }, new()
     {
-        ['r'] = Rgb(196, 40, 44), ['L'] = Rgb(255, 128, 96), ['d'] = Rgb(110, 22, 34), ['y'] = Rgb(255, 210, 80), ['k'] = Rgb(30, 10, 12),
+        ['r'] = Rgb(50, 205, 235), ['L'] = Rgb(190, 250, 255), ['d'] = Rgb(20, 110, 150), ['y'] = Rgb(255, 230, 120), ['k'] = Rgb(8, 30, 44),
     });
 
     /// <summary>An enemy fighter seen from behind, afterburners lit, as it overtakes.</summary>
@@ -77,7 +77,7 @@ public static class Art
         ".....f.f.....",
     }, new()
     {
-        ['r'] = Rgb(196, 40, 44), ['d'] = Rgb(110, 22, 34), ['f'] = Rgb(255, 150, 40),
+        ['r'] = Rgb(50, 205, 235), ['d'] = Rgb(20, 110, 150), ['f'] = Rgb(255, 150, 40),
     });
 
     /// <summary>A gunboat on the sea.</summary>
