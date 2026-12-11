@@ -14,6 +14,70 @@ public static class Icons
     private static readonly Dictionary<string, Action<PixelCanvas, double>> All = new()
     {
         // ---- Shooters
+        ["Slingwake"] = (g, t) =>
+        {
+            // A ship swings a mine round on its tether, the rope going hot magenta, then lets go:
+            // the mine sails into a drone and both go up in a ring.
+            g.S(3, 20, "#3a3f58"); g.S(21, 3, "#3a3f58"); g.S(13, 22, "#2a2e40");
+            var p = t % 3.0;
+            double sx = 9, sy = 14;
+            double dx = 18, dy = 5;
+            if (p < 2.4 || p > 2.95) { g.O(dx, dy, 2, "#ff5ca8"); g.S(dx, dy, "#ffffff"); }
+            var swing = Min(p, 1.6);
+            var a = swing * 6.5 - 1.2;
+            var hot = p > 1.0 && p < 1.6;
+            double mx, my;
+            if (p < 1.6)
+            {
+                (mx, my) = (sx + Cos(a) * 8, sy + Sin(a) * 8);
+                var rope = hot && F(t * 12) % 2 == 0 ? "#ff3cdc" : hot ? "#a040ff" : "#6a8ab0";
+                g.L(sx, sy, mx, my, rope);
+            }
+            else
+            {
+                double ax = sx + Cos(a) * 8, ay = sy + Sin(a) * 8;
+                var k = Min(1, (p - 1.6) / 0.8);
+                (mx, my) = (ax + (dx - ax) * k, ay + (dy - ay) * k);
+            }
+            var ship = (int)Round(Atan2(my - sy, mx - sx) / (PI / 4));
+            // The ship: a dart pointing along the rope, wings swept back.
+            var h = ship * PI / 4;
+            g.L(sx - Cos(h + 0.7) * 2.5, sy - Sin(h + 0.7) * 2.5, sx + Cos(h) * 3, sy + Sin(h) * 3, "#6ee1ff");
+            g.L(sx - Cos(h - 0.7) * 2.5, sy - Sin(h - 0.7) * 2.5, sx + Cos(h) * 3, sy + Sin(h) * 3, "#6ee1ff");
+            g.S(sx + Cos(h) * 3, sy + Sin(h) * 3, "#ffffff");
+            if (p < 2.4) { g.C(mx, my, 2, "#ff8a3c"); g.S(mx, my, "#ffd27a"); }
+            else
+            {
+                var k = (p - 2.4) / 0.6;
+                g.O(dx, dy, (int)Round(1 + k * 4), k < 0.5 ? "#ffffff" : "#ff8a3c");
+                for (var i = 0; i < 5; i++) g.S(dx + Cos(i * 1.26) * k * 7, dy + Sin(i * 1.26) * k * 7, "#ffcd5a");
+            }
+        },
+        ["Shred Trials"] = (g, t) =>
+        {
+            // A clock ticks at the top; a drone flung into the charged wall is shredded to sparks.
+            for (var i = 0; i < 24; i++) g.S(23, i, F(t * 8 + i) % 3 == 0 ? "#b26bff" : "#4a2a7a");
+            g.O(6, 6, 4, "#5a6080");
+            var hand = t * 2;
+            g.L(6, 6, 6 + Sin(hand) * 3, 6 - Cos(hand) * 3, "#ffcd5a");
+            var p = t % 2.0;
+            if (p < 1.3)
+            {
+                var k = p / 1.3;
+                double x = 4 + k * 17, y = 18 - k * 4;
+                g.L(x - 4, y + 1, x - 1, y, "#3a2a58");
+                g.R(x - 1, y - 1, 3, 3, "#ff5ca8"); g.S(x, y, "#ffffff");
+            }
+            else
+            {
+                var k = (p - 1.3) / 0.7;
+                for (var i = 0; i < 6; i++)
+                {
+                    var a = PI * 0.6 + i * 0.32;
+                    g.S(21 + Cos(a) * k * 8, 14 + Sin(a) * k * 8, k < 0.6 ? "#ffffff" : "#ff5ca8");
+                }
+            }
+        },
         ["Breachline"] = (g, t) =>
         {
             // A soldier pushes right along a jungle track, shoots a rifleman and lobs a grenade into a bunker.
@@ -165,6 +229,52 @@ public static class Icons
             g.R(6, 17, 13, 1, "#bcc2d2"); g.R(9, 16, 7, 1, "#bcc2d2"); g.S(12, 15, "#6ed2ff");
             g.R(8, 18, 9, 1, "#636a80"); g.S(10, 19, F(t * 8) % 2 == 0 ? "#ff9628" : "#ffdc5a"); g.S(14, 19, F(t * 8) % 2 == 0 ? "#ff9628" : "#ffdc5a");
             g.S(11, 13, "#ffe9a0"); g.S(13, 11, "#ffe9a0");
+        },
+        ["Topple"] = (g, t) =>
+        {
+            // Night: Ridgeback hugs a tower's corner while the top half, its floor punched out, tips over
+            // away from the gorilla and crashes down beside the next tower, then it all stands again.
+            g.R(0, 0, 24, 22, "#08040e");
+            g.S(4, 2, "#5a5070"); g.S(17, 4, "#5a5070"); g.S(10, 1, "#5a5070");
+            g.R(0, 22, 24, 2, "#2a2630");
+            void Tower(double x0, double y0, int w, int h, string wall, bool lit)
+            {
+                for (var y = 0; y < h; y++)
+                for (var x = 0; x < w; x++)
+                    g.S(x0 + x, y0 + y, x % 3 == 1 && y % 3 == 1 ? (lit ? "#ffcd6e" : "#16121a") : wall);
+            }
+            Tower(17, 8, 6, 14, "#46344a", true);
+            g.S(18, 7, "#46e6d7"); g.S(19, 7, "#46e6d7");
+            var p = t % 3.2;
+            Tower(7, 19, 6, 3, "#5c2822", true);
+            var a = p < 0.6 ? 0 : Math.Min(1.45, (p - 0.6) * (p - 0.6) * 1.6);
+            if (p < 2.6)
+            {
+                // The top, pivoting on its right corner at (13, 18).
+                double c = Math.Cos(a), sn = Math.Sin(a);
+                for (var y = 0.0; y < 12; y += 0.5)
+                for (var x = 0.0; x < 6; x += 0.5)
+                {
+                    double lx = x - 6, ly = y - 12;
+                    var lit = (int)x % 3 == 1 && (int)y % 3 == 1;
+                    g.S(13 + lx * c - ly * sn, 18 + lx * sn + ly * c, lit ? "#ffcd6e" : "#5c2822");
+                }
+                if (p > 0.3 && p < 0.6) g.S(6 + (F(t * 20) % 2), 18, "#ffe6aa");
+            }
+            else
+            {
+                var k = (p - 2.6) / 0.6;
+                for (var i = 0; i < 8; i++) g.S(12 + i * 1.3 + k * (i % 3 - 1), 21 - k * 3 * ((i * 7) % 4) + k * k * 4, i % 2 == 0 ? "#78645f" : "#ffbe5a");
+            }
+            // Ridgeback, hugging the corner (the 10-wide climbing pose, its silver saddle glowing).
+            string[] hug = { ".....hh...", "..hhh.hh..", ".#hhh#hh..", ".#SS#hE...", "#SSSS##h..", "#SSSS####.", "#SSS###hh.", ".###.#hh..", ".##..##...", "..##..hh.." };
+            for (var y = 0; y < 10; y++)
+            for (var x = 0; x < 10; x++)
+            {
+                var ch = hug[y][x];
+                if (ch == '.') continue;
+                g.S(x, 12 + y, ch switch { 'h' => "#927064", 'S' => "#d2d6f0", 'E' => "#ff9628", _ => "#543e3a" });
+            }
         },
         ["Lifeline"] = (g, t) =>
         {

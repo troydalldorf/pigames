@@ -27,6 +27,8 @@ using Lanternfall;
 using Loosestone;
 using Skyspring;
 using Shatterbelt;
+using Slingwake;
+using Topple;
 using Tidecoil;
 using Skyburst;
 using Brinkrun;
@@ -144,6 +146,8 @@ public static class Catalog
         Game("Shatterbelt", Shelf.Shooters, M("1P", () => new ShatterbeltGame()), M("CO-OP", () => new ShatterbeltGame(ShatterbeltMode.Coop)), M("2P", () => new ShatterbeltGame(ShatterbeltMode.Duel))),
         Game("Swarmfall", Shelf.Shooters, M("1P", () => new SwarmfallGame()), M("CO-OP", () => new SwarmfallGame(SwarmfallMode.Coop)), M("2P", () => new SwarmfallGame(SwarmfallMode.Versus))),
         Game("Geometry Wars", Shelf.Shooters, M("1P", () => new GeometryWarsGame(), steps: 12.5)),
+        Game("Slingwake", Shelf.Shooters, M("1P", () => new SlingwakeGame()), M("CO-OP", () => new SlingwakeGame(SlingwakeMode.Coop)), M("2P", () => new SlingwakeGame(SlingwakeMode.Versus))),
+        Game("Shred Trials", Shelf.Shooters, M("1P", () => new SlingwakeGame(SlingwakeMode.Trials))),
         Game("Pacific Wings", Shelf.Shooters, M("1P", () => new PacificWingsGame(fonts), steps: 20.2)),
         Game("Sunstrike", Shelf.Shooters, M("1P", () => new SunstrikeGame())),
         Game("Counterfire", Shelf.Shooters, M("1P", () => new CounterfireGame()), M("CPU", () => new CounterfireGame(CounterfireMode.Cpu)), M("2P", () => new CounterfireGame(CounterfireMode.Versus))),
@@ -155,6 +159,7 @@ public static class Catalog
 
         Game("Bomber Man", Shelf.Action, M("1P", () => new BombermanGame(solo: true), play: PlayStyle.VsComputer), M("2P", () => new BombermanGame(fonts))),
         Game("Dig Dug", Shelf.Action, M("1P", () => new DigDugGame(), steps: 12.0)),
+        Game("Topple", Shelf.Action, M("1P", () => new ToppleGame())),
         Game("Loosestone", Shelf.Action, M("1P", () => new LoosestoneGame()), M("RACE", () => new LoosestoneGame(LoosestoneMode.Race))),
         Game("Pac-Man", Shelf.Action, M("2P", () => new PacManGame(), steps: 20.8)),
         Game("Metro Rush", Shelf.Action, M("1P", () => new MetroRush.MetroRushGame(), 25)),

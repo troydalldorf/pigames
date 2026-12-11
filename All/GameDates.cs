@@ -81,6 +81,9 @@ public static class GameDates
         ["Counterfire"] = DateTimeOffset.Parse("2026-12-11T09:46:53-06:00"),
         ["Crossdeck"] = DateTimeOffset.Parse("2026-12-11T11:34:19-06:00"),
         ["Shatterbelt"] = DateTimeOffset.Parse("2026-12-11T11:45:00-06:00"),
+        ["Shred Trials"] = DateTimeOffset.Parse("2026-12-11T12:44:00-06:00"),
+        ["Slingwake"] = DateTimeOffset.Parse("2026-12-11T12:45:00-06:00"),
+        ["Topple"] = DateTimeOffset.Parse("2026-12-11T12:43:00-06:00"),
         ["Breachline"] = DateTimeOffset.Parse("2026-12-11T12:38:00-06:00"),
     };
 }
