@@ -514,23 +514,29 @@ public static class Icons
             g.S(bx, by, "#ffffff");
             if (F(t * 4) % 3 == 0) { g.S(bx - 1, by, "#ffb03b"); g.S(bx + 1, by, "#ffb03b"); g.S(bx, by - 1, "#ffb03b"); g.S(bx, by + 1, "#ffb03b"); }
         },
-        ["Card Sharp"] = (g, t) =>
+        ["Stormhold"] = (g, t) =>
         {
-            // The cards fall one by one, flash gold for the Royal, and stand back up.
-            string[] letters = { "A", "K", "Q", "J" };
-            var phase = F(t * 1.4) % 6;
-            for (var i = 0; i < 4; i++)
+            // Rain over slate, two storm cells that arc lightning, flippers and a steel ball.
+            g.R(0, 0, 24, 24, "#0d151c");
+            for (var i = 0; i < 6; i++)
             {
-                var x = 1 + i * 6;
-                if (phase is >= 1 and <= 4 && i < phase) { g.R(x, 9, 5, 1, "#5a5650"); continue; }
-                var royal = phase == 5 && F(t * 8) % 2 == 0;
-                g.R(x, 3, 5, 7, royal ? "#ffbe3c" : "#9a9482");
-                Core.Fonts.TinyFont.Draw(g, x + 1, 4, PixelCanvas.H(i % 2 == 0 ? "#1e2a6a" : "#d21e28"), letters[i]);
+                var y = (F(t * 18) + i * 7) % 24;
+                g.S(((i * 5 + 3 - F(t * 4)) % 24 + 24) % 24, y, "#3b5670");
             }
-            var flip = Sin(t * 3.7) > 0.6 ? 3 : 0;
-            g.L(2, 18, 9, 21, "#50dc96"); g.L(21, 18, 14, 21 - flip, "#50dc96");
-            int bx = 12 + (int)Round(Sin(t * 2.1) * 7), by = 15 + (int)Round(Sin(t * 3.7) * 3);
-            g.R(bx, by, 2, 2, "#ffffff");
+            foreach (var (cx, cy) in new[] { (6, 7), (17, 7) })
+            {
+                g.R(cx - 2, cy - 1, 5, 3, "#22324a"); g.R(cx - 1, cy - 2, 3, 5, "#22324a");
+                g.S(cx, cy, "#5f8ef0"); g.S(cx - 1, cy - 1, "#a9cdff");
+            }
+            if (F(t * 2.5) % 3 == 0)
+            {
+                g.L(8, 7, 11, 5, "#f2fdff"); g.L(11, 5, 12, 9, "#f2fdff"); g.L(12, 9, 15, 7, "#f2fdff");
+                g.S(11, 4, "#7864ff"); g.S(12, 10, "#7864ff");
+            }
+            var flip = Sin(t * 3.1) > 0.55 ? 2 : 0;
+            g.L(3, 19, 9, 21, "#2fd2ff"); g.L(20, 19, 14, 21 - flip, "#2fd2ff");
+            int bx = 12 + (int)Round(Sin(t * 1.9) * 6), by = 15 - (int)Round(Abs(Sin(t * 3.1)) * 5);
+            g.R(bx, by, 2, 2, "#c9d3da"); g.S(bx, by, "#ffffff");
         },
         ["Dragon Egg"] = (g, t) =>
         {

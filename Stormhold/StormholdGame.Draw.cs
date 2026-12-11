@@ -1,0 +1,331 @@
+using System.Drawing;
+using Core.Display;
+using Core.Effects;
+using Core.Fonts;
+using Core.Pinball;
+
+namespace Stormhold;
+
+public sealed partial class StormholdGame
+{
+    // The top six rows hold the score; the table scrolls in the 58 rows below.
+    internal const int HudHeight = 6, ViewHeight = 64 - HudHeight;
+    internal static readonly Color Gold = Color.FromArgb(255, 205, 100);
+    internal static readonly Color BoltColor = Color.FromArgb(150, 232, 255);
+    internal static readonly Color RuneColor = Color.FromArgb(185, 168, 255);
+    private static readonly Color P1Color = Color.FromArgb(120, 220, 255);
+    private static readonly Color P2Color = Color.FromArgb(255, 140, 210);
+    private static readonly Rgb LampGold = Rgb.Hex("#ffd36a"), LampGoldOff = Rgb.Hex("#3a321d");
+    private static readonly Rgb Ice = Rgb.Hex("#3fc6ee"), White = Rgb.Hex("#f2fdff"), Violet = Rgb.Hex("#b9a8ff"), VioletOff = Rgb.Hex("#3a3170");
+    private static readonly Rgb Steel = Rgb.Hex("#c9d3da"), Green = Rgb.Hex("#6cf08c"), GreenOff = Rgb.Hex("#173a22");
+    private static readonly Rgb CellBody = Rgb.Hex("#22324a"), CellRing = Rgb.Hex("#3d6fd6"), CellCap = Rgb.Hex("#5f8ef0");
+    private static readonly Rgb FlipperRubber = Rgb.Hex("#2fd2ff"), FlipperBody = Rgb.Hex("#eef6fa"), RainColor = Rgb.Hex("#8fb4d8");
+
+    /// <summary>Camera: the table row (in LED pixels) at the top of the view.</summary>
+    private float camera = Table.HeightPx - ViewHeight;
+    private readonly SampleCanvas view = new(64, ViewHeight);
+    private readonly List<Lightning> bolts = new();
+    private readonly List<RadialLightning> bursts = new();
+    private readonly List<Ring> rings = new();
+    private readonly Particles particles = new(gravity: 0.015f, maxParticles: 120);
+    private readonly ScreenShake shake = new();
+    private readonly List<(float X, float Y, float V)> rain = new();
+    private readonly int[] slingFlash = new int[2], runeFlash = new int[3], cellFlash = new int[3];
+    private float flash;
+    private Color flashColor = Color.White;
+
+    private static float Px(float mm) => mm * Table.PxPerMm;
+
+    // ----- effects, called by the rules -----
+
+    private void StepEffects()
+    {
+        foreach (var b in bolts) b.Update();
+        bolts.RemoveAll(b => !b.Active);
+        foreach (var b in bursts) b.Update();
+        bursts.RemoveAll(b => !b.Active);
+        foreach (var r in rings) r.Update();
+        rings.RemoveAll(r => !r.Active);
+        particles.Update();
+        shake.Update();
+        flash = MathF.Max(0, flash - 0.04f);
+        for (var i = 0; i < 2; i++) if (slingFlash[i] > 0) slingFlash[i]--;
+        for (var i = 0; i < 3; i++) { if (runeFlash[i] > 0) runeFlash[i]--; if (cellFlash[i] > 0) cellFlash[i]--; }
+        StepRain();
+    }
+
+    private void StepRain()
+    {
+        var want = Eye ? 0 : Tempest ? 70 : 34;
+        var top = camera / Table.PxPerMm;
+        var bottom = top + ViewHeight / Table.PxPerMm;
+        while (rain.Count < want) rain.Add(((float)random.NextDouble() * 560, top + (float)random.NextDouble() * (bottom - top), 9 + (float)random.NextDouble() * 5));
+        if (rain.Count > want) rain.RemoveRange(want, rain.Count - want);
+        for (var i = 0; i < rain.Count; i++)
+        {
+            var (x, y, v) = rain[i];
+            y += v * (Tempest ? 1.4f : 1);
+            x -= v * 0.2f;
+            if (y > bottom + 20 || y < top - 80 || x < -10) (x, y) = ((float)random.NextDouble() * 560, top - (float)random.NextDouble() * 40);
+            rain[i] = (x, y, v);
+        }
+    }
+
+    private void Flash(float amount, Color color)
+    {
+        flash = MathF.Max(flash, amount);
+        flashColor = color;
+    }
+
+    private void SlingFx(PinBall b, Capsule c)
+    {
+        slingFlash[c.Tag] = 8;
+        particles.Burst(Px(b.X) - 1, Px(b.Y) - 1, 2, 2, BoltColor, 5);
+    }
+
+    private void RuneFx(Capsule c)
+    {
+        runeFlash[c.Tag] = 10;
+        particles.Burst(Px(c.X0) - 2, Px((c.Y0 + c.Y1) / 2) - 1, 2, 3, RuneColor, 4);
+    }
+
+    private void BumperFx(Bumper p)
+    {
+        cellFlash[p.Tag] = 8;
+        // Each hit arcs to another storm cell.
+        var other = Table.World.Bumpers[(p.Tag + 1 + random.Next(2)) % 3];
+        cellFlash[other.Tag] = Math.Max(cellFlash[other.Tag], 5);
+        bolts.Add(new Lightning(Px(p.X), Px(p.Y), Px(other.X), Px(other.Y)) { Life = 9, Forks = 1, Roughness = 0.3f });
+    }
+
+    private void ThunderclapFx(Bumper p)
+    {
+        bursts.Add(RadialLightning.Burst(Px(p.X), Px(p.Y), 16, 7));
+        shake.Start(10, 1);
+        Flash(0.6f, BoltColor);
+    }
+
+    private void SkybridgeFx()
+    {
+        var r = Table.Skybridge;
+        var points = new List<PointF>();
+        for (var s = 0f; s <= r.Length; s += 60)
+        {
+            var (x, y) = r.At(s);
+            points.Add(new PointF(Px(x), Px(y)));
+        }
+        bolts.Add(new Lightning(points) { Life = 22, Forks = 2, Roughness = 0.12f, GlowColor = Color.FromArgb(120, 100, 255) });
+        Flash(0.45f, BoltColor);
+    }
+
+    private void LanesFx() => rings.Add(new Ring(Px(240), Px(Table.RolloverY), 0.8f, 18) { Color = Gold, AltColor = Color.White });
+
+    private void KickbackFx()
+    {
+        shake.Start(6, 1, sidewaysOnly: true);
+        particles.Burst(Px(28) - 2, Px(800), 4, 2, Color.LightGreen, 10);
+    }
+
+    private void TollFx() => rings.Add(new Ring(Px(Table.Saucer.X), Px(Table.Saucer.Y), 0.6f, 12) { Color = Gold, AltColor = Color.FromArgb(120, 80, 20) });
+
+    private void SaucerKickFx(PinBall b) =>
+        bolts.Add(new Lightning(Px(b.X), Px(b.Y), Px(b.X + 50), Px(b.Y + 40)) { Life = 8, Forks = 1 });
+
+    private void TempestFx()
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            var x = 8 + random.Next(48);
+            var y = (int)camera + 30 + random.Next(20);
+            var strike = Lightning.FromSky(x, y);
+            strike.Life = 18;
+            bolts.Add(strike);
+        }
+        shake.Start(14, 1);
+        Flash(0.8f, BoltColor);
+    }
+
+    private void EyeFx()
+    {
+        rings.Add(new Ring(Px(Table.EyeCentre.X), Px(Table.EyeCentre.Y), 0.7f, 40) { Color = RuneColor, AltColor = Color.White });
+        Flash(0.8f, Color.White);
+    }
+
+    private void EyeEndFx()
+    {
+        bursts.Add(RadialLightning.Burst(Px(Table.EyeCentre.X), Px(Table.EyeCentre.Y), 28, 10));
+        rings.Add(new Ring(Px(Table.EyeCentre.X), Px(Table.EyeCentre.Y), 1, 40) { Color = Gold, AltColor = RuneColor });
+        shake.Start(16, 1);
+        Flash(0.8f, RuneColor);
+    }
+
+    private void NudgeFx() => shake.Start(4, 1);
+
+    // ----- drawing -----
+
+    public void Draw(IDisplay display)
+    {
+        // The table turns to face whoever is shooting.
+        var screen = Current == 1 ? new RotatedDisplay(display) : display;
+        var shaken = new OffsetDisplay(screen);
+        shake.Apply(shaken);
+        var cam = camera;
+        Compose(cam);
+        for (var y = 0; y < ViewHeight; y++)
+        for (var x = 0; x < 64; x++)
+        {
+            var c = view.Pixel(x, y);
+            if (flash > 0) c = c.Mix(new Rgb(flashColor.R, flashColor.G, flashColor.B), MathF.Min(0.25f, flash * 0.35f));
+            shaken.SetPixel(x, y + HudHeight, Color.FromArgb(Byte(c.R), Byte(c.G), Byte(c.B)));
+        }
+        var field = new OffsetDisplay(shaken, 0, HudHeight - (int)MathF.Round(cam));
+        foreach (var r in rings) r.Draw(field);
+        foreach (var b in bursts) b.Draw(field);
+        foreach (var b in bolts) b.Draw(field);
+        particles.Draw(field);
+        DrawHud(screen);
+        if (bannerTicks > 0) DrawBanner(screen);
+    }
+
+    private static int Byte(float v) => (int)Math.Clamp(v, 0, 255);
+
+    private void Compose(float cam)
+    {
+        var v = view;
+        v.OriginY = cam / Table.PxPerMm;
+        v.CopyFrom(Art.Base);
+        if (Eye)
+        {
+            // Eye of the Storm: the table goes dark and still; only the ball, the ramp and the cells glow.
+            for (var k = 0; k < v.R.Length; k++) { v.R[k] *= 0.3f; v.G[k] *= 0.3f; v.B[k] *= 0.35f; }
+        }
+        var up = Up;
+        var blink = tick % 30 < 18;
+
+        foreach (var side in new[] { 0, 1 })
+        {
+            var s = Table.Slings[side];
+            v.Capsule(s.X0, s.Y0, s.X1, s.Y1, 5.5f, slingFlash[side] > 0 ? White : Ice, 1, dome: true);
+        }
+        foreach (var r in Table.Runes)
+            v.Capsule(r.X0, r.Y0, r.X1, r.Y1, 5, runeFlash[r.Tag] > 0 ? White : up.Runes[r.Tag] ? Violet : VioletOff, 1, dome: true);
+        for (var lane = 0; lane < 3; lane++)
+        {
+            var skill = (Stage == Phase.Plunge || skillArmed) && lane == skillLane && blink;
+            v.Disc(Table.Lanes[lane], 138, 8, skill ? White : up.Lanes[lane] ? LampGold : LampGoldOff, 1, dome: true);
+        }
+        // The bell tower ring: gold when a lock is lit, violet when it will start Eye of the Storm.
+        var tower = up.EyeLit ? (blink ? Violet : VioletOff) : up.LockLit ? (blink ? LampGold : LampGoldOff) : Rgb.Hex("#5d6d79");
+        v.Ring(Table.Saucer.X, Table.Saucer.Y, 15, 5, tower);
+        for (var i = 0; i < up.Locks; i++) v.Disc(Table.Saucer.X - 12 + i * 12, Table.Saucer.Y + 30, 4, LampGold);
+        // The Skybridge arrow: gold to light the lock, flashing for a jackpot, white in Eye of the Storm.
+        var arrow = Eye ? (blink ? White : VioletOff) : Tempest ? (tick % 12 < 6 ? LampGold : White) : !up.LockLit && !up.EyeLit ? LampGold : LampGoldOff;
+        v.Triangle((136, 488), (124, 510), (148, 510), arrow);
+        // Kickback arrow at the foot of the left outlane, and the lightning rod between the flippers.
+        v.Triangle((28, 812), (20, 828), (36, 828), up.KickbackLit ? Green : GreenOff);
+        var rod = Saving && blink ? Ice : Rgb.Hex("#14303a");
+        v.Capsule(243, 828, 234, 845, 2.5f, rod);
+        v.Capsule(234, 845, 244, 845, 2.5f, rod);
+        v.Capsule(244, 845, 235, 864, 2.5f, rod);
+
+        foreach (var p in Table.World.Bumpers)
+        {
+            var hot = cellFlash[p.Tag] > 0;
+            v.Disc(p.X, p.Y, p.Radius, CellBody, 1, dome: true);
+            v.Ring(p.X, p.Y, p.Radius - 3, 4, hot ? White : Eye ? Violet : CellRing);
+            v.Disc(p.X, p.Y, 14, hot ? White : CellCap, 1, dome: true);
+        }
+
+        var pull = Stage == Phase.Plunge ? Pull : 0;
+        var plunger = Table.PlungerTop(pull) + PinBall.Radius + 2;
+        v.Capsule(483, plunger, 503, plunger, 3, Pull > 0.97f && blink ? White : LampGold);
+
+        foreach (var f in Table.World.Flippers) DrawFlipper(v, f);
+        foreach (var b in Balls) if (b.Rail == null) DrawBall(v, b);
+        v.Over(Art.Ramp);
+        foreach (var b in Balls) if (b.Rail != null) DrawBall(v, b);
+
+        foreach (var (x, y, _) in rain) v.Capsule(x, y, x - 4, y + 18, 1.4f, RainColor, 0.35f);
+    }
+
+    private static void DrawFlipper(SampleCanvas v, Flipper f)
+    {
+        var (tx, ty) = f.Tip;
+        var x0 = MathF.Min(f.HingeX, tx) - 20;
+        var x1 = MathF.Max(f.HingeX, tx) + 20;
+        var y0 = MathF.Min(f.HingeY, ty) - 20;
+        var y1 = MathF.Max(f.HingeY, ty) + 20;
+        v.Each(x0, y0, x1, y1, (k, x, y) =>
+        {
+            if (f.Distance(x - Art.ShadowX, y - Art.ShadowY, out _, out _, out _) < 0) v.Put(k, Art.Shadow, 0.55f);
+        });
+        v.Each(x0, y0, x1, y1, (k, x, y) =>
+        {
+            var d = f.Distance(x, y, out var nx, out var ny, out _);
+            if (d >= 1) return;
+            // Rubber round the edge, the lit white body inside it; a little shading from the light.
+            var lit = 0.75f + 0.35f * MathF.Max(0, -0.6f * nx - 0.7f * ny);
+            v.Put(k, (d > -3.5f ? FlipperRubber : FlipperBody) * lit, 1);
+        });
+    }
+
+    private static void DrawBall(SampleCanvas v, PinBall b)
+    {
+        var scale = 1 + b.Height / 320;
+        var r = PinBall.Radius * scale;
+        // The shadow drops away down and right as the ball climbs.
+        var sx = b.X + Art.ShadowX + b.Height * 0.45f;
+        var sy = b.Y + Art.ShadowY + b.Height * 0.65f;
+        v.Each(sx - r, sy - r, sx + r, sy + r, (k, x, y) =>
+        {
+            if ((x - sx) * (x - sx) / (r * r * 0.9f) + (y - sy) * (y - sy) / (r * r * 0.64f) < 1) v.Put(k, Art.Shadow, 0.55f);
+        });
+        v.Each(b.X - r, b.Y - r, b.X + r, b.Y + r, (k, x, y) =>
+        {
+            var nx = (x - b.X) / r;
+            var ny = (y - b.Y) / r;
+            var d2 = nx * nx + ny * ny;
+            if (d2 > 1) return;
+            var nz = MathF.Sqrt(1 - d2);
+            var lambert = MathF.Max(0, -0.5f * nx - 0.6f * ny + 0.63f * nz);
+            // Specular: half-way between the light and the viewer.
+            var spec = MathF.Pow(MathF.Max(0, (-0.5f * nx - 0.6f * ny + 1.63f * nz) / 1.85f), 18);
+            var c = Steel * (0.22f + 0.85f * lambert) + new Rgb(255, 255, 255) * (0.9f * spec);
+            foreach (var m in b.Marks)
+                if (m[2] > 0.15f && (nx - m[0]) * (nx - m[0]) + (ny - m[1]) * (ny - m[1]) < 0.045f) c = c * 0.45f;
+            v.Put(k, c, 1);
+        });
+    }
+
+    private void DrawHud(IDisplay d)
+    {
+        d.DrawRectangle(0, 0, 64, HudHeight, Color.Black, Color.Black);
+        var up = Up;
+        var color = Current == 0 ? P1Color : P2Color;
+        var x = 0;
+        if (Players.Length == 2)
+        {
+            TinyFont.Draw(d, 0, 0, color, (Current + 1).ToString());
+            x = 5;
+        }
+        TinyFont.Draw(d, x, 0, Color.White, up.Score.ToString());
+        if (Eye) TinyFont.Draw(d, 44, 0, RuneColor, EyeSecondsLeft.ToString());
+        else if (Multiplier > 1) TinyFont.Draw(d, 44, 0, Gold, "X" + Multiplier);
+        // Balls left, counting the one in play, as dots at the right.
+        for (var i = 0; i < Math.Min(3, up.BallsLeft + up.ExtraBalls); i++)
+        {
+            var c = i >= up.BallsLeft ? Color.LightGreen : Gold;
+            d.DrawRectangle(62 - i * 3, 1, 2, 2, c, c);
+        }
+        d.DrawLine(0, HudHeight - 1, 63, HudHeight - 1, Color.FromArgb(20, 28, 40));
+    }
+
+    private void DrawBanner(IDisplay d)
+    {
+        var text = bannerText;
+        var width = TinyFont.Width(text);
+        var x = (64 - width) / 2;
+        d.DrawRectangle(x - 2, 27, width + 4, 9, Color.FromArgb(40, 44, 70), Color.Black);
+        TinyFont.Draw(d, x, 29, bannerTicks % 16 < 12 ? bannerColor : Color.White, text);
+    }
+}

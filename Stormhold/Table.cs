@@ -1,0 +1,91 @@
+using Core.Pinball;
+
+namespace Stormhold;
+
+/// <summary>
+/// The Stormhold playfield in millimetres: 520 wide, 880 long, the plunger lane on the right
+/// (x 478 to 508), the field symmetric about x 239 between the left wall and the lane divider.
+/// On the 64-wide panel one LED is 8.125 mm, so the table is 64 × 109 pixels and scrolls.
+/// </summary>
+internal sealed class Table
+{
+    public const float Width = 520, Length = 880;
+    public const float PxPerMm = 64f / Width;
+    public static readonly int HeightPx = (int)MathF.Ceiling(Length * PxPerMm);
+    public const float LaneX = 493, LaneDivider = 472, PlungerRest = 853, PlungerTravel = 35, DrainY = 905;
+    public const float RolloverY = 140;
+    public static readonly float[] Lanes = { 180, 240, 300 };
+    public static readonly (float X, float Y) Saucer = (58, 262);
+    public const float SaucerRadius = 11;
+    public static readonly (float X, float Y) EyeCentre = (240, 330);
+    /// <summary>Kickback: the foot of the left outlane.</summary>
+    public static readonly (float X0, float X1, float Y0, float Y1) KickZone = (12, 44, 760, 840);
+
+    public readonly PinballWorld World = new();
+    public readonly Capsule[] Slings = new Capsule[2];
+    public readonly Capsule[] Runes = new Capsule[3];
+    public readonly Capsule Gate;
+    public readonly Rail Skybridge;
+    public readonly List<(float X, float Y)> Arch = new();
+    public readonly List<(float X, float Y)[]> SlingTriangles = new();
+
+    public Table()
+    {
+        var w = World;
+        Capsule Add(Capsule c) { w.Parts.Add(c); return c; }
+        void Chain(PartKind kind, float radius, float bounce, params (float X, float Y)[] p)
+        {
+            for (var i = 1; i < p.Length; i++) Add(new Capsule(p[i - 1].X, p[i - 1].Y, p[i].X, p[i].Y, radius, kind, bounce));
+        }
+
+        for (var t = 180; t >= 0; t -= 10)
+        {
+            var a = t * MathF.PI / 180;
+            Arch.Add((260 + 254 * MathF.Cos(a), 260 - 254 * MathF.Sin(a)));
+        }
+        Chain(PartKind.Wall, 6, 0.35f, Arch.ToArray());
+        Add(new Capsule(6, 260, 6, 940, 6));
+        Add(new Capsule(514, 260, 514, 940, 6));
+        Add(new Capsule(LaneDivider, 300, LaneDivider, 940, 6));
+        // One-way gate at the top of the plunger lane: a ball goes out, never back in.
+        Gate = Add(new Capsule(LaneDivider, 300, 514, 262, 3, PartKind.Gate, 0.2f));
+        // Under the far end of the arch, a rubber turns a ball that rode all the way round back into play.
+        Add(new Capsule(12, 175, 58, 212, 5, PartKind.Rubber, 0.55f));
+        foreach (var x in new float[] { 150, 210, 270, 330 })
+            Add(new Capsule(x, 110, x, 165, 5, PartKind.Rubber, 0.5f));
+
+        foreach (var side in new[] { 0, 1 })
+        {
+            float X(float x) => side == 0 ? x : 478 - x;
+            Chain(PartKind.Rubber, 5, 0.35f, (X(48), 590), (X(48), 705), (X(146), 778));
+            Add(new Capsule(X(90), 590, X(90), 680, 5));
+            Add(new Capsule(X(90), 680, X(136), 722, 5));
+            Slings[side] = Add(new Capsule(X(90), 590, X(136), 722, 5, PartKind.Sling, 0.3f, side));
+            SlingTriangles.Add(new[] { (X(90), 590f), (X(90), 680f), (X(136), 722f) });
+        }
+        // The two posts either side of the Skybridge mouth.
+        Add(new Capsule(108, 472, 108, 438, 5, PartKind.Rubber, 0.45f));
+        Add(new Capsule(164, 472, 164, 438, 5, PartKind.Rubber, 0.45f));
+        for (var i = 0; i < 3; i++)
+            Runes[i] = Add(new Capsule(461, 380 + i * 45, 461, 410 + i * 45, 4, PartKind.Target, 0.2f, i));
+
+        foreach (var (x, y, i) in new[] { (175f, 290f, 0), (305f, 290f, 1), (240f, 370f, 2) })
+            w.Bumpers.Add(new Bumper(x, y, 24, i));
+        w.Flippers.Add(new Flipper(153, 790, 1));
+        w.Flippers.Add(new Flipper(325, 790, -1));
+
+        Skybridge = new Rail(new (float, float)[]
+        {
+            (136, 452), (126, 360), (106, 268), (104, 180), (146, 104), (240, 66), (340, 88), (402, 150),
+            (436, 240), (442, 340), (432, 450), (414, 540), (409, 596),
+        }, 48) { Mouth = (113, 438, 159, 470) };
+        w.Rails.Add(Skybridge);
+    }
+
+    public Flipper Left => World.Flippers[0];
+    public Flipper Right => World.Flippers[1];
+
+    /// <summary>Where the top of a ball resting on the plunger is, pulled back by <paramref name="pull"/> (0 to 1).</summary>
+    public static float PlungerTop(float pull) => PlungerRest + PlungerTravel * pull - PinBall.Radius;
+    public static bool InLane(PinBall b) => b.X > LaneDivider && b.Y > 290;
+}

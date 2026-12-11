@@ -8,7 +8,6 @@ using BomberMan;
 using Boomtown;
 using Breakout;
 using Brinepop;
-using CardSharp;
 using Checkers;
 using Cinderdeep;
 using Chess;
@@ -58,6 +57,7 @@ using Threadlight;
 using Tinmarch;
 using TicTacToe;
 using Undercut;
+using Stormhold;
 
 namespace All;
 
@@ -147,7 +147,7 @@ public static class Catalog
         Game("Breakout", Shelf.BatAndBall, M("1P", () => new BreakoutGame(BreakoutMode.Solo)), M("2P", () => new BreakoutGame(BreakoutMode.Versus)), M("CO-OP", () => new BreakoutGame(BreakoutMode.Coop))),
         Game("Pulse Pong", Shelf.BatAndBall, M("2P", () => new PongPlayableGame())),
         Game("Rallyquake", Shelf.BatAndBall, M("1P", () => new RallyquakeGame()), M("2P", () => new RallyquakeGame(RallyquakeMode.Versus))),
-        Game("Card Sharp", Shelf.BatAndBall, M("1P", () => new CardSharpGame()), M("2P", () => new CardSharpGame(players: 2))),
+        Game("Stormhold", Shelf.BatAndBall, M("1P", () => new StormholdGame()), M("2P", () => new StormholdGame(players: 2))),
         Game("Dragon Egg", Shelf.BatAndBall, M("1P", () => new DragonEggGame()), M("CO-OP", () => new DragonEggGame(coop: true))),
 
         // 2P's track list ends with the battle bowl, so four ways to play fit in three chips.
