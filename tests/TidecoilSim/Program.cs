@@ -123,7 +123,10 @@ void Check(bool ok, string what)
 var snapDir = Environment.GetEnvironmentVariable("TIDECOIL_SNAP");
 var runs = new List<(TidecoilMode Mode, int Seed)>();
 for (var i = 0; i < games; i++) runs.Add((TidecoilMode.Solo, i));
-for (var i = 0; i < Math.Max(2, games + 1); i++) runs.Add((TidecoilMode.Duel, 50 + i));
+// Duels are a coin toss between two equal bots, so balance needs a fair sample: four seeded duels all
+// went to player 2 by chance (16 come out 7-9). Twelve keep a lopsided result meaningful.
+var duels = Math.Max(12, games + 1);
+for (var i = 0; i < duels; i++) runs.Add((TidecoilMode.Duel, 50 + i));
 var p1Wins = 0;
 var p2Wins = 0;
 foreach (var (mode, seed) in runs)
@@ -177,7 +180,7 @@ foreach (var (mode, seed) in runs)
     Check(display.OffScreen == 0, $"{name}: nothing drawn off screen ({display.OffScreen})");
     Check(mean < 30, $"{name}: the panel stays dim on average ({mean:0.0}/255)");
 }
-Check(p1Wins > 0 && p2Wins > 0, $"both seats win duels ({p1Wins}-{p2Wins})");
+Check(Math.Min(p1Wins, p2Wins) >= duels / 4, $"both seats win a fair share of duels ({p1Wins}-{p2Wins} of {duels})");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
