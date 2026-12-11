@@ -18,7 +18,7 @@ public class Creature
 
 public class Item
 {
-    /// <summary>o oil, g gem, r b y keys, p the pick, k cork boots, v the lift, * the Heartstone.</summary>
+    /// <summary>o oil, n flares, g gem, r b y keys, p the pick, k cork boots, j the grapple, v the lift, * the Heartstone.</summary>
     public char Kind;
     public string Id = "";
     public int X, Y;
@@ -55,7 +55,7 @@ public class Room
 {
     private readonly char[,] map = new char[Mine.Cols, Mine.Rows];
 
-    public Room(RoomDef def, ISet<string> taken, ISet<string>? broken = null)
+    public Room(RoomDef def, ISet<string> taken, ISet<string>? broken = null, ISet<string>? ropes = null)
     {
         Def = def;
         for (var ty = 0; ty < Mine.Rows; ty++)
@@ -65,7 +65,10 @@ public class Room
             var id = $"{def.Key}:{tx},{ty}";
             switch (c)
             {
-                case '%' when broken != null && broken.Contains(id):
+                case '.' when ropes != null && ropes.Contains(id):
+                    map[tx, ty] = '|';
+                    break;
+                case '%' or '&' or 'x' when broken != null && broken.Contains(id):
                     map[tx, ty] = '.';
                     break;
                 case 'u':
@@ -79,7 +82,7 @@ public class Room
                     Buckets.Add(new Bucket { X = x, Y = ty * Mine.Tile + 1 + Bucket.Drop, CableY = ty * Mine.Tile + 1, MinX = min, MaxX = max,
                         Dir = x - min < max - x ? 1 : -1, Wait = Bucket.WaitTicks });
                     break;
-                case 'o' or 'g' or 'r' or 'b' or 'y' or 'p' or 'k' or 'v' or '*':
+                case 'o' or 'n' or 'g' or 'r' or 'b' or 'y' or 'p' or 'k' or 'j' or 'v' or '*':
                     map[tx, ty] = '.';
                     if (!taken.Contains(id)) Items.Add(new Item { Kind = c, Id = id, X = tx * Mine.Tile, Y = ty * Mine.Tile });
                     break;
@@ -100,6 +103,7 @@ public class Room
                     break;
                 default:
                     map[tx, ty] = c;
+                    if (c == 'w') Vents.Add((tx, ty));
                     break;
             }
         }
@@ -111,6 +115,8 @@ public class Room
     public List<Item> Items { get; } = new();
     public List<Flare> Flares { get; } = new();
     public List<Bucket> Buckets { get; } = new();
+    /// <summary>The steam vents' grates.</summary>
+    public List<(int Tx, int Ty)> Vents { get; } = new();
     /// <summary>How long the caver has stood on each crumbling block.</summary>
     public Dictionary<(int, int), int> Crumbling { get; } = new();
     public HashSet<(int, int)> Crumbled { get; } = new();

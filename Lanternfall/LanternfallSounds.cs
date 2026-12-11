@@ -14,4 +14,9 @@ internal static class LanternfallSounds
     public static readonly Sound Key = Sound.Notes("A5:0.5 E6:0.5 A6:0.5 E7:1.5", 0.045, Wave.Square, 0.16f, 0.6).Named("lanternfall key");
     /// <summary>A flare thrown: a short hiss.</summary>
     public static readonly Sound Flare = Sound.Noise(0.2, 3000, 1500, 0.14f, 0.005, 1).With(Sound.Tone(Wave.Saw, 200, 500, 0.15, 0.06f)).Named("lanternfall flare");
+    /// <summary>A steam vent letting go: a long hiss.</summary>
+    public static readonly Sound Steam = Sound.Noise(0.6, 7000, 3500, 0.1f, 0.05, 1.2).Named("lanternfall steam");
+    /// <summary>The grapple: a whirr up and a clank as the hook bites.</summary>
+    public static readonly Sound Hook = Sound.Tone(Wave.Saw, 300, 1400, 0.18, 0.08f)
+        .Then(Sound.Noise(0.06, 4000, 2000, 0.18f)).Named("lanternfall hook");
 }
