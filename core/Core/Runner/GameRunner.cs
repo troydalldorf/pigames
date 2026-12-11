@@ -36,13 +36,13 @@ public class GameRunner : IDisposable
     }
 
     /// <param name="play">Who is playing, so the game-over screen only says "lose" when someone beat you.</param>
-    /// <param name="title">The game's name, shown at the top of the game-over screen.</param>
+    /// <param name="title">The game's name, shown at the top of the pause and game-over screens.</param>
     public void Run(Func<IPlayableGameElement> createGame, int? frameIntervalMs = 33, bool canPause = true, string name = "game",
         PlayStyle play = PlayStyle.Solo, string? title = null)
     {
         Console.WriteLine($"Starting {name}...");
         var playing = new RunnerState("playing", createGame(), GameState.Playing);
-        var paused = new RunnerState("paused", pauseElement, GameState.Playing, pauseElement.Reset);
+        var paused = new RunnerState("paused", pauseElement, GameState.Playing, () => pauseElement.Begin(playing.Element, title));
         var gameOver = new RunnerState("game-over", gameOverElement, GameState.Playing,
             () => gameOverElement.Begin(playing.Element, playing.Element.State, play, title));
         var exit = new RunnerState("exit", gameOverElement, GameState.Exit);
