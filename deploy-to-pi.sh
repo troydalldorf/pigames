@@ -3,7 +3,7 @@
 # (building there pulls its power supply into low voltage).
 #
 #   ./deploy-to-pi.sh            # stage the build; the arcade's menu offers it as an update
-#   ./deploy-to-pi.sh --now      # install it straight away and restart the arcade (ends any game)
+#   ./deploy-to-pi.sh --now      # install and restart as soon as no game is running (waits up to an hour)
 #   PI=pi@pi.local ./deploy-to-pi.sh
 #
 # Copies the source (tracked files, so the Pi's copy matches) either way. By default the built
@@ -47,14 +47,27 @@ echo "== Copying source"
 git ls-files -z | rsync -a --from0 --files-from=- ./ "$PI":pigames/
 
 if $NOW; then
-  echo "== Backing up the Pi's current program files"
-  ssh "$PI" "mkdir -p ~/arcade-backup && cp ~/$BIN/*.dll ~/arcade-backup/"
+  # Copied to the side first, then swapped in and restarted on the Pi once no game is running:
+  # a game launched mid-copy could load new dlls against old ones, and a restart ends a game.
   echo "== Copying program files"
-  rsync -a "$OUT"/*.dll "$OUT"/*.pdb "$OUT"/*.json "$PI":$BIN/
-  rsync -a "$MANIFEST" "$PI":$BIN/arcade-build.json
-  ssh "$PI" 'rm -rf ~/arcade-update' # Anything staged is older than this.
-  echo "== Restarting the arcade"
-  ssh "$PI" 'systemctl --user restart arcade; sleep 8; systemctl --user is-active arcade; vcgencmd get_throttled'
+  ssh "$PI" 'rm -rf ~/arcade-now && mkdir -p ~/arcade-now/files'
+  rsync -a "$OUT"/*.dll "$OUT"/*.pdb "$OUT"/*.json "$PI":arcade-now/files/
+  rsync -a "$MANIFEST" "$PI":arcade-now/manifest.json
+  echo "== Installing as soon as nobody's playing (checks every 5 s, up to an hour)"
+  ssh "$PI" 'bash -s' <<'PI_EOF'
+set -e
+BIN=~/pigames/All/bin/Debug/net7.0
+for i in $(seq 1 720); do
+  last=$(journalctl --user -u arcade _PID=$(systemctl --user show -p MainPID --value arcade) --no-pager -o cat | grep -E "^(Starting |Exiting )" | grep -v "^Starting game" | tail -1)
+  case "$last" in Starting*) [ "$i" = 1 ] && echo "   waiting: $last"; sleep 5;; *) break;; esac
+done
+case "$last" in Starting*) echo "Still playing after an hour; left in ~/arcade-now"; exit 1;; esac
+mkdir -p ~/arcade-backup && cp $BIN/*.dll ~/arcade-backup/
+for f in ~/arcade-now/files/*; do cp "$f" "$BIN/$(basename "$f").new" && mv "$BIN/$(basename "$f").new" "$BIN/$(basename "$f")"; done
+cp ~/arcade-now/manifest.json $BIN/arcade-build.json
+rm -rf ~/arcade-now ~/arcade-update # Anything staged is older than this.
+systemctl --user restart arcade; sleep 8; date; systemctl --user is-active arcade; vcgencmd get_throttled
+PI_EOF
 else
   echo "== Staging the update"
   ssh "$PI" 'rm -rf ~/arcade-update.tmp && mkdir -p ~/arcade-update.tmp/files'
