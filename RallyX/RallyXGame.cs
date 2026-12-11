@@ -1,6 +1,7 @@
 using System.Drawing;
 using Core;
 using Core.Scores;
+using Core.Sounds;
 
 namespace RallyX;
 
@@ -76,10 +77,18 @@ public sealed partial class RallyXGame : IPlayableGameElement, IHighScoreGame
         switch (phase)
         {
             case Phase.Title:
-                if (greenPressed) StartLife();
+                if (greenPressed)
+                {
+                    Sfx.Play(Sfx.Select);
+                    StartLife();
+                }
                 break;
             case Phase.Ready:
-                if (--countdown == 0) phase = Phase.Driving;
+                if (--countdown == 0)
+                {
+                    phase = Phase.Driving;
+                    Sfx.Play(Sfx.Go, 0.8f);
+                }
                 break;
             case Phase.Crash:
                 if (--countdown > 0) break;
@@ -125,6 +134,7 @@ public sealed partial class RallyXGame : IPlayableGameElement, IHighScoreGame
             smoke.Add(new Cloud(player.X, player.Y));
             fuel -= SmokeCost;
             smokeDelay = 18;
+            Sfx.Play(Sfx.Whoosh, 0.8f);
         }
         for (var i = smoke.Count - 1; i >= 0; i--)
             if (--smoke[i].Time == 0) smoke.RemoveAt(i);
@@ -142,6 +152,7 @@ public sealed partial class RallyXGame : IPlayableGameElement, IHighScoreGame
             player.Move();
 
         fuel--;
+        if (fuel == 300) Sfx.Play(Sfx.Alarm, 0.8f);
         if (course.At(player.Cell) == 'o' || fuel == 0)
         {
             Crash();
@@ -151,10 +162,16 @@ public sealed partial class RallyXGame : IPlayableGameElement, IHighScoreGame
         if (player.AtCenter && course.Flags.Remove(player.Cell))
         {
             FinalScore += (10 - course.Flags.Count) * (doublePoints ? 200 : 100);
-            if (player.Cell == course.Special) doublePoints = true;
+            Sfx.Play(Sfx.Coin, 0.9f, 0.85f + (9 - course.Flags.Count) * 0.05f);
+            if (player.Cell == course.Special)
+            {
+                doublePoints = true;
+                Sfx.Play(Sfx.PowerUp, 0.8f);
+            }
             if (course.Flags.Count == 0)
             {
                 FinalScore += fuel / 3;
+                Sfx.Play(Sfx.LevelUp);
                 phase = Phase.Clear;
                 countdown = 55;
                 return;
@@ -173,7 +190,10 @@ public sealed partial class RallyXGame : IPlayableGameElement, IHighScoreGame
                 car.Move();
             }
             if (smoke.Any(puff => Math.Abs(puff.X - car.X) <= 4 && Math.Abs(puff.Y - car.Y) <= 4))
+            {
+                if (car.Stun == 0) Sfx.Play(Sfx.Zap, 0.6f);
                 car.Stun = 45;
+            }
             else if (Math.Abs(player.X - car.X) <= 3 && Math.Abs(player.Y - car.Y) <= 3)
             {
                 Crash();
@@ -185,6 +205,7 @@ public sealed partial class RallyXGame : IPlayableGameElement, IHighScoreGame
     private void Crash()
     {
         lives--;
+        Sfx.Play(Sfx.Crash, 0.8f);
         phase = Phase.Crash;
         countdown = 38;
     }

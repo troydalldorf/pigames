@@ -7,6 +7,7 @@ using Core.Effects;
 using Core.Fonts;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Breakout;
 
@@ -224,6 +225,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
                 bolts.Add((p.X, p.Y - 1, p.Id));
                 bolts.Add((p.X + p.Width - 1, p.Y - 1, p.Id));
                 p.LaserCooldown = 8;
+                Sfx.PlayVaried(Sfx.Laser, 0.7f);
             }
         }
 
@@ -244,6 +246,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         angle = ClampAngle(angle);
         ball.Dx = MathF.Sin(angle) * ball.Speed;
         ball.Dy = -MathF.Cos(angle) * ball.Speed;
+        Sfx.Play(Sfx.Click, 0.8f, 1.3f);
     }
 
     private void MoveBolts()
@@ -276,8 +279,8 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         for (var s = 0; s < n && !ball.Lost && ball.StuckTo == null; s++)
         {
             ball.X += ball.Dx / n;
-            if (ball.X < 0) { ball.X = 0; ball.Dx = MathF.Abs(ball.Dx); }
-            if (ball.X > 64 - Ball.Size) { ball.X = 64 - Ball.Size; ball.Dx = -MathF.Abs(ball.Dx); }
+            if (ball.X < 0) { ball.X = 0; ball.Dx = MathF.Abs(ball.Dx); Sfx.PlayVaried(Sfx.Wall, 0.5f); }
+            if (ball.X > 64 - Ball.Size) { ball.X = 64 - Ball.Size; ball.Dx = -MathF.Abs(ball.Dx); Sfx.PlayVaried(Sfx.Wall, 0.5f); }
             var brick = bricks.FirstOrDefault(b => b.Overlaps(ball.X, ball.Y, Ball.Size));
             if (brick != null)
             {
@@ -286,7 +289,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
             }
 
             ball.Y += ball.Dy / n;
-            if (ball.Y < PlayTop) { ball.Y = PlayTop; ball.Dy = MathF.Abs(ball.Dy); }
+            if (ball.Y < PlayTop) { ball.Y = PlayTop; ball.Dy = MathF.Abs(ball.Dy); Sfx.PlayVaried(Sfx.Wall, 0.5f); }
             brick = bricks.FirstOrDefault(b => b.Overlaps(ball.X, ball.Y, Ball.Size));
             if (brick != null)
             {
@@ -311,6 +314,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
             ball.Owner = p.Id;
             ball.Combo = 0;
             p.Squash = 4;
+            Sfx.PlayVaried(Sfx.Paddle, 0.8f);
             ball.Speed = Math.Min(MaxSpeed, ball.Speed + 0.035f);
             var speed = ball.Speed;
             // A little randomness on every hit; much more if the ball has found a loop that misses every brick.
@@ -323,6 +327,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
                 speed *= 1.4f;
                 angle *= 1.2f;
                 ball.Smash = true;
+                Sfx.Play(Sfx.Hit, 0.8f);
                 particles.Burst(ball.X, ball.Y, 2, 2, Color.White, 8);
                 popups.Add("SMASH", ball.X, p.Y - 9, p.Color);
             }
@@ -367,6 +372,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         {
             if (Looping && ball != null) Nudge(ball);
             brick.HitFlash = 3;
+            Sfx.PlayVaried(Sfx.Clang, 0.4f);
             particles.Burst(brick.X, brick.Y, Brick.Width, Brick.Height, Color.FromArgb(154, 160, 176), 3);
             return;
         }
@@ -376,6 +382,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         if (brick.Hp > 0)
         {
             brick.Color = CrackedColor;
+            Sfx.PlayVaried(Sfx.Hit, 0.6f);
             particles.Burst(brick.X, brick.Y, Brick.Width, Brick.Height, ToughColor, 4);
             Award(owner, 5);
             return;
@@ -400,6 +407,10 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
             }
             if (ball.Combo >= 2) popups.Add("X" + ball.Combo, brick.X + 3, brick.Y - 6, players[owner].Color);
         }
+        // Higher rows ring higher; a combo climbs further.
+        var row = Math.Clamp((brick.Y - 8) / 4, 0, 11);
+        Sfx.Play(Sfx.Break, 0.8f, 1.35f - row * 0.06f + (ball?.Combo ?? 0) * 0.08f);
+        if (ball is { Combo: >= 2 }) Sfx.Play(Sfx.Combo, 0.6f, 0.9f + ball.Combo * 0.1f);
         Award(owner, points);
         particles.Shatter(brick.X, brick.Y, Brick.Width, Brick.Height, brick.Color, ball?.Dx ?? 0);
 
@@ -414,6 +425,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         if (brick.Type == BrickType.Explosive)
         {
             shake.Start(7);
+            Sfx.Play(Sfx.SmallExplosion);
             hitStop.Trigger(3);
             particles.Burst(brick.X - 2, brick.Y - 2, Brick.Width + 4, Brick.Height + 4, FireB, 22);
             foreach (var near in bricks.Where(b => b.Breakable && Math.Abs(b.X - brick.X) <= 7 && Math.Abs(b.Y - brick.Y) <= 4))
@@ -427,6 +439,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         {
             // Last brick: freeze, burst, flash.
             hitStop.Trigger(12);
+            Sfx.Play(Sfx.Clear);
             flash.Start(4, Color.FromArgb(43, 43, 51));
             shake.Start(6);
             particles.Burst(brick.X, brick.Y, Brick.Width, Brick.Height, Color.White, 50);
@@ -442,6 +455,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
             var p = players[ball.Owner];
             shake.Start(5);
             p.RedFlash = 20;
+            Sfx.Play(Sfx.Drain);
             if (mode == BreakoutMode.Versus)
             {
                 if (balls.Any(b => b.Owner == p.Id)) continue;
@@ -475,6 +489,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
 
     private void ApplyPowerUp(Paddle p, PowerUpKind kind)
     {
+        Sfx.Play(kind == PowerUpKind.Shrink ? Sfx.PowerDown : Sfx.PowerUp);
         popups.Add(Capsule.NameOf(kind), p.X + p.Width / 2f, p.Y - 8, Capsule.ColorOf(kind));
         switch (kind)
         {
@@ -551,6 +566,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         }
         else players[0].Score += 100 + 50 * sharedLives;
 
+        Sfx.Play(Sfx.LevelUp);
         if (level + 1 >= Levels.Layouts.Length) End();
         else LoadLevel(level + 1);
     }

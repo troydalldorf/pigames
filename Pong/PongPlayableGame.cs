@@ -4,6 +4,7 @@ using Core;
 using Core.Display;
 using Core.Effects;
 using Core.Fonts;
+using Core.Sounds;
 
 namespace Pong;
 
@@ -162,6 +163,7 @@ public class PongPlayableGame : IDuoPlayableGameElement, IClockTimed
             {
                 ballX = ballX < 0 ? -ballX : 2 * MaxBallX - ballX;
                 vx = -vx;
+                Sfx.PlayVaried(Sfx.Wall, 0.7f);
                 Spray(ballX, ballY, ballColor, 4, Math.Sign(vx), 0);
             }
 
@@ -194,6 +196,7 @@ public class PongPlayableGame : IDuoPlayableGameElement, IClockTimed
         ballY = faceY;
         vx = MathF.Sin(angle) * speed;
         vy = MathF.Cos(angle) * speed * (fromBottom ? -1 : 1);
+        Sfx.Play(pulse ? PongSounds.Pulse : Sfx.Paddle, pitch: Math.Min(1.4f, 1 + rally * 0.015f));
         ballColor = pulse ? Gold : fromBottom ? Cyan : Pink;
         Spray(ballX, ballY, ballColor, pulse ? 14 : 6, 0, Math.Sign(vy));
         if (pulse)
@@ -204,6 +207,7 @@ public class PongPlayableGame : IDuoPlayableGameElement, IClockTimed
         // The paddles have just narrowed: show where they lost their edge.
         if (rally >= 16 && PaddleWidth < width)
         {
+            Sfx.Play(Sfx.PowerDown, 0.6f);
             Spray(bottomX + PaddleWidth, BottomPaddleY, Cyan, 3, 1, 0);
             Spray(topX + PaddleWidth, TopPaddleY, Pink, 3, 1, 0);
         }
@@ -213,6 +217,7 @@ public class PongPlayableGame : IDuoPlayableGameElement, IClockTimed
     {
         if (bottomWon) bottomScore++;
         else topScore++;
+        Sfx.Play(Sfx.Score);
         var color = bottomWon ? Cyan : Pink;
         var goalY = bottomWon ? 0 : CourtSize - 1;
         StartWave(ballX, goalY, color, 25);

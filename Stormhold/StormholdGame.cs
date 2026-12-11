@@ -5,6 +5,7 @@ using Core.Effects;
 using Core.Inputs;
 using Core.Pinball;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Stormhold;
 
@@ -212,6 +213,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             if (skillArmed && seat.Left && !leftWas) skillLane = (skillLane + 2) % 3;
             if (skillArmed && seat.Right && !rightWas) skillLane = (skillLane + 1) % 3;
         }
+        if (live && ((seat.Left && !leftWas) || (seat.Right && !rightWas))) Sfx.PlayVaried(Sfx.Flipper, 0.8f);
         (leftWas, rightWas) = (seat.Left, seat.Right);
         if (seat.NudgePressed && Stage == Phase.Play) Nudge();
         foreach (var s in seats) s.NudgePressed = false;
@@ -237,6 +239,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     }
 
     private bool leftWas, rightWas;
+    private int lastSpinSfx;
 
     private void Physics()
     {
@@ -263,6 +266,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         if (!wasPulling) return;
         wasPulling = false;
         Launch(b, Pull);
+        Sfx.Play(StormholdSounds.Plunger, 0.7f + 0.3f * Pull);
         Pull = 0;
         skillArmed = true;
         // One save per ball: a launch after a save gets no second one.
@@ -299,6 +303,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             var nb = new PinBall(Table.LaneX, Table.PlungerTop(0));
             Balls.Add(nb);
             Launch(nb, 0.75f + 0.25f * (float)random.NextDouble());
+            Sfx.Play(StormholdSounds.Plunger, 0.8f);
         }
         var prev = Balls.Select(b => (b, b.Y)).ToList();
         Physics();
@@ -371,6 +376,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         {
             case PartKind.Sling when speed > c.KickThreshold:
                 Score(10);
+                Sfx.PlayVaried(StormholdSounds.Sling);
                 SlingFx(b, c);
                 break;
             case PartKind.Target when c.Tag >= Table.DropTag:
@@ -378,6 +384,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
                 break;
             case PartKind.Target when speed > 150:
                 Score(1000);
+                Sfx.Play(StormholdSounds.Target, pitch: 0.9f + c.Tag * 0.15f);
                 RuneFx(c);
                 if (Running == Mission.RuneHunt && !runeHunt[c.Tag])
                 {
@@ -391,6 +398,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
                 Array.Clear(Up.Runes);
                 Up.KickbackLit = true;
                 Score(10000);
+                Sfx.Play(Sfx.PowerUp, 0.8f);
                 Show("RUNES 10000", RuneColor);
                 break;
         }
@@ -407,12 +415,14 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             Show($"STORM LEVEL {Up.StormLevel}", BoltColor);
         }
         if (Tempest) Jackpot += 500;
+        Sfx.PlayVaried(Sfx.Bumper, 0.9f);
         BumperFx(p);
         chain++;
         chainTicks = 90;
         if (chain < 3) return;
         chain = 0;
         Score(2500);
+        Sfx.Play(StormholdSounds.Thunder);
         ThunderclapFx(p);
         Show("THUNDERCLAP", BoltColor, 60);
     }
@@ -430,11 +440,13 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         rampsThisBall++;
         Up.Ramps++;
         SkybridgeFx();
+        Sfx.Play(StormholdSounds.Ramp);
         var times = BoltLit ? 2 : 1;
         if (ComboOpen)
         {
             combo++;
             Score(5000 * combo * times);
+            Sfx.Play(Sfx.Combo, pitch: 0.9f + Math.Min(combo, 8) * 0.1f);
             Show($"COMBO {combo + 1}", Gold, 60);
         }
         else combo = 0;
@@ -443,11 +455,13 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         if (Eye)
         {
             Score(100000);
+            Sfx.Play(Sfx.Bonus);
             Show("100000", Color.White);
         }
         else if (Tempest)
         {
             Score(Jackpot);
+            Sfx.Play(Sfx.Bonus);
             Show("JACKPOT " + Jackpot, Gold);
             Jackpot += JackpotStep;
         }
@@ -457,6 +471,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             if (!Up.LockLit && !Up.EyeLit)
             {
                 Up.LockLit = true;
+                Sfx.Play(Sfx.Pickup);
                 Show("LOCK IS LIT", Gold);
             }
             else Show("SKYBRIDGE", BoltColor, 60);
@@ -465,6 +480,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         {
             Up.ExtraGiven = true;
             Up.ExtraBalls++;
+            Sfx.Play(Sfx.ExtraLife);
             Show("EXTRA BALL", Color.LightGreen);
         }
     }
@@ -475,12 +491,14 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         {
             if (MathF.Abs(b.X - Table.Lanes[lane]) >= 30) continue;
             Score(500);
+            Sfx.Play(Sfx.Tick, 0.8f, 1 + lane * 0.15f);
             if (skillArmed)
             {
                 skillArmed = false;
                 if (lane == skillLane)
                 {
                     Score(10000);
+                    Sfx.Play(Sfx.Bonus);
                     Show("SKILL SHOT", BoltColor);
                 }
             }
@@ -489,6 +507,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             Array.Clear(Up.Lanes);
             if (Multiplier < 5) Multiplier++;
             Score(5000);
+            Sfx.Play(Sfx.Match);
             Show($"BONUS X{Multiplier}", Gold);
             LanesFx();
             return;
@@ -500,6 +519,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         Up.Loops++;
         Progress(Mission.GaleRun);
         LoopFx();
+        Sfx.Play(Sfx.Whoosh, 0.8f, 1.2f);
         if (ComboOpen)
         {
             combo++;
@@ -531,6 +551,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         missionProgress = 0;
         Array.Clear(runeHunt);
         Show(m.Name, Gold, 120);
+        Sfx.Play(Sfx.PowerUp);
         MissionFx();
     }
 
@@ -544,6 +565,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         Running = Mission.None;
         Up.MissionsDone++;
         Up.NextMission = (Up.NextMission + 1) % Missions.Length;
+        Sfx.Play(Sfx.LevelUp);
         MissionWonFx();
         if (Up.MissionsDone % Missions.Length == 0)
         {
@@ -557,6 +579,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     {
         // The mission stays next in line, to try again.
         Running = Mission.None;
+        Sfx.Play(Sfx.PowerDown);
         Show("MISSION FAILED", Color.Orange, 90);
     }
 
@@ -565,6 +588,11 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         var spins = Math.Clamp((int)(b.Speed / 150), 1, 20);
         Score(100 * spins * Up.StormLevel);
         SpinTicks = Math.Min(90, SpinTicks + spins * 4);
+        if (tick - lastSpinSfx >= 6)
+        {
+            lastSpinSfx = tick;
+            Sfx.Play(StormholdSounds.Spinner, pitch: 0.9f + Math.Min(spins, 10) * 0.04f);
+        }
     }
 
     private void Inlane()
@@ -572,6 +600,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         Score(1000);
         if (!BoltLit) Show("BOLT SHOT", BoltColor, 50);
         boltTicks = BoltTicks;
+        Sfx.Play(Sfx.Pickup, 0.6f, 1.2f);
     }
 
     private void DropHit(Capsule c)
@@ -581,11 +610,13 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         Up.Drops[i] = true;
         Score(750);
         Progress(Mission.WardBreak);
+        Sfx.Play(Sfx.Hit, 0.9f, 0.8f + i * 0.15f);
         DropFx(c);
         if (!Up.Drops.All(d => d)) return;
         Up.Wards++;
         Up.MysteryLit = true;
         Score(15000);
+        Sfx.Play(Sfx.Match);
         Show("WARD 15000", RuneColor);
         // The player's bank is complete and starts again; the stones themselves rise after a moment.
         Array.Clear(Up.Drops);
@@ -649,6 +680,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         b.Vy = -3400;
         Score(250);
         Show("KICKBACK", Color.LightGreen, 60);
+        Sfx.Play(Sfx.Launch, 0.7f);
         KickbackFx();
     }
 
@@ -659,6 +691,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         (b.X, b.Y) = Table.Saucer;
         b.Vx = b.Vy = b.RollX = b.RollY = 0;
         saucerHold = SaucerHoldTicks;
+        Sfx.Play(StormholdSounds.Toll);
         TollFx();
         if (Eye || Tempest)
         {
@@ -702,6 +735,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         var l = MathF.Sqrt(dx * dx + dy * dy);
         b.Vx = b.RollX = dx / l * 1700 + (float)(random.NextDouble() - 0.5) * 200;
         b.Vy = b.RollY = dy / l * 1700;
+        Sfx.Play(Sfx.HeavyShot, 0.8f);
         SaucerKickFx(b);
     }
 
@@ -713,6 +747,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         autoLaunchTimer = 20;
         saver = SaverTicks;
         saveAvailable = true;
+        Sfx.Play(Sfx.Warning);
         Show("TEMPEST", BoltColor, 120);
         TempestFx();
     }
@@ -721,6 +756,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     {
         Tempest = false;
         autoLaunch = 0;
+        Sfx.Play(Sfx.PowerDown);
         Up.Tempests++;
         if (Up.Tempests % 2 == 0)
         {
@@ -733,6 +769,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     private void StartEye()
     {
         eyeTicks = EyeTicks;
+        Sfx.Play(Sfx.BigClear, 0.8f);
         Show("EYE OF STORM", Color.White, 120);
         EyeFx();
     }
@@ -740,6 +777,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     private void EndEye()
     {
         eyeTicks = 0;
+        Sfx.Play(Sfx.PowerDown);
         Show("STORM PASSES", RuneColor);
         EyeEndFx();
     }
@@ -752,6 +790,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             b.Vy -= 260;
             b.Vx += (float)(random.NextDouble() - 0.5) * 300;
         }
+        Sfx.Play(Sfx.Thud, 0.6f);
         NudgeFx();
         nudgeTicks.RemoveAll(t => tick - t > 210);
         nudgeTicks.Add(tick);
@@ -761,6 +800,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             tiltTicks = int.MaxValue;
             saver = 0;
             Up.KickbackLit = false;
+            Sfx.Play(Sfx.Alarm);
             Show("TILT", Color.Red, 240);
         }
         else if (nudgeTicks.Count == 2) Show("DANGER", Color.Orange, 60);
@@ -772,6 +812,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         if (b == saucerBall) saucerBall = null;
         if (Saving && !Tilted)
         {
+            Sfx.Play(Sfx.PowerUp, 0.8f);
             if (Tempest || Balls.Count > 0)
             {
                 autoLaunch++;
@@ -787,6 +828,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             Begin(Phase.Plunge);
             return;
         }
+        Sfx.Play(Sfx.Drain, Balls.Count > 0 ? 0.6f : 1);
         if (Tempest && Balls.Count + autoLaunch <= 1)
         {
             EndTempest();

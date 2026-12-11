@@ -6,6 +6,7 @@
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using Pong;
 using Rallyquake;
 using Rallyquake.Bits;
@@ -130,6 +131,8 @@ Check(soloWins[0] > 0 && soloWins[1] > 0, $"the computer opponent can be beaten 
 foreach (var what in new[] { "smash", "dash", "quake", "ghost", "nova", "BlackHole", "Bumpers", "Wind", "Shrink", "Multiball" })
     Check(totals.GetValueOrDefault(what) > 0, $"{what} happens in play ({totals.GetValueOrDefault(what)})");
 
+Check(Audio.PlayCount("paddle") > 0 && Audio.PlayCount("score") > 0 && Audio.PlayCount("wall") > 0, $"Pong and Rallyquake make sounds: paddle {Audio.PlayCount("paddle")}, wall {Audio.PlayCount("wall")}, score {Audio.PlayCount("score")}");
+Check(Audio.PlayCount("pulse pong pulse") > 0 && Audio.PlayCount("bumper") > 0, $"pulse returns ({Audio.PlayCount("pulse pong pulse")}) and bumpers ({Audio.PlayCount("bumper")}) ring");
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 

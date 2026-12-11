@@ -7,6 +7,7 @@ using Breakout;
 using Core;
 using Core.Display;
 using Core.Scores;
+using Core.Sounds;
 
 var failures = 0;
 var runs = args.Length > 0 ? int.Parse(args[0]) : 3;
@@ -104,6 +105,7 @@ foreach (var mode in Enum.GetValues<BreakoutMode>())
     Directory.Delete(dir, true);
 }
 
+Check(Audio.PlayCount("break") > 0 && Audio.PlayCount("paddle") > 0 && Audio.PlayCount("wall") > 0, $"play makes sounds: breaks {Audio.PlayCount("break")}, paddle {Audio.PlayCount("paddle")}, wall {Audio.PlayCount("wall")}");
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 
