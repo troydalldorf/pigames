@@ -7,6 +7,7 @@
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using Recall;
 
 var failures = 0;
@@ -337,6 +338,11 @@ Pad GlimpseBot(GlimpseGame g, int player, Func<bool> wrong, bool unturned = fals
     Check(sawLock, "glimpse race: a wrong answer locks that player out of the round");
     Check(display.OffScreen == 0 && g.FinalScore == 0, "glimpse race: nothing drawn off screen, no high score");
 }
+
+// ---------- Sound ----------
+Check(Enumerable.Range(1, 4).All(n => Audio.PlayCount($"echo tone {n}") > 0), "every Echo pad has its own tone, played as the sequence shows and as it is pressed");
+Check(Audio.PlayCount("match") > 0 && Audio.PlayCount("miss") > 0, $"Pairs matches and misses sound ({Audio.PlayCount("match")} matches, {Audio.PlayCount("miss")} misses)");
+Check(Audio.PlayCount("echo wrong") > 0, "a slip in Echo sounds");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

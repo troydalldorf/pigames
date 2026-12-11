@@ -1,3 +1,4 @@
+using Core.Sounds;
 using Core.Display;
 
 namespace Ninefold;
@@ -159,6 +160,7 @@ public sealed partial class NinefoldGame
     private void MoveCursor(int p, int x, int y)
     {
         var s = seats[p];
+        Sfx.Play(Sfx.Tick, 0.5f, p == 2 ? 0.85f : 1);
         trail.Add((s.X, s.Y, 0, mode == NinefoldMode.Claim ? PlayerColor(p) : null));
         (s.X, s.Y) = (x, y);
     }
@@ -178,6 +180,7 @@ public sealed partial class NinefoldGame
 
     private void PlacedEffect(int cell, Rgb c, int n, float speed)
     {
+        Sfx.PlayVaried(Sfx.Place);
         fx.Add(new Fx { Kind = FxKind.Pop, Cell = cell, Color = c });
         var (x, y) = Centre(cell);
         Burst(x, y, c, n, speed);
@@ -185,6 +188,7 @@ public sealed partial class NinefoldGame
 
     private void WrongEffect(int cell, int digit)
     {
+        Sfx.Play(Sfx.Error);
         shake = 0.25f;
         fx.Add(new Fx { Kind = FxKind.Bad, Cell = cell, Digit = digit });
         foreach (var p in Sudoku.Peers[cell])
@@ -195,6 +199,7 @@ public sealed partial class NinefoldGame
 
     private void UnitEffect(int unit, int from, Rgb c)
     {
+        Sfx.Play(Sfx.Clear);
         var (x, y) = Centre(from);
         fx.Add(new Fx { Kind = unit < 18 ? FxKind.Beam : FxKind.Sweep, Unit = unit, Cell = from, Color = c });
         if (unit < 9)
@@ -212,21 +217,28 @@ public sealed partial class NinefoldGame
 
     private void HintEffect(int unit, int cell)
     {
+        Sfx.Play(Sfx.Pickup);
         fx.Add(new Fx { Kind = FxKind.Sweep, Unit = unit, Cell = cell, Color = HintColor });
         var (x, y) = Centre(cell);
         Burst(x, y, HintColor, 14, 20);
     }
 
-    private void DigitDoneEffect(int digit) => fx.Add(new Fx { Kind = FxKind.DigitDone, Digit = digit });
+    private void DigitDoneEffect(int digit)
+    {
+        Sfx.Play(Sfx.Bonus);
+        fx.Add(new Fx { Kind = FxKind.DigitDone, Digit = digit });
+    }
 
     private void FeverEffect()
     {
+        Sfx.Play(Sfx.PowerUp);
         Banner("FEVER");
         for (var k = 1; k <= 9; k++) Burst(32, 32, Bright[k], 10, 40);
     }
 
     private void SolvedEffect(int cell)
     {
+        Sfx.Play(Sfx.LevelUp);
         fx.Add(new Fx { Kind = FxKind.Ripple, Cell = cell });
         shake = 0.3f;
         for (var c = 0; c < Sudoku.Cells; c++) Shatter(c, cell, 45);
@@ -249,10 +261,15 @@ public sealed partial class NinefoldGame
             }
     }
 
-    private void LeadEffect(int leader) => fx.Add(new Fx { Kind = FxKind.Lead, Color = PlayerColor(leader) });
+    private void LeadEffect(int leader)
+    {
+        Sfx.Play(Sfx.Score);
+        fx.Add(new Fx { Kind = FxKind.Lead, Color = PlayerColor(leader) });
+    }
 
     private void StoneEffect(int cell)
     {
+        Sfx.Play(Sfx.Thud);
         shake = 0.2f;
         fx.Add(new Fx { Kind = FxKind.Thud, Cell = cell });
         var (x, y) = Centre(cell);
@@ -261,6 +278,7 @@ public sealed partial class NinefoldGame
 
     private void StoneBreakEffect(int cell)
     {
+        Sfx.PlayVaried(Sfx.Break, 0.6f);
         var (x, y) = Centre(cell);
         Burst(x, y, StoneColor, 18, 30, 60, 1);
         fx.Add(new Fx { Kind = FxKind.Pop, Cell = cell, Color = Rgb.White });

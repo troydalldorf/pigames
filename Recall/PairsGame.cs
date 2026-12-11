@@ -5,6 +5,7 @@ using Core.Effects;
 using Core.Fonts;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Recall;
 
@@ -275,6 +276,7 @@ public sealed class PairsGame : IDuoPlayableGameElement, IOwnButtonLights, IHigh
     {
         var x = Math.Clamp(cursor[player] % level.Cols + dx, 0, level.Cols - 1);
         var y = Math.Clamp(cursor[player] / level.Cols + dy, 0, level.Rows - 1);
+        if (y * level.Cols + x != cursor[player] && !IsComputer(player)) Sfx.Play(Sfx.Tick, 0.5f);
         cursor[player] = y * level.Cols + x;
     }
 
@@ -284,10 +286,12 @@ public sealed class PairsGame : IDuoPlayableGameElement, IOwnButtonLights, IHigh
         if (!Flippable(i))
         {
             bumpUntil[Turn] = step + 8;
+            Sfx.Play(Sfx.Error, 0.5f);
             shake.Start(3, 1, sidewaysOnly: true);
             return;
         }
         cards[i].Up = true;
+        Sfx.PlayVaried(Sfx.Card);
         selected.Add(i);
         seen[i] = turnCount;
         if (selected.Count < 2) return;
@@ -305,6 +309,7 @@ public sealed class PairsGame : IDuoPlayableGameElement, IOwnButtonLights, IHigh
         {
             combo++;
             pairs[Turn]++;
+            Sfx.Play(Sfx.Match, 1, Math.Min(1.5f, 1 + 0.06f * (combo - 1)));
             foreach (var i in new[] { a, b })
             {
                 cards[i].Gone = true;
@@ -328,6 +333,7 @@ public sealed class PairsGame : IDuoPlayableGameElement, IOwnButtonLights, IHigh
             {
                 if (mode == PairsMode.Solo)
                 {
+                    Sfx.Play(Sfx.LevelUp);
                     lastBonus = Math.Max(0, cards.Count - Misses) * 5 * LevelNumber;
                     Score += lastBonus;
                     Phase = PairsPhase.Clear;
@@ -346,6 +352,7 @@ public sealed class PairsGame : IDuoPlayableGameElement, IOwnButtonLights, IHigh
         else
         {
             cards[a].Up = cards[b].Up = false;
+            Sfx.Play(Sfx.Miss, 0.7f);
             combo = 0;
             Misses++;
             if (level.Drift) Drift();

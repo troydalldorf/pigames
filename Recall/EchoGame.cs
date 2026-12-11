@@ -5,6 +5,7 @@ using Core.Effects;
 using Core.Fonts;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Recall;
 
@@ -289,6 +290,7 @@ public sealed class EchoGame : IDuoPlayableGameElement, IOwnButtonLights, IHighS
             Score = chain.Count;
             foreach (var c in Colors) Puff(c, 6);
             if (chain.Count % 5 == 0) rings.Add(new Ring(32, 32, 1.4f, 34) { Color = RecallColors.Gold, AltColor = Color.White });
+            Sfx.Play(chain.Count % 5 == 0 ? Sfx.Bonus : Sfx.Clear, 0.6f);
             Enter(EchoPhase.Good);
         }
         else Enter(EchoPhase.Add);
@@ -314,6 +316,7 @@ public sealed class EchoGame : IDuoPlayableGameElement, IOwnButtonLights, IHighS
         lit = Buttons.None;
         litUntil = 0;
         shake.Start(10, 2);
+        Sfx.Play(RecallSounds.EchoWrong);
         if (mode == EchoMode.Chain)
         {
             roundWinner = 3 - Turn;
@@ -326,6 +329,7 @@ public sealed class EchoGame : IDuoPlayableGameElement, IOwnButtonLights, IHighS
     {
         lit = button;
         litUntil = step + forSteps;
+        Sfx.Play(RecallSounds.EchoPad(button));
     }
 
     private static (int X, int Y) Corner(Buttons b) => b switch

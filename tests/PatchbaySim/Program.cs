@@ -8,6 +8,7 @@
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using Patchbay;
 
 var failures = 0;
@@ -326,6 +327,10 @@ Console.WriteLine($"     light: average {avgSum / Math.Max(1, avgFrames):0.0}/25
 Check(avgSum / Math.Max(1, avgFrames) < 40, "the panel stays dim on average (power budget)");
 
 try { Directory.Delete(dataDir, true); } catch (Exception) { }
+// ---------- Sound ----------
+Check(Audio.PlayCount("match") > 0 && Audio.PlayCount("level up") > 0 && Audio.PlayCount("tick") > 0,
+    $"closing a wire matches, a solved board levels up, wires tick as they grow ({Audio.PlayCount("match")} matches, {Audio.PlayCount("level up")} solves)");
+
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 

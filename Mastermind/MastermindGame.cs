@@ -6,6 +6,7 @@ using Core.Effects;
 using Core.Fonts;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Mastermind;
 
@@ -456,18 +457,35 @@ public class MastermindGame : IDuoPlayableGameElement, IOwnButtonLights, IHighSc
             if (b.Locked) continue;
             var pad = pads[p];
             var (dx, dy) = Stick(pad);
-            if (dx != 0) b.Move(dx);
-            if (dy != 0) b.Cycle(dy, step);
-            if (pad.Red) b.Randomize(random, step);
+            if (dx != 0)
+            {
+                b.Move(dx);
+                Sfx.Play(Sfx.Tick, 0.5f);
+            }
+            if (dy != 0)
+            {
+                b.Cycle(dy, step);
+                Sfx.Play(Sfx.Click, 0.5f, 0.9f + 0.04f * (b.Draft[b.Cursor] ?? 0));
+            }
+            if (pad.Red)
+            {
+                b.Randomize(random, step);
+                Sfx.Play(Sfx.Swish);
+            }
             if (pad.Green)
             {
                 if (b.DraftFull)
                 {
                     b.Locked = true;
+                    Sfx.Play(Sfx.Select);
                     b.Flash(step, 12, p == 1 ? Aqua : Pink);
                     b.Rings.Add(new Ring(15, b.DraftY + 2, 1.4f, 20) { Color = p == 1 ? Aqua : Pink, AltColor = Rail });
                 }
-                else b.Send(step); // Flashes the gaps.
+                else
+                {
+                    b.Send(step); // Flashes the gaps.
+                    Sfx.Play(Sfx.Error, 0.5f);
+                }
             }
         }
 
@@ -492,6 +510,8 @@ public class MastermindGame : IDuoPlayableGameElement, IOwnButtonLights, IHighSc
             if (Mode == MastermindMode.Fuse)
             {
                 fuse--;
+                if (fuse > 0 && fuse <= 10 * StepsPerSecond && fuse % StepsPerSecond == 0)
+                    Sfx.Play(fuse / StepsPerSecond % 2 == 0 ? Sfx.TickTock : Sfx.Tock);
                 if (fuse <= 0)
                 {
                     fuse = 0;
@@ -513,6 +533,7 @@ public class MastermindGame : IDuoPlayableGameElement, IOwnButtonLights, IHighSc
             if (outShown[p] || !b.Full || b.Solved || b.Busy(step)) continue;
             outShown[p] = true;
             b.Flash(step, 14, Danger);
+            Sfx.Play(Sfx.Miss);
         }
 
         // The round goes to whoever sent the winning row first, once its clues have landed.
@@ -534,12 +555,28 @@ public class MastermindGame : IDuoPlayableGameElement, IOwnButtonLights, IHighSc
         var pad = pads[p];
         var (dx, dy) = Stick(pad);
         if (b.Done) return;
-        if (dx != 0) b.Move(dx);
-        if (dy != 0) b.Cycle(dy, step);
+        if (dx != 0)
+        {
+            b.Move(dx);
+            Sfx.Play(Sfx.Tick, 0.5f);
+        }
+        if (dy != 0)
+        {
+            b.Cycle(dy, step);
+            Sfx.Play(Sfx.Click, 0.5f, 0.9f + 0.04f * (b.Draft[b.Cursor] ?? 0));
+        }
         if (pad.Red)
         {
-            if (b.Draft[b.Cursor] != null) b.Erase();
-            else b.Bump(step);
+            if (b.Draft[b.Cursor] != null)
+            {
+                b.Erase();
+                Sfx.Play(Sfx.Back, 0.7f);
+            }
+            else
+            {
+                b.Bump(step);
+                Sfx.Play(Sfx.Error, 0.5f);
+            }
         }
         if (pad.Blue)
         {
@@ -548,13 +585,23 @@ public class MastermindGame : IDuoPlayableGameElement, IOwnButtonLights, IHighSc
                 charges--;
                 b.Intel = true;
                 b.IntelAt = step;
+                Sfx.Play(Sfx.PowerUp);
             }
-            else b.Bump(step);
+            else
+            {
+                b.Bump(step);
+                Sfx.Play(Sfx.Error, 0.5f);
+            }
         }
         if (pad.Green)
         {
-            if (b.Busy(step)) b.Bump(step);
-            else b.Send(step);
+            if (b.Busy(step))
+            {
+                b.Bump(step);
+                Sfx.Play(Sfx.Error, 0.5f);
+            }
+            else if (b.Send(step) != null) Sfx.Play(Sfx.Place);
+            else Sfx.Play(Sfx.Error, 0.5f);
         }
     }
 
@@ -576,6 +623,7 @@ public class MastermindGame : IDuoPlayableGameElement, IOwnButtonLights, IHighSc
         cracks++;
         streak++;
         outcome = Mode == MastermindMode.Ladder && floor == Floors.Length - 1 ? "CHAMPION" : "CRACKED";
+        Sfx.Play(Sfx.LevelUp);
         Celebrate(Me, Gold);
         Me.Pops.Add($"+{points}", 48, 44, Gold, 44);
         if (Mode == MastermindMode.Fuse)
@@ -592,6 +640,7 @@ public class MastermindGame : IDuoPlayableGameElement, IOwnButtonLights, IHighSc
         fails++;
         streak = 0;
         outcome = "LOCKED";
+        Sfx.Play(Sfx.Miss);
         Me.Flash(step, 18, Danger);
         shake.Start(10, 1, sidewaysOnly: true);
         Enter(MastermindPhase.Reveal);
@@ -621,6 +670,7 @@ public class MastermindGame : IDuoPlayableGameElement, IOwnButtonLights, IHighSc
     {
         roundWinner = winner;
         if (winner != 0) wins[winner]++;
+        Sfx.Play(winner != 0 ? Sfx.LevelUp : Sfx.Bonus);
         foreach (var p in Seats)
         {
             if (winner == p || winner == 0 && boards[p].Solved) Celebrate(boards[p], p == 1 ? Aqua : Pink);

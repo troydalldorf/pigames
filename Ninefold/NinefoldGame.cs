@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Core;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Ninefold;
 
@@ -382,7 +383,9 @@ public sealed partial class NinefoldGame : IDuoPlayableGameElement, IHighScoreGa
         {
             case NinefoldMode.Rush:
                 if (fever > 0) fever = Math.Max(0, fever - Dt);
+                var before = clock;
                 clock -= Dt;
+                if (clock > 0 && clock < 10 && (int)before != (int)clock) Sfx.Play((int)clock % 2 == 0 ? Sfx.TickTock : Sfx.Tock);
                 if (clock <= 0)
                 {
                     clock = 0;
@@ -426,7 +429,11 @@ public sealed partial class NinefoldGame : IDuoPlayableGameElement, IHighScoreGa
         if (seat.PendingRed)
         {
             seat.PendingRed = false;
-            if (mode == NinefoldMode.Rush) seat.Notes = !seat.Notes;
+            if (mode == NinefoldMode.Rush)
+            {
+                seat.Notes = !seat.Notes;
+                Sfx.Play(Sfx.Click);
+            }
         }
         if (seat.PendingBlue)
         {
