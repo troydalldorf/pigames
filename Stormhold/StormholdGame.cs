@@ -30,8 +30,11 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     {
         public int Score, BallsLeft = BallsPerGame, BallNumber = 1, ExtraBalls;
         public int Locks, Tempests, Ramps;
-        public bool LockLit = true, KickbackLit = true, EyeLit, ExtraGiven;
+        public bool LockLit = true, KickbackLit = true, EyeLit, ExtraGiven, MysteryLit;
+        /// <summary>Storm level, 1 to 4: raised by storm-cell hits, it multiplies what the cells and spinner pay.</summary>
+        public int StormLevel = 1, CellHits, Wards;
         public readonly bool[] Runes = new bool[3];
+        public readonly bool[] Drops = new bool[3];
         public readonly bool[] Lanes = new bool[3];
     }
 
@@ -48,6 +51,8 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     private readonly Seat[] seats = { new(), new() };
     private int tick, phaseTick, saver, skillLane, chain, chainTicks, autoLaunch, autoLaunchTimer, eyeTicks, tiltTicks;
     private int saucerHold, saucerCool, rampsThisBall, runesThisBall, bumpsThisBall, bannerTicks;
+    private int boltTicks, lastRampTick = -10000, combo, dropReset;
+    internal int SpinTicks;
     private PinBall? saucerBall;
     private bool skillArmed, wasPulling, saveAvailable;
     private readonly List<int> nudgeTicks = new();
@@ -86,6 +91,9 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     internal List<PinBall> Balls => Table.World.Balls;
     internal PinBall? Lead => Balls.Count == 0 ? null : Balls.MaxBy(b => b.Y);
     internal Player Up => Players[Current];
+    internal bool BoltLit => boltTicks > 0;
+    internal bool ComboOpen => tick - lastRampTick < ComboTicks;
+    private const int BoltTicks = 8 * TicksPerSecond, ComboTicks = 5 * TicksPerSecond, CellsPerLevel = 25;
 
     public GameOverState State { get; private set; }
     public int FinalScore => Players.Max(p => p.Score);
@@ -163,6 +171,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         StepEffects();
         if (bannerTicks > 0) bannerTicks--;
         if (chainTicks > 0 && --chainTicks == 0) chain = 0;
+        if (dropReset > 0 && --dropReset == 0) ResetDrops();
 
         var seat = seats[Current];
         var live = Stage is Phase.Plunge or Phase.Play && !Tilted;
@@ -249,6 +258,8 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     {
         if (saver > 0) saver--;
         if (tiltTicks > 0) tiltTicks--;
+        if (boltTicks > 0) boltTicks--;
+        if (SpinTicks > 0) SpinTicks--;
         // A plunge that misses the top lanes misses the skill shot.
         if (skillArmed && phaseTick > 4 * TicksPerSecond) skillArmed = false;
         if (eyeTicks > 0 && --eyeTicks == 0) EndEye();
@@ -267,6 +278,9 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         foreach (var (b, y) in prev)
         {
             if (y < Table.RolloverY && b.Y >= Table.RolloverY && b.Vy > 0 && b.Rail == null) Rollover(b);
+            if (b.Rail == null && (y - Table.SpinnerY) * (b.Y - Table.SpinnerY) < 0 && b.X > Table.SpinnerX0 && b.X < Table.SpinnerX1) Spin(b);
+            if (b.Rail == null && y < Table.InlaneY && b.Y >= Table.InlaneY && b.Vy > 0 &&
+                ((b.X > Table.InlaneX0 && b.X < Table.InlaneX1) || (b.X > 478 - Table.InlaneX1 && b.X < 478 - Table.InlaneX0))) Inlane();
             if (Up.KickbackLit && !Tilted && b.X > Table.KickZone.X0 && b.X < Table.KickZone.X1 && b.Y > Table.KickZone.Y0 && b.Y < Table.KickZone.Y1 && b.Vy > 0)
                 Kickback(b);
         }
@@ -330,6 +344,9 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
                 Score(10);
                 SlingFx(b, c);
                 break;
+            case PartKind.Target when c.Tag >= Table.DropTag:
+                DropHit(c);
+                break;
             case PartKind.Target when speed > 150:
                 Score(1000);
                 RuneFx(c);
@@ -348,7 +365,12 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     private void OnBumper(PinBall b, Bumper p)
     {
         bumpsThisBall++;
-        Score(Eye ? 1000 : 100);
+        Score(Eye ? 1000 : 100 * Up.StormLevel);
+        if (++Up.CellHits % CellsPerLevel == 0 && Up.StormLevel < 4)
+        {
+            Up.StormLevel++;
+            Show($"STORM LEVEL {Up.StormLevel}", BoltColor);
+        }
         if (Tempest) Jackpot += 500;
         BumperFx(p);
         chain++;
@@ -366,6 +388,16 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         rampsThisBall++;
         Up.Ramps++;
         SkybridgeFx();
+        var times = BoltLit ? 2 : 1;
+        if (ComboOpen)
+        {
+            combo++;
+            Score(5000 * combo * times);
+            Show($"COMBO {combo + 1}", Gold, 60);
+        }
+        else combo = 0;
+        lastRampTick = tick;
+        if (BoltLit) Score(5000);
         if (Eye)
         {
             Score(100000);
@@ -421,6 +453,79 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         }
     }
 
+    private void Spin(PinBall b)
+    {
+        var spins = Math.Clamp((int)(b.Speed / 150), 1, 20);
+        Score(100 * spins * Up.StormLevel);
+        SpinTicks = Math.Min(90, SpinTicks + spins * 4);
+    }
+
+    private void Inlane()
+    {
+        Score(1000);
+        if (!BoltLit) Show("BOLT SHOT", BoltColor, 50);
+        boltTicks = BoltTicks;
+    }
+
+    private void DropHit(Capsule c)
+    {
+        var i = c.Tag - Table.DropTag;
+        c.Active = false;
+        Up.Drops[i] = true;
+        Score(750);
+        DropFx(c);
+        if (!Up.Drops.All(d => d)) return;
+        Up.Wards++;
+        Up.MysteryLit = true;
+        Score(15000);
+        Show("WARD 15000", RuneColor);
+        // The player's bank is complete and starts again; the stones themselves rise after a moment.
+        Array.Clear(Up.Drops);
+        dropReset = 2 * TicksPerSecond;
+    }
+
+    private void ResetDrops()
+    {
+        for (var i = 0; i < 3; i++) Table.Drops[i].Active = !Up.Drops[i];
+    }
+
+    /// <summary>The bell tower's mystery award, lit by completing the ward stones.</summary>
+    private void Mystery()
+    {
+        Up.MysteryLit = false;
+        var roll = random.Next(20);
+        switch (roll)
+        {
+            case 0 when !Up.ExtraGiven:
+                Up.ExtraGiven = true;
+                Up.ExtraBalls++;
+                Show("EXTRA BALL", Color.LightGreen);
+                break;
+            case < 5:
+                Up.LockLit = true;
+                Show("LOCK IS LIT", Gold);
+                break;
+            case < 8:
+                Up.KickbackLit = true;
+                Score(5000);
+                Show("KICKBACK LIT", Color.LightGreen);
+                break;
+            case < 11 when Multiplier < 5:
+                Multiplier++;
+                Show($"BONUS X{Multiplier}", Gold);
+                break;
+            case < 13 when Up.StormLevel < 4:
+                Up.StormLevel++;
+                Show($"STORM LEVEL {Up.StormLevel}", BoltColor);
+                break;
+            default:
+                var award = new[] { 10000, 15000, 25000, 50000 }[random.Next(4)];
+                Score(award);
+                Show($"MYSTERY {award}", RuneColor);
+                break;
+        }
+    }
+
     private void Shift(int by)
     {
         var l = Up.Lanes;
@@ -461,7 +566,8 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         }
         if (!Up.LockLit)
         {
-            Score(1500);
+            if (Up.MysteryLit) Mystery();
+            else Score(1500);
             return;
         }
         Up.LockLit = false;
@@ -580,7 +686,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         if (Balls.Count > 0 || autoLaunch > 0) return;
         if (Tempest) EndTempest();
         if (Eye) EndEye();
-        var bonus = Tilted ? 0 : (2000 * rampsThisBall + 500 * runesThisBall + 20 * bumpsThisBall) * Multiplier;
+        var bonus = Tilted ? 0 : (2000 * rampsThisBall + 500 * runesThisBall + 20 * bumpsThisBall + 3000 * Up.Wards) * Multiplier;
         Score(bonus);
         Show(Tilted ? "TILT" : $"BONUS {bonus}", Gold);
         Begin(Phase.Drained);
@@ -633,6 +739,11 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         Pull = 0;
         wasPulling = false;
         skillArmed = false;
+        boltTicks = 0;
+        combo = 0;
+        lastRampTick = -10000;
+        dropReset = 0;
+        for (var i = 0; i < 3; i++) Table.Drops[i].Active = !Up.Drops[i];
         autoLaunch = 0;
         Tempest = false;
         eyeTicks = 0;

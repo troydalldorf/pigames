@@ -42,6 +42,38 @@ File.WriteAllText(Path.Combine(data, "highscores", "card-sharp-1p.json"), "[{\"N
 _ = new StormholdGame(1, () => 0);
 Check(File.ReadAllText(Path.Combine(data, "highscores", "stormhold-1p.json")).Contains("41230"), "and only once: Stormhold's own table is never overwritten");
 
+if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
+{
+    // Where balls leave the table under a flipping bot: left outlane, centre, right outlane.
+    var where = new Dictionary<string, int> { ["left outlane"] = 0, ["centre"] = 0, ["right outlane"] = 0 };
+    var lives = new List<double>();
+    for (var seed = 0; seed < int.Parse(drainRuns); seed++)
+    {
+        var r = new Rig(1, seed);
+        var ticks = 0;
+        var born = 0;
+        var last = new Dictionary<PinBall, (float X, float Y)>();
+        while (r.Game.State == GameOverState.None && ticks < 60 * 60 * 10)
+        {
+            var input = Input.None;
+            if (r.Game.Stage == Phase.Plunge) { input = r.Game.Tick % 80 < 50 ? Input.Pull : Input.None; born = ticks; }
+            else
+                foreach (var b in r.Game.Balls)
+                    if (b.Y > 735 && b.Y < 815 && b.Vy > -200 && (b.Speed > 60 || r.Game.Tick % 50 < 6)) input |= b.X < 239 ? Input.Left : Input.Right;
+            foreach (var b in r.Game.Balls) last[b] = (b.X, b.Y);
+            r.Step(input);
+            foreach (var (b, p) in last.Where(kv => !r.Game.Balls.Contains(kv.Key)).ToList())
+            {
+                if (p.Y > 840) { where[p.X < 60 ? "left outlane" : p.X > 420 ? "right outlane" : "centre"]++; lives.Add((ticks - born) / 60.0); }
+                last.Remove(b);
+            }
+            ticks++;
+        }
+    }
+    Console.WriteLine($"drains: {string.Join(", ", where.Select(kv => $"{kv.Key} {kv.Value}"))}; ball life {lives.Average():0} s (median {lives.Order().ElementAt(lives.Count / 2):0} s)");
+    return;
+}
+
 // ---------------- physics ----------------
 {
     // Nobody touches the flippers: a ball dropped on either one rolls off and drains; it never parks on a tip.
@@ -229,6 +261,42 @@ Check(File.ReadAllText(Path.Combine(data, "highscores", "stormhold-1p.json")).Co
     (ball.X, ball.Y, ball.Vx, ball.Vy, ball.RollX, ball.RollY) = (mx + 1, my + 10, tx * 2600, ty * 2600, tx * 2600, ty * 2600);
     for (var i = 0; i < 180; i++) r.Step(Input.Left | Input.Right);
     Check(g.Players[0].Score - before >= StormholdGame.JackpotStart && g.Jackpot > StormholdGame.JackpotStart, $"a Tempest Skybridge pays the jackpot (+{g.Players[0].Score - before})");
+}
+{
+    // New ways to score: the spinner, the inlanes' bolt shot, the ward stones and combos.
+    var r = Rig.InPlay(1);
+    var g = r.Game;
+    var b = g.Balls[0];
+    var before = g.Players[0].Score;
+    (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (55, Table.SpinnerY + 30, 0, -2400, 0, -2400);
+    for (var i = 0; i < 6; i++) r.Step();
+    Check(g.Players[0].Score - before >= 1000 && g.SpinTicks > 0, $"the spinner pays for every turn (+{g.Players[0].Score - before})");
+
+    (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (70, Table.InlaneY - 30, 0, 600, 0, 600);
+    for (var i = 0; i < 10; i++) r.Step();
+    Check(g.BoltLit, "an inlane lights the bolt shot");
+
+    foreach (var d in g.Table.Drops)
+    {
+        b = g.Balls[0];
+        (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = ((d.X0 + d.X1) / 2, d.Y0 + 40, 0, -2000, 0, -2000);
+        for (var i = 0; i < 6; i++) r.Step();
+    }
+    Check(g.Players[0].MysteryLit && g.Players[0].Wards == 1, "knocking down all three ward stones lights the mystery");
+    for (var i = 0; i < 150; i++) r.Step();
+    Check(g.Table.Drops.All(d => d.Active), $"the ward stones stand back up ({g.Stage}, {string.Join("", g.Table.Drops.Select(d => d.Active ? "1" : "0"))}, {string.Join("", g.Players[0].Drops.Select(d => d ? "1" : "0"))})");
+
+    if (g.Stage == Phase.Plunge) r.Launch();
+    before = g.Players[0].Score;
+    var (mx, my) = g.Table.Skybridge.At(0);
+    var (tx, ty) = g.Table.Skybridge.Tangent(1);
+    for (var shot = 0; shot < 2; shot++)
+    {
+        b = g.Balls[0];
+        (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (mx + 1, my + 10, tx * 2600, ty * 2600, tx * 2600, ty * 2600);
+        for (var i = 0; i < 100; i++) r.Step(Input.Right);
+    }
+    Check(g.Players[0].Score - before >= 2 * 5000 + 5000, $"two quick Skybridges make a combo (+{g.Players[0].Score - before})");
 }
 {
     // Nudging: three bumps in quick succession tilt the ball.

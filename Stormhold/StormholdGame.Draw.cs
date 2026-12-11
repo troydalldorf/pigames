@@ -30,7 +30,7 @@ public sealed partial class StormholdGame
     private readonly Particles particles = new(gravity: 0.015f, maxParticles: 120);
     private readonly ScreenShake shake = new();
     private readonly List<(float X, float Y, float V)> rain = new();
-    private readonly int[] slingFlash = new int[2], runeFlash = new int[3], cellFlash = new int[3];
+    private readonly int[] slingFlash = new int[2], runeFlash = new int[3], cellFlash = new int[3], dropFlash = new int[3];
     private float flash;
     private Color flashColor = Color.White;
 
@@ -50,7 +50,7 @@ public sealed partial class StormholdGame
         shake.Update();
         flash = MathF.Max(0, flash - 0.04f);
         for (var i = 0; i < 2; i++) if (slingFlash[i] > 0) slingFlash[i]--;
-        for (var i = 0; i < 3; i++) { if (runeFlash[i] > 0) runeFlash[i]--; if (cellFlash[i] > 0) cellFlash[i]--; }
+        for (var i = 0; i < 3; i++) { if (runeFlash[i] > 0) runeFlash[i]--; if (cellFlash[i] > 0) cellFlash[i]--; if (dropFlash[i] > 0) dropFlash[i]--; }
         StepRain();
     }
 
@@ -118,6 +118,9 @@ public sealed partial class StormholdGame
         Flash(0.45f, BoltColor);
     }
 
+    private void DropFx(Capsule c) =>
+        particles.Burst(Px((c.X0 + c.X1) / 2) - 1, Px(c.Y0) - 1, 3, 2, RuneColor, 6);
+
     private void LanesFx() => rings.Add(new Ring(Px(240), Px(Table.RolloverY), 0.8f, 18) { Color = Gold, AltColor = Color.White });
 
     private void KickbackFx()
@@ -180,8 +183,9 @@ public sealed partial class StormholdGame
         }
         var field = new OffsetDisplay(shaken, 0, HudHeight - (int)MathF.Round(cam));
         foreach (var r in rings) r.Draw(field);
-        foreach (var b in bursts) b.Draw(field);
-        foreach (var b in bolts) b.Draw(field);
+        // A fading bolt draws dark pixels, which read as cracks over the lit table: show only bright ones.
+        foreach (var b in bursts) if (b.Brightness > 0.45f) b.Draw(field);
+        foreach (var b in bolts) if (b.Brightness > 0.45f) b.Draw(field);
         particles.Draw(field);
         DrawHud(screen);
         if (bannerTicks > 0) DrawBanner(screen);
@@ -207,6 +211,42 @@ public sealed partial class StormholdGame
             var s = Table.Slings[side];
             v.Capsule(s.X0, s.Y0, s.X1, s.Y1, 5.5f, slingFlash[side] > 0 ? White : Ice, 1, dome: true);
         }
+        // The storm eye's twelve lamps chase round, faster with each storm level; in Tempest they all flash.
+        {
+            var (ex, ey) = Table.EyeCentre;
+            var head = tick * up.StormLevel / 5 % 12;
+            for (var i = 0; i < 12; i++)
+            {
+                var a = i * MathF.PI / 6 + 0.13f;
+                var behind = (head - i + 12) % 12;
+                var lamp = Tempest ? (tick % 10 < 5 ? White : Violet) : Eye ? (tick % 20 < 10 ? Violet : VioletOff)
+                    : behind == 0 ? White : behind == 1 ? Violet : behind == 2 ? Violet * 0.6f : VioletOff;
+                v.Disc(ex + MathF.Cos(a) * 104, ey + MathF.Sin(a) * 104, 6, lamp, 1, dome: true);
+            }
+            // Storm level: four lamps under the lowest cell.
+            for (var i = 0; i < 4; i++)
+                v.Disc(ex - 27 + i * 18, 418, 5, i < up.StormLevel ? (i == up.StormLevel - 1 && blink ? White : Ice) : Rgb.Hex("#14303a"), 1, dome: true);
+        }
+        // The ward stones: raised and lit, or sunk into the playfield. An arrow under them flashes while any stand.
+        foreach (var d in Table.Drops)
+        {
+            if (d.Active) v.Capsule(d.X0, d.Y0, d.X1, d.Y1, 6, dropFlash[d.Tag - Table.DropTag] > 0 ? White : Violet, 1, dome: true);
+            else v.Capsule(d.X0, d.Y0, d.X1, d.Y1, 2, VioletOff);
+        }
+        v.Triangle((281, 522), (272, 538), (290, 538), Table.Drops.Any(d => d.Active) && tick % 20 < 10 ? Violet : VioletOff);
+        // The spinner: a blade across the left lane that flickers while it spins.
+        var spinning = SpinTicks > 0;
+        var bladeWide = spinning && tick % 4 < 2;
+        v.Capsule(Table.SpinnerX0 + 10, Table.SpinnerY, Table.SpinnerX1 - 14, Table.SpinnerY, bladeWide ? 5 : 2.5f, spinning ? White : Rgb.Hex("#8a9daa"));
+        // Inlane lamps: lit while the bolt shot doubles the Skybridge.
+        foreach (var x in new[] { 70f, 408f })
+            v.Disc(x, Table.InlaneY - 22, 6, BoltLit ? (tick % 8 < 4 ? White : Ice) : Rgb.Hex("#14303a"), 1, dome: true);
+        // Bonus multiplier lamps above the flippers: x2 to x5.
+        for (var m = 2; m <= 5; m++)
+            v.Disc(212 + (m - 2) * 18, 700, 5, m <= Multiplier ? LampGold : LampGoldOff, 1, dome: true);
+        // Extra ball is lit for the next Skybridge.
+        if (up.Ramps == 5 && !up.ExtraGiven) v.Disc(160, 500, 6, blink ? Green : GreenOff, 1, dome: true);
+
         foreach (var r in Table.Runes)
             v.Capsule(r.X0, r.Y0, r.X1, r.Y1, 5, runeFlash[r.Tag] > 0 ? White : up.Runes[r.Tag] ? Violet : VioletOff, 1, dome: true);
         for (var lane = 0; lane < 3; lane++)
@@ -215,11 +255,13 @@ public sealed partial class StormholdGame
             v.Disc(Table.Lanes[lane], 138, 8, skill ? White : up.Lanes[lane] ? LampGold : LampGoldOff, 1, dome: true);
         }
         // The bell tower ring: gold when a lock is lit, violet when it will start Eye of the Storm.
-        var tower = up.EyeLit ? (blink ? Violet : VioletOff) : up.LockLit ? (blink ? LampGold : LampGoldOff) : Rgb.Hex("#5d6d79");
+        var tower = up.EyeLit ? (blink ? Violet : VioletOff) : up.LockLit ? (blink ? LampGold : LampGoldOff)
+            : up.MysteryLit ? (tick % 12 < 6 ? Ice : White) : Rgb.Hex("#5d6d79");
         v.Ring(Table.Saucer.X, Table.Saucer.Y, 15, 5, tower);
         for (var i = 0; i < up.Locks; i++) v.Disc(Table.Saucer.X - 12 + i * 12, Table.Saucer.Y + 30, 4, LampGold);
         // The Skybridge arrow: gold to light the lock, flashing for a jackpot, white in Eye of the Storm.
-        var arrow = Eye ? (blink ? White : VioletOff) : Tempest ? (tick % 12 < 6 ? LampGold : White) : !up.LockLit && !up.EyeLit ? LampGold : LampGoldOff;
+        var arrow = Eye ? (blink ? White : VioletOff) : Tempest ? (tick % 12 < 6 ? LampGold : White)
+            : ComboOpen || BoltLit ? (tick % 8 < 4 ? White : Ice) : !up.LockLit && !up.EyeLit ? LampGold : LampGoldOff;
         v.Triangle((136, 488), (124, 510), (148, 510), arrow);
         // Kickback arrow at the foot of the left outlane, and the lightning rod between the flippers.
         v.Triangle((28, 812), (20, 828), (36, 828), up.KickbackLit ? Green : GreenOff);

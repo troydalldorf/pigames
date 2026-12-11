@@ -9,9 +9,9 @@ namespace Stormhold;
 /// </summary>
 internal static class Art
 {
-    public static readonly Rgb Stone = Rgb.Hex("#3c4f60"), Rubber = Rgb.Hex("#8796a0"), SlingBody = Rgb.Hex("#1a2833");
+    public static readonly Rgb Stone = Rgb.Hex("#6886a0"), Rubber = Rgb.Hex("#c4d4de"), SlingBody = Rgb.Hex("#1a2833");
     public static readonly Rgb Shadow = new(0, 0, 0);
-    public static readonly Rgb Rail = Rgb.Hex("#9fb2bf"), Tie = Rgb.Hex("#56656f"), EyeRing = Rgb.Hex("#3a3170");
+    public static readonly Rgb Rail = Rgb.Hex("#e2eef6"), Tie = Rgb.Hex("#8a9daa"), EyeRing = Rgb.Hex("#3a3170");
     public const float ShadowX = 5, ShadowY = 7;
 
     private static readonly Lazy<(SampleCanvas Base, SampleCanvas Ramp)> layers = new(Build);
@@ -56,7 +56,7 @@ internal static class Art
         c.Disc(Table.Saucer.X, Table.Saucer.Y, 14, Rgb.Hex("#030506"));
         // The plunger lane's spring coils.
         for (var y = Table.PlungerRest + 8; y < Table.Length; y += 9)
-            c.Capsule(483, y, 503, y, 1.4f, Rgb.Hex("#4a5660"));
+            c.Capsule(483, y, 503, y, 1.4f, Rgb.Hex("#7d8b96"));
 
         var ramp = new SampleCanvas(64, Table.HeightPx, alpha: true);
         DrawRail(ramp, table.Skybridge);

@@ -24,6 +24,13 @@ internal sealed class Table
     public readonly PinballWorld World = new();
     public readonly Capsule[] Slings = new Capsule[2];
     public readonly Capsule[] Runes = new Capsule[3];
+    /// <summary>The ward stones: a bank of three drop targets in the middle, facing the flippers.</summary>
+    public readonly Capsule[] Drops = new Capsule[3];
+    public const int DropTag = 10;
+    /// <summary>The spinner across the left lane, under the Skybridge.</summary>
+    public const float SpinnerY = 330, SpinnerX0 = 14, SpinnerX1 = 100;
+    /// <summary>Inlane rollovers: the left one, mirrored for the right.</summary>
+    public const float InlaneY = 650, InlaneX0 = 54, InlaneX1 = 86;
     public readonly Capsule Gate;
     public readonly Rail Skybridge;
     public readonly List<(float X, float Y)> Arch = new();
@@ -58,6 +65,9 @@ internal sealed class Table
         {
             float X(float x) => side == 0 ? x : 478 - x;
             Chain(PartKind.Rubber, 5, 0.35f, (X(48), 590), (X(48), 705), (X(146), 778));
+            // A guide on the side wall above the outlane: a ball hugging the wall is turned back in
+            // toward the inlane instead of running straight down the outlane.
+            Add(new Capsule(X(12), 488, X(38), 540, 5, PartKind.Rubber, 0.4f));
             Add(new Capsule(X(90), 590, X(90), 680, 5));
             Add(new Capsule(X(90), 680, X(136), 722, 5));
             Slings[side] = Add(new Capsule(X(90), 590, X(136), 722, 5, PartKind.Sling, 0.3f, side));
@@ -69,6 +79,8 @@ internal sealed class Table
         for (var i = 0; i < 3; i++)
             Runes[i] = Add(new Capsule(461, 380 + i * 45, 461, 410 + i * 45, 4, PartKind.Target, 0.2f, i));
 
+        for (var i = 0; i < 3; i++)
+            Drops[i] = Add(new Capsule(250 + i * 31, 505, 268 + i * 31, 505, 4, PartKind.Target, 0.25f, DropTag + i));
         foreach (var (x, y, i) in new[] { (175f, 290f, 0), (305f, 290f, 1), (240f, 370f, 2) })
             w.Bumpers.Add(new Bumper(x, y, 24, i));
         w.Flippers.Add(new Flipper(153, 790, 1));
