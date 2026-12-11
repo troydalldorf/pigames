@@ -5,6 +5,7 @@
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using Jaywalker;
 using Jaywalker.Bits;
 
@@ -84,6 +85,7 @@ void Check(bool ok, string what)
     var r = game.JayOf(0).R;
     game.HandleInput(new Stick(JoystickDirection.Up));
     for (var i = 0; i < 8; i++) { clock += 33.4; game.Update(); game.HandleInput(idle); }
+    Check(Audio.PlayCount("jaywalker hop") > 0, "hopping makes a sound");
     Check(game.JayOf(0).R == r + 1, $"a push up hops one row ({r} to {game.JayOf(0).R})");
 }
 

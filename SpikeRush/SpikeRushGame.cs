@@ -5,6 +5,7 @@ using Core.Display;
 using Core.Effects;
 using Core.Fonts;
 using Core.Scores;
+using Core.Sounds;
 using SpikeRush.Bits;
 
 namespace SpikeRush;
@@ -207,20 +208,24 @@ public class SpikeRushGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
             switch (e)
             {
                 case StepEvent.Jump:
+                    Sfx.Play(Sfx.Jump, 0.8f);
                     for (var i = 0; i < 4; i++)
                         r.Sparks.Add(Lane.RunnerX + 1 + i, s.Grav > 0 ? s.Y + 4 : s.Y - 1, (i - 1.5f) * 0.2f, 0.15f * s.Grav, Color.FromArgb(154, 147, 184), 10);
                     break;
                 case StepEvent.Land:
+                    Sfx.Play(Sfx.Land, 0.5f);
                     for (var i = 0; i < 6; i++)
                         r.Sparks.Add(Lane.RunnerX + 2, s.Grav > 0 ? s.Y + 4 : s.Y - 1, Rand(-0.6f, 0.6f), -0.3f * s.Grav, Color.FromArgb(207, 200, 238), 12);
                     r.Shake = Math.Max(r.Shake, 3);
                     break;
                 case StepEvent.Flip:
+                    Sfx.Play(Sfx.Teleport, 0.8f);
                     r.Flash = 3;
                     r.FlashColor = r.Palette.Edge;
                     r.Rings.Add(new Ring(Lane.RunnerX + 2, s.Y + 2, 1.2f, 12) { Color = Color.White, AltColor = r.Palette.Edge });
                     break;
                 case StepEvent.Dash:
+                    Sfx.Play(Sfx.Dash);
                     r.Rings.Add(new Ring(Lane.RunnerX + 2, s.Y + 2, 1.6f, 20) { Color = Color.White, AltColor = Pink });
                     r.Shake = 6;
                     break;
@@ -292,6 +297,7 @@ public class SpikeRushGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
             r.Flash = 4;
             r.FlashColor = Lane.Zones[zone % 5].Edge;
         }
+        if (r.Zone >= 0) Sfx.Play(Sfx.LevelUp);
         r.Zone = zone;
         r.Palette = Lane.Zones[zone % 5];
         r.BannerText = "ZONE " + (zone + 1) + " " + r.Palette.Name;
@@ -302,6 +308,7 @@ public class SpikeRushGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
     {
         r.Shards++;
         r.Bonus += 10;
+        Sfx.Play(Sfx.Pickup, 0.9f, 1 + 0.15f * (r.Shards % 3));
         var s = r.Lane.State;
         for (var i = 0; i < 6; i++) r.Sparks.Add(Lane.RunnerX + 2, s.Y + 2, Rand(-0.7f, 0.7f), Rand(-0.7f, 0.7f), Shard, 18);
         if (r.Shards % 3 != 0)
@@ -311,6 +318,7 @@ public class SpikeRushGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         }
         r.Lane.State.Charges = Math.Min(3, s.Charges + 1);
         Pop(r, "DASH+", Shard);
+        Sfx.Play(Sfx.PowerUp, 0.8f);
         if (!Duel) return;
         var rival = runners[1 - r.Id];
         for (var i = 0; i < 10; i++) r.Sparks.Add(Lane.RunnerX + 2, s.Y + 2, Rand(2, 4), Rand(-0.75f, 0.75f), Shard, 30);
@@ -318,6 +326,7 @@ public class SpikeRushGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         rival.Lane.AddTower(tick);
         rival.TowersReceived++;
         rival.Warn = 50;
+        Sfx.Play(Sfx.Warning, 0.8f);
     }
 
     private void NearMiss(Runner r)
@@ -325,6 +334,7 @@ public class SpikeRushGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         r.Combo = r.ComboTicks > 0 ? r.Combo + 1 : 1;
         r.ComboTicks = 90;
         r.Bonus += 25 * r.Combo;
+        Sfx.Play(Sfx.Combo, pitch: 0.9f + 0.1f * Math.Min(r.Combo, 8));
         Pop(r, r.Combo > 1 ? "CLOSE X" + r.Combo : "CLOSE", Shard);
         var s = r.Lane.State;
         for (var i = 0; i < 8; i++) r.Sparks.Add(Lane.RunnerX + 2, s.Y + 2, Rand(-0.9f, 0.9f), Rand(-0.9f, 0.9f), Color.White, 16);
@@ -341,6 +351,7 @@ public class SpikeRushGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         for (var i = 0; i < 16; i++)
             r.Debris.Add(sx + Rand(0, o.Width), cy + Rand(-2, 2), Rand(1, 2.5f), Rand(-0.8f, 0.8f), i % 3 == 0 ? Color.White : color, (int)Rand(20, 36));
         r.Bonus += 50;
+        Sfx.Play(Sfx.Break);
         r.Pops.Add("+50", sx + 3, cy - 6, Color.White, 36);
         r.Shake = Math.Max(r.Shake, 5);
     }
@@ -349,6 +360,7 @@ public class SpikeRushGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
     {
         var s = r.Lane.State;
         r.Alive = false;
+        Sfx.Play(Sfx.Crash, 0.8f);
         r.Stop = 10;
         r.Shake = 16;
         r.Flash = 6;

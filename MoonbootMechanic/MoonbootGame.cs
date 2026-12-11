@@ -1,4 +1,5 @@
 using Core;
+using Core.Sounds;
 
 namespace MoonbootMechanic;
 
@@ -47,13 +48,19 @@ public sealed partial class MoonbootGame : IPlayableGameElement
         switch (phase)
         {
             case Phase.Title:
-                if (jumpPressed) Enter(Phase.Playing);
+                if (jumpPressed)
+                {
+                    Sfx.Play(Sfx.Select);
+                    Enter(Phase.Playing);
+                }
                 break;
             case Phase.Playing:
                 tick++;
                 if (robotFlash > 0) robotFlash--;
                 Step();
                 if (phase == Phase.Playing && --timeLeft == 0) Enter(Phase.OutOfTime);
+                else if (phase == Phase.Playing && timeLeft <= 10 * FramesPerSecond && timeLeft % FramesPerSecond == 0)
+                    Sfx.Play(timeLeft / FramesPerSecond % 2 == 0 ? Sfx.TickTock : Sfx.Tock);
                 break;
             case Phase.Launch:
                 if (phaseAge >= 85) State = GameOverState.Player1Wins;
@@ -75,7 +82,11 @@ public sealed partial class MoonbootGame : IPlayableGameElement
     {
         if (move != 0) facing = move;
         x = Math.Clamp(x + move * WalkSpeed, 3, WorldWidth - 4);
-        if (grounded && (pogo || jumpPressed)) fallSpeed = pogo ? -3.15f : -2.45f;
+        if (grounded && (pogo || jumpPressed))
+        {
+            fallSpeed = pogo ? -3.15f : -2.45f;
+            Sfx.Play(pogo ? Sfx.BigJump : Sfx.Jump);
+        }
 
         float previousFeet = feet;
         fallSpeed += Gravity;
@@ -96,6 +107,7 @@ public sealed partial class MoonbootGame : IPlayableGameElement
                 if (x + 1 < deck.Left || x - 1 > deck.Right) continue;
                 if (previousFeet > deck.Top || feet < deck.Top) continue;
                 feet = deck.Top;
+                if (fallSpeed > 1.5f) Sfx.Play(Sfx.Land, 0.7f);
                 fallSpeed = 0;
                 grounded = true;
                 if (deck.Top == Floor && deck.Left > 0)
@@ -112,17 +124,25 @@ public sealed partial class MoonbootGame : IPlayableGameElement
             fallSpeed = pogo ? -4.25f : -2.1f;
             grounded = false;
             robotFlash = 12;
+            Sfx.Play(Sfx.Bounce, pitch: pogo ? 1.3f : 1);
         }
         if (feet > 72)
         {
+            Sfx.Play(Sfx.Hurt);
             x = checkpoint;
             feet = Floor;
             fallSpeed = 0;
             grounded = true;
         }
         if (!hasPlug && Math.Abs(x - PlugX) <= 4 && feet <= Catwalk && feet >= Catwalk - 8)
+        {
             hasPlug = true;
+            Sfx.Play(Sfx.PowerUp);
+        }
         if (hasPlug && Math.Abs(x - RocketX) <= 13 && grounded && feet == Floor)
+        {
+            Sfx.Play(Sfx.Launch);
             Enter(Phase.Launch);
+        }
     }
 }

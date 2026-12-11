@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing;
 using Core;
 using Core.Effects;
+using Core.Sounds;
 
 namespace Snake;
 
@@ -194,6 +195,9 @@ internal sealed partial class ViperArena
             arcTicks = 10;
         }
         Pulse(head, frenzy > 0 ? Gold : snake.Ink, frenzy == FrenzyDuration ? 30 : 8);
+        if (frenzy == FrenzyDuration) Sfx.Play(Sfx.PowerUp);
+        else if (!duel && chain > 0) Sfx.Play(Sfx.Combo, pitch: 0.9f + 0.15f * chain);
+        else Sfx.PlayVaried(Sfx.Pickup);
     }
 
     private void Refill(int count)
@@ -231,6 +235,7 @@ internal sealed partial class ViperArena
     private void StartImpact()
     {
         impact = ImpactDuration;
+        Sfx.Play(Sfx.Crash);
         foreach (var s in snakes)
             if (s.Crashed) Pulse(s.Head, s.Ink, 22);
         if (!duel)

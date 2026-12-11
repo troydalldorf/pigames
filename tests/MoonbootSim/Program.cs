@@ -1,4 +1,5 @@
 using Core;
+using Core.Sounds;
 using MoonbootMechanic;
 using static Core.JoystickDirection;
 
@@ -57,6 +58,7 @@ Frames(1, Left, Buttons.Green);
 Frames(95, Left);
 Frames(92);
 Check(game.State == GameOverState.Player1Wins, "The mechanic can recover from a fall, fetch the plug and launch.");
+Check(Audio.PlayCount("launch") > 0 && Audio.PlayCount("jump") > 0, "jumping and launching make sounds");
 sealed class Pad : IPlayerConsole
 {
     public Buttons Buttons;

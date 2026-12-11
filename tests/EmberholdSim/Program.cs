@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.IO.Compression;
 using Core;
+using Core.Sounds;
 using Core.Display;
 using Emberhold;
 using Emberhold.Bits;
@@ -118,6 +119,7 @@ for (var s = 1; s <= 30; s++)
     Run(s % 3 == 0 ? EmberholdMode.Coop : EmberholdMode.Solo, s % 2 == 0 ? HeroKind.Hild : HeroKind.Corwen, s, 1 + s % 3, 60 * 60 * 2, Rand);
     fuzz++;
 }
+Check(Audio.PlayCount("emberhold swing") > 0 && Audio.PlayCount("emberhold slash") > 0, "swings and slashes make sounds");
 Check(fuzz == 30, "30 random-input runs across all stages and modes without errors");
 
 // ---- Snapshots.

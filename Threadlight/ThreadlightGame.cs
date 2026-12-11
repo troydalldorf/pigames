@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Core;
+using Core.Sounds;
 using Core.Inputs;
 using Core.Scores;
 using Threadlight.Bits;
@@ -95,7 +96,24 @@ public partial class ThreadlightGame : IDuoPlayableGameElement, IHighScoreGame, 
     public bool GateOpen(int board) => boards[board].Got >= boards[board].Lab.EmberCount;
     /// <summary>How often something happened: EMBER, OPEN, ESCAPE, CAUGHT, LAMP OUT, FLARE, SNIP, DASH, POUNCE, SHIFT, SCENT.</summary>
     public int Count(string what) => events.GetValueOrDefault(what);
-    private void Note(string what) => events[what] = Count(what) + 1;
+    private void Note(string what)
+    {
+        events[what] = Count(what) + 1;
+        switch (what)
+        {
+            case "DASH": Sfx.Play(Sfx.Dash, 0.8f); break;
+            case "EMBER": Sfx.PlayVaried(Sfx.Pickup); break;
+            case "OPEN": Sfx.Play(Sfx.PowerUp); break;
+            case "ESCAPE": Sfx.Play(Sfx.LevelUp); break;
+            case "FLARE": Sfx.Play(ThreadlightSounds.Flare); break;
+            case "SNIP": Sfx.Play(ThreadlightSounds.Snip); break;
+            case "SCENT": Sfx.Play(ThreadlightSounds.Scent); break;
+            case "POUNCE": Sfx.Play(Sfx.Whoosh); break;
+            case "SHIFT": Sfx.Play(Sfx.Scrape, 1.5f, 0.7f); break;
+            case "CAUGHT": Sfx.Play(Sfx.Hurt); break;
+            case "LAMP OUT": Sfx.Play(Sfx.PowerDown); break;
+        }
+    }
 
     private enum Phase { Intro, Play, Hit, Clear, RoundEnd, Over }
 

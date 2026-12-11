@@ -7,6 +7,7 @@ using System.Drawing;
 using Core;
 using Core.Display;
 using Core.Effects;
+using Core.Sounds;
 using Skyburst;
 using Skyburst.Bits;
 
@@ -261,6 +262,8 @@ foreach (var (error, miss, label) in new[] { (45.0, 0.03, "decent"), (90.0, 0.08
 var mean = brightSum / Math.Max(1, brightFrames);
 Console.WriteLine($"     light: mean {mean:0.0}/255 per channel, brightest frame {brightest:0.0}");
 Check(mean < 30 && brightest < 80, "the screen stays dark enough for the box's supply (mean under 30, peak under 80)");
+
+Check(Audio.PlayCount("skyburst burst") > 0, "bursts make sounds");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
