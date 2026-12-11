@@ -44,6 +44,8 @@ public sealed class Racer
 {
     public const float TopSpeed = 40, BoostSpeed = 9, Limiter = 13, TankUnits = 3600, StartFuel = .75f;
 
+    public int SfxCool, LastRank;
+
     public Racer(int id, Color body, float d, float x)
     {
         Id = id;

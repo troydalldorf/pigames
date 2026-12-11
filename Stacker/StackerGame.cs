@@ -5,6 +5,7 @@ using Core.Display;
 using Core.Effects;
 using Core.Fonts;
 using Core.Scores;
+using Core.Sounds;
 using Stacker.Bits;
 
 namespace Stacker;
@@ -222,6 +223,7 @@ public class StackerGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLi
         if (p.PendingBrace && t.UseBrace())
         {
             p.Pops.Add("BRACED", t.Width / 2f, 24, Ice, 40);
+            Sfx.Play(Sfx.Clang);
             p.ChaseTicks = 0;
         }
         if (p.PendingDrop && t.RowTicks > 6) Drop(p);
@@ -246,6 +248,7 @@ public class StackerGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLi
         p.PrevDrawX = null;
         p.LastDrawn = null;
         p.Trail.Clear();
+        var rise = 1 + 0.045f * (t.Rows.Count % 24);   // Each placed row sounds a little higher.
 
         switch (r.Kind)
         {
@@ -253,12 +256,15 @@ public class StackerGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLi
                 p.Falling.Add(new Falling(r.CutX, floorY, r.CutWidth, dir * 0.3f, Hsl(hue, 0.85f, 0.55f)));
                 p.Shake = 16;
                 p.Missed = true;
+                Sfx.Play(Sfx.Miss);
                 if (!Duel) EndTower(p);
                 return;
             case DropKind.Cut:
                 var outward = r.CutX < r.X ? -0.22f : 0.22f;
                 p.Falling.Add(new Falling(r.CutX, floorY, r.CutWidth, outward, Hsl(hue, 0.85f, 0.55f)));
                 if (r.CutWidth >= 4) p.Shake = 4;
+                Sfx.Play(Sfx.Place, 0.9f, rise);
+                if (r.CutWidth >= 4) Sfx.Play(Sfx.Break, 0.5f);
                 break;
             case DropKind.Perfect:
                 var cx = p.Sx(r.X + r.Width / 2f);
@@ -267,6 +273,9 @@ public class StackerGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLi
                 p.FlashTicks = 10;
                 p.Stop = 4;
                 p.PerfectLights = 8;
+                Sfx.Play(Sfx.Match, pitch: rise);
+                if (r.Streak >= 2) Sfx.Play(Sfx.Combo, 0.8f, 1 + 0.06f * Math.Min(r.Streak, 8));
+                if (r.EarnedBrace) Sfx.Play(Sfx.Pickup);
                 p.Rings.Add(new Ring(cx, cy, 0.7f, r.Width * 0.6f + 5) { Color = Color.White, AltColor = Hsl(hue, 0.9f, 0.7f) });
                 for (var i = 0; i < 10; i++)
                     p.Sparks.Add(p.Sx(r.X + Rand(0, r.Width)), cy - 2, Rand(-0.25f, 0.25f), Rand(-1.1f, -0.4f), Color.FromArgb(255, 240, 200), (int)Rand(16, 34));
@@ -281,6 +290,7 @@ public class StackerGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLi
                         rival.Tower.GustTicks = 4 * TicksPerSecond;
                         rival.Pops.Add("GUST", rival.Tower.Width / 2f, 38, GustBlue, 60);
                         rival.GustsReceived++;
+                        Sfx.Play(Sfx.Whoosh);
                     }
                 }
                 break;
@@ -293,6 +303,7 @@ public class StackerGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLi
             if (TinyFont.Width(name) > t.Width) name = name[..3];
             p.Pops.Add(name, t.Width / 2f, 30, Gold, 90);
             p.ChaseTicks = 60;
+            Sfx.Play(Sfx.LevelUp);
         }
     }
 

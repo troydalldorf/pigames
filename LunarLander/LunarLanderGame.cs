@@ -2,6 +2,7 @@
 using System.Drawing;
 using Core;
 using Core.Scores;
+using Core.Sounds;
 using LunarLander.Bits;
 
 namespace LunarLander;
@@ -44,6 +45,7 @@ public partial class LunarLanderGame : IDuoPlayableGameElement, IHighScoreGame, 
     private Moon moon = null!;
     private Craft craft = null!;
     private bool gameOverPending, roundBanner;
+    private int thrustSoundAt = -100, alarmAt = -100;
 
     // Landing results, for the tally.
     private int award, fuelBonus;
@@ -206,6 +208,7 @@ public partial class LunarLanderGame : IDuoPlayableGameElement, IHighScoreGame, 
         events.Clear();
         craft.Step(moon, input, wind, events);
         Exhaust();
+        EngineSounds();
         foreach (var bomb in fx.Particles)
         {
             if (bomb.Kind != Bit.Lava || !craft.Flying) continue;
@@ -228,13 +231,16 @@ public partial class LunarLanderGame : IDuoPlayableGameElement, IHighScoreGame, 
                 break;
             case CraftEvent.LowFuel:
                 fx.Say("LOW FUEL", x, y - 9, Amber, 80);
+                Sfx.Play(Sfx.Warning, 0.7f);
                 break;
             case CraftEvent.Empty:
                 fx.Say("NO FUEL", x, y - 9, Danger, 90);
+                Sfx.Play(Sfx.Error);
                 break;
             case CraftEvent.Abort:
                 fx.AddRing(x, y, 12, Cyan, 50);
                 fx.Say("ABORT", x, y - 9, Cyan, 50);
+                Sfx.Play(Sfx.Whoosh);
                 shake = Math.Max(shake, 6);
                 break;
         }
@@ -277,10 +283,30 @@ public partial class LunarLanderGame : IDuoPlayableGameElement, IHighScoreGame, 
             _ => ("OOF", Amber),
         };
         fx.Say(text, craft.X, pad.Y - 14, color, 90);
+        if (craft.Grade == Grade.Perfect) Sfx.Play(LunarLanderSounds.Perfect);
+        else if (hard) Sfx.Play(Sfx.Thud);
+        else Sfx.Play(LunarLanderSounds.Touchdown);
+    }
+
+    // The engine puffs while the stick or button holds it (rate-limited), and a low-fuel alarm beeps.
+    private void EngineSounds()
+    {
+        if (!craft.Flying) return;
+        if ((craft.Thrusting || craft.Aborting) && tick - thrustSoundAt >= TicksPerSecond / 7)
+        {
+            thrustSoundAt = tick;
+            Sfx.PlayVaried(craft.Aborting ? LunarLanderSounds.AbortBurn : LunarLanderSounds.Engine, 1, 0.04f);
+        }
+        if (craft.Fuel > 0 && craft.Fuel < 20 && tick - alarmAt >= TicksPerSecond * 3 / 4)
+        {
+            alarmAt = tick;
+            Sfx.Play(LunarLanderSounds.LowFuel);
+        }
     }
 
     private void PlantFlag()
     {
+        Sfx.Play(Sfx.Pickup);
         flagPlantedAt = tick;
         fx.AddRing(FlagX, landedPad!.Y - 4, 7, Current.Color, 24);
     }
@@ -318,6 +344,7 @@ public partial class LunarLanderGame : IDuoPlayableGameElement, IHighScoreGame, 
             fx.Add(Bit.Dust, x + fx.Rand(-4, 4), ground - 0.5f, fx.Rand(-24, 24), -fx.Rand(2, 16), dust, 40 + random.Next(40), 10);
         fx.AddRing(x, y, 26, Flame1, 70);
         fx.AddRing(x, y, 16, Color.White, 45);
+        Sfx.Play(Sfx.BigExplosion);
         fx.Say(craft.Cause, x, y - 12, Danger, 40); // a quick shout; the banner then spells it out
         if (!Versus && --Current.Ships <= 0) gameOverPending = true;
     }
@@ -350,6 +377,7 @@ public partial class LunarLanderGame : IDuoPlayableGameElement, IHighScoreGame, 
                 {
                     p.Ships++;
                     extraShip = true;
+                    Sfx.Play(Sfx.ExtraLife);
                     roundBanner = true;
                 }
             }
@@ -411,6 +439,7 @@ public partial class LunarLanderGame : IDuoPlayableGameElement, IHighScoreGame, 
             for (var i = 0; i < 14; i++)
                 fx.Add(Bit.Spark, v.X, v.Y - 1, fx.Rand(-12, 12), -fx.Rand(6, 30), i % 2 == 0 ? LavaHot : Flame1, 14 + random.Next(16), 20);
             fx.AddRing(v.X, v.Y - 1, 10, LavaHot, 40);
+            if (Phase == LanderPhase.Flying) Sfx.Play(Sfx.SmallExplosion, 0.4f);
             if (MathF.Abs(Moon.Delta(cx, v.X)) < 40 / Math.Max(0.5f, scale)) shake = Math.Max(shake, 5);
         }
     }

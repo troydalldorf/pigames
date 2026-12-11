@@ -5,6 +5,7 @@ using Core;
 using Core.Effects;
 using Core.Fonts;
 using Core.Inputs;
+using Core.Sounds;
 
 namespace BomberMan;
 
@@ -143,7 +144,9 @@ public sealed partial class BombermanGame : IDuoPlayableGameElement, IOwnButtonL
 
     private void Place(Player p)
     {
-        if (CanPlant(p)) bombs.Add(new Bomb(p.Cell, p, p.Range, tick + Fuse));
+        if (!CanPlant(p)) return;
+        bombs.Add(new Bomb(p.Cell, p, p.Range, tick + Fuse));
+        Sfx.PlayVaried(Sfx.Place);
     }
 
     private bool CanEnter(Point cell) => Grid.Contains(cell) && grid.At(cell) == Tile.Floor &&
@@ -197,7 +200,8 @@ public sealed partial class BombermanGame : IDuoPlayableGameElement, IOwnButtonL
 
         // Every blast in this wave sees the same cover, regardless of planting order.
         bombs.RemoveAll(spent.Contains);
-        if (crates.Count > 0) repaint = true;
+        Sfx.Play(spent.Count > 1 ? Sfx.BigExplosion : Sfx.Explosion, 0.8f);
+        if (crates.Count > 0) { repaint = true; Sfx.PlayVaried(Sfx.Break); }
         foreach (var cell in crates)
         {
             grid.Tiles[cell.X, cell.Y] = Tile.Floor;
@@ -220,6 +224,7 @@ public sealed partial class BombermanGame : IDuoPlayableGameElement, IOwnButtonL
         if (prize == Prize.None) return;
         if (prize == Prize.Flame) p.Range = Math.Min(5, p.Range + 1);
         else p.Capacity = Math.Min(4, p.Capacity + 1);
+        Sfx.Play(prize == Prize.Flame ? Sfx.PowerUp : Sfx.Pickup);
         p.LastPrize = prize;
         p.PickupUntil = tick + 26;
         Pulse(p.Cell, prize == Prize.Flame ? Gold : Mint);
@@ -235,6 +240,7 @@ public sealed partial class BombermanGame : IDuoPlayableGameElement, IOwnButtonL
         roundResult = Winner(one.Out ? 0 : 1, two.Out ? 0 : 1);
         if (roundResult == GameOverState.Player1Wins) one.Wins++;
         if (roundResult == GameOverState.Player2Wins) two.Wins++;
+        Sfx.Play(roundResult == GameOverState.Draw ? Sfx.Hurt : Sfx.Die);
         if (one.Out) Knockout(one, Mint);
         if (two.Out) Knockout(two, Pink);
         shake.Start(6, sidewaysOnly: true);

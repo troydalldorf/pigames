@@ -1,6 +1,7 @@
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Sounds;
 
 namespace PacificWings.Bits;
 
@@ -32,6 +33,7 @@ internal sealed class Player
         if (cooldown == 0)
         {
             cooldown = Weapon == 3 ? 5 : 8;
+            Sfx.PlayVaried(Sfx.Shoot, 0.4f);
             if (Weapon == 0) Bullets.Add(new Bullet(X, Y - 4, 0, -3));
             else
             {

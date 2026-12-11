@@ -1,3 +1,6 @@
+using Core.Settings;
+using Core.Sounds;
+using Core.Scores;
 // Headless checks for the shelf menu, runnable on the Mac:
 //   DOTNET_ROLL_FORWARD=Major dotnet run --project tests/MenuSim
 // Drives the real menu and catalog through a fake controller and clock: the catalog covers every
@@ -31,7 +34,8 @@ if (snapDir != null) Directory.CreateDirectory(snapDir);
     var noIcon = catalog.Where(g => !Icons.Has(g.Name)).Select(g => g.Name).ToList();
     Check(noIcon.Count == 0, $"every game has its own icon{(noIcon.Count > 0 ? ": missing " + string.Join(", ", noIcon) : "")}");
     Check(catalog.All(g => g.Shelf != Shelf.Recent), "no game is filed under Recent");
-    Check(Catalog.Shelves.Skip(1).All(s => catalog.Any(g => g.Shelf == s.Id)), "every genre shelf has games");
+    Check(Catalog.Shelves.Where(s => !Catalog.IsMenuShelf(s.Id)).All(s => catalog.Any(g => g.Shelf == s.Id)), "every genre shelf has games");
+    Check(catalog.All(g => !Catalog.IsMenuShelf(g.Shelf) && g.Name != Catalog.SettingsName), "no game is filed under a shelf the menu fills itself");
     var widest = catalog.Max(g => g.Modes.Sum(m => TinyFont.Width(m.Label) + 4) + 3 * (g.Modes.Count - 1));
     Check(widest <= 52, $"every row of mode chips fits between its arrows ({widest} px)");
     var crowded = Catalog.Shelves.Skip(1).Where(s =>
@@ -181,6 +185,12 @@ Stick(JoystickDirection.Down);
 Check(menu.CurrentShelf == Shelf.Action, $"down goes to the next shelf ({menu.CurrentShelf})");
 Stick(JoystickDirection.Up);
 Stick(JoystickDirection.Up);
+Check(menu.CurrentShelf == Shelf.New, $"above the genres is NEW ({menu.CurrentShelf})");
+var fresh = menu.ShelfGames(Shelf.New).Select(g => g.Name).ToList();
+var newest = GameDates.Added.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Take(Catalog.NewCount).Select(p => p.Key).ToList();
+Check(fresh.Count == Catalog.NewCount && fresh.SequenceEqual(newest),
+    $"NEW shows the {Catalog.NewCount} games that joined last, newest first ({string.Join(", ", fresh)})");
+Stick(JoystickDirection.Up);
 Check(menu.CurrentShelf == Shelf.Recent && menu.ShelfGames(Shelf.Recent).Select(g => g.Name).SequenceEqual(new[] { "Asteroid", "Swarmfall" }),
     $"Recent lists what was played, newest first ({string.Join(", ", menu.ShelfGames(Shelf.Recent).Select(g => g.Name))})");
 Frames(10);
@@ -224,6 +234,154 @@ Snap("7-attract");
 Press(Buttons.Green);
 Frames(30);
 Check(!menu.IsAttract && !menu.IsArmed && launches.Count == before, "the first press only wakes it");
+
+// ---- Sounds, dimming, Top Plays and settings.
+{
+    var moves = Audio.PlayCount("menu move");
+    Stick(JoystickDirection.Right);
+    Check(Audio.PlayCount("menu move") == moves + 1, "moving along a shelf ticks");
+    var shelfSounds = Audio.PlayCount("menu shelf");
+    Stick(JoystickDirection.Down);
+    Check(Audio.PlayCount("menu shelf") == shelfSounds + 1, "changing shelf swishes");
+
+    // Idle: the tour is silent, and after the dim time the panel dims; a touch brightens it again.
+    var settings = ArcadeSettings.Load(null);
+    var dimMenu = new Menu(catalog, (g, m) => { launches.Add($"{g.Name} {m.Label}"); now += 5; }, () => now, new MenuMemory(temp), null, settings);
+    menu = dimMenu;
+    Frames(2);
+    Check(menu.BrightnessShown == settings.Brightness, $"the panel starts at the set brightness ({menu.BrightnessShown}%)");
+    moves = Audio.PlayCount("menu move");
+    for (var i = 0; i < (int)(settings.DimAfterMinutes * 60 / 0.078) + 20; i++) Frame();
+    Check(menu.IsAttract && Audio.PlayCount("menu move") == moves, "the tour makes no sound");
+    Check(menu.IsDimmed && menu.BrightnessShown == ArcadeSettings.DimmedBrightness, $"after {settings.DimAfterMinutes} idle minutes the panel dims ({menu.BrightnessShown}%)");
+    Check(!Enumerable.Range(0, 400).Any(_ => { Frame(); return Catalog.IsMenuShelf(menu.CurrentShelf); }), "the tour never visits Recent, Top Plays or System");
+    Press(Buttons.Green);
+    Frames(2);
+    Check(!menu.IsDimmed && menu.BrightnessShown == settings.Brightness, "a touch brings the brightness back");
+
+    // A game added in a later deploy (no date in GameDates) is new from the first time the menu sees it.
+    var newTemp = Path.Combine(Path.GetTempPath(), $"menusim-new-{Guid.NewGuid():N}.json");
+    new Menu(catalog, (_, _) => { }, () => now, new MenuMemory(newTemp));
+    var brandNew = new GameEntry("Brand New", Shelf.Puzzle, catalog.Single(g => g.Name == "Tetris").Modes);
+    var later = new Menu(catalog.Append(brandNew).ToList(), (_, _) => { }, () => now, new MenuMemory(newTemp));
+    Check(later.ShelfGames(Shelf.New)[0].Name == "Brand New" && later.ShelfGames(Shelf.New).Count == Catalog.NewCount,
+        $"a game the menu sees for the first time leads NEW ({later.ShelfGames(Shelf.New)[0].Name})");
+    Check(new MenuMemory(newTemp).FirstSeen.ContainsKey("Brand New"), "and when it was first seen is remembered");
+    File.Delete(newTemp);
+
+    // Top Plays: games started at least twice, most first.
+    var topTemp = Path.Combine(Path.GetTempPath(), $"menusim-top-{Guid.NewGuid():N}.json");
+    var mem = new MenuMemory(topTemp);
+    for (var i = 0; i < 3; i++) mem.Played("Tetris", 0);
+    for (var i = 0; i < 2; i++) mem.Played("Snake", 0);
+    mem.Played("Chess", 0);
+    menu = new Menu(catalog, (g, m) => { launches.Add($"{g.Name} {m.Label}"); now += 5; }, () => now, new MenuMemory(topTemp), null, settings);
+    Frames(2);
+    var top = menu.ShelfGames(Shelf.MostPlayed).Select(g => g.Name).ToList();
+    Check(top.SequenceEqual(new[] { "Tetris", "Snake" }), $"Top Plays lists games started twice or more, most first ({string.Join(", ", top)})");
+    Check(new MenuMemory(topTemp).Plays["Tetris"] == 3, "play counts survive a reboot");
+    // Playing the second game until it passes the first re-sorts the shelf; the cursor follows it.
+    for (var i = 0; i < 6 && menu.CurrentShelf != Shelf.MostPlayed; i++) Stick(JoystickDirection.Down);
+    Stick(JoystickDirection.Right);
+    for (var round = 0; round < 2; round++)
+    {
+        Check(menu.Selected.Name == "Snake", $"Top Plays: on Snake ({menu.Selected.Name})");
+        Press(Buttons.Green);
+        for (var i = 0; i < 40 && !menu.IsBusy; i++) Frame();
+        for (var i = 0; i < 60 && menu.IsBusy; i++) Frame();
+        Frames(3);
+    }
+    Check(menu.ShelfGames(Shelf.MostPlayed)[0].Name == "Snake" && menu.Selected.Name == "Snake",
+        $"after Snake overtakes Tetris the cursor stays on Snake ({menu.Selected.Name})");
+    File.Delete(topTemp);
+
+    // Settings: the SYSTEM shelf's one tile.
+    for (var i = 0; i < Catalog.Shelves.Count && menu.CurrentShelf != Shelf.System; i++) Stick(JoystickDirection.Up);
+    Check(menu.CurrentShelf == Shelf.System && menu.Selected.Name == Catalog.SettingsName, $"up from the first shelf wraps to SYSTEM and its Settings tile ({menu.CurrentShelf})");
+    var launched = launches.Count;
+    Press(Buttons.Green);
+    Frames(2);
+    Check(menu.InSettings && launches.Count == launched, "Green opens settings and starts no game");
+    Snap("8-settings");
+    var screen = menu.Settings!;
+    Check(screen.Selected == SettingsScreen.Row.Volume, "settings open on the volume");
+    var volume = settings.Volume;
+    console.Held = Buttons.Green; // One glitched read.
+    Frame();
+    console.Held = Buttons.None;
+    Frames(2);
+    Check(settings.Volume == volume, "a single glitched Green read changes nothing");
+    Stick(JoystickDirection.Left);
+    Check(settings.Volume == volume - 1 && Math.Abs(Audio.Volume - ArcadeSettings.VolumeLevel(volume - 1)) < 1e-6,
+        $"left turns the volume down, and the mixer follows ({settings.Volume}, {Audio.Volume:0.00})");
+    Stick(JoystickDirection.Right);
+    Stick(JoystickDirection.Down);
+    var bright = settings.Brightness;
+    Stick(JoystickDirection.Right);
+    Check(settings.Brightness == Math.Min(ArcadeSettings.MaxBrightness, bright + 10) && settings.Brightness <= ArcadeSettings.MaxBrightness,
+        $"brightness never goes past the {ArcadeSettings.MaxBrightness}% the supply can take ({settings.Brightness}%)");
+    Stick(JoystickDirection.Left);
+    Frames(2);
+    Check(menu.BrightnessShown == settings.Brightness, $"and the panel follows it ({menu.BrightnessShown}%)");
+    Stick(JoystickDirection.Down);
+    Stick(JoystickDirection.Left);
+    Check(settings.DimAfterMinutes == 2, $"dim time steps through its choices ({settings.DimAfterMinutes})");
+    Stick(JoystickDirection.Right);
+    Stick(JoystickDirection.Down);
+    var played = Audio.PlayCounts.Values.Sum();
+    Stick(JoystickDirection.Right);
+    Check(Audio.PlayCounts.Values.Sum() == played + 1, "the sound test plays the next sound");
+
+    // Clearing scores and powering off need Green held for two seconds.
+    var scoresDir = Path.Combine(Path.GetTempPath(), $"menusim-data-{Guid.NewGuid():N}");
+    Environment.SetEnvironmentVariable("PIGAMES_DATA", scoresDir);
+    Directory.CreateDirectory(HighScoreTable.Directory);
+    File.WriteAllText(Path.Combine(HighScoreTable.Directory, "x.json"), "[]");
+    Stick(JoystickDirection.Down);
+    Check(screen.Selected == SettingsScreen.Row.Scores, $"then the scores row ({screen.Selected})");
+    console.Held = Buttons.Green;
+    Frames(10);
+    console.Held = Buttons.None;
+    Frame();
+    Check(Directory.Exists(HighScoreTable.Directory), "a short press of Green clears nothing");
+    console.Held = Buttons.Green;
+    Frames(30);
+    console.Held = Buttons.None;
+    Frame();
+    Check(!Directory.Exists(HighScoreTable.Directory) && Directory.GetDirectories(scoresDir).Length == 1 && screen.Message == "SCORES CLEARED",
+        "holding Green moves the high scores aside");
+    Directory.Delete(scoresDir, true);
+    Environment.SetEnvironmentVariable("PIGAMES_DATA", null);
+
+    Stick(JoystickDirection.Down);
+    Check(screen.Selected == SettingsScreen.Row.PowerOff, "the last row powers off");
+    for (var i = 0; i < (int)(Menu.SettingsTimeout / 0.078) + 5; i++) Frame();
+    Check(!menu.InSettings, "settings left alone for a minute go back to the shelves, so the cabinet can idle");
+    for (var i = 0; i < 12 && menu.CurrentShelf != Shelf.System; i++) Stick(JoystickDirection.Up);
+    Press(Buttons.Green);
+    Frames(2);
+    Press(Buttons.Red);
+    Frames(2);
+    Check(!menu.InSettings && menu.CurrentShelf == Shelf.System, "Red goes back to the shelves");
+    Press(Buttons.Green);
+    Frames(2);
+    var commands = new List<string>();
+    menu = new Menu(catalog, (g, m) => { }, () => now, new MenuMemory(null), null, settings, commands.Add);
+    for (var i = 0; i < 12 && menu.CurrentShelf != Shelf.System; i++) Stick(JoystickDirection.Up);
+    Press(Buttons.Green);
+    Frames(2);
+    for (var i = 0; i < 5; i++) Stick(JoystickDirection.Down);
+    console.Held = Buttons.Green;
+    Frames(30);
+    console.Held = Buttons.None;
+    Frames(3);
+    Check(menu.Settings!.PoweringOff && commands.SequenceEqual(new[] { SettingsScreen.PowerOffCommand }), $"holding Green on POWER shuts the Pi down cleanly ({string.Join(", ", commands)})");
+    Snap("9-power-off");
+    Frames((int)(SettingsScreen.PowerOffTimeout / 0.078) + 5);
+    Check(!menu.Settings!.PoweringOff && menu.Settings.Message == "POWER FAILED", "if the Pi is still running 20 s later, it says power-off failed");
+    menu = MakeMenu();
+    Frames(2);
+}
 
 // ---- Updates: the prompt.
 {

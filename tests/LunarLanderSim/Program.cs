@@ -7,6 +7,7 @@
 using System.Drawing;
 using System.IO.Compression;
 using Core;
+using Core.Sounds;
 using Core.Display;
 using LunarLander;
 using LunarLander.Bits;
@@ -175,6 +176,9 @@ foreach (var (mode, seed) in runs)
     outcomes.Add(game.State);
 }
 Check(outcomes.Contains(GameOverState.Player1Wins) || outcomes.Contains(GameOverState.Player2Wins), "2P matches produce winners");
+
+// Sounds fired during the runs above.
+Check(Audio.PlayCount("lander thrust") > 0, "the \"lander thrust\" sound played");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

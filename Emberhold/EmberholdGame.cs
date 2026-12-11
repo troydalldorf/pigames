@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Core;
+using Core.Sounds;
 using Core.Inputs;
 using Core.Scores;
 using Emberhold.Bits;
@@ -80,7 +81,23 @@ public partial class EmberholdGame : IDuoPlayableGameElement, IHighScoreGame, IO
     public List<float> StageSeconds { get; } = new();
     /// <summary>How often something happened: CAST1..3, DEATH, HIT, KILL, RIDE, DASH, IMP, GUST, BOSS1..3, CLEAR1..3.</summary>
     public int Count(string what) => events.GetValueOrDefault(what);
-    private void Note(string what) => events[what] = Count(what) + 1;
+    private void Note(string what)
+    {
+        events[what] = Count(what) + 1;
+        switch (what)
+        {
+            case "DASH": Sfx.Play(Sfx.Dash); break;
+            case "RIDE": Sfx.Play(Sfx.Land); Sfx.Play(Sfx.Pickup, 0.8f); break;
+            case "HIT": Sfx.Play(Sfx.Hurt); break;
+            case "DEATH": Sfx.Play(Sfx.Die); break;
+            case "IMP": Sfx.Play(Sfx.Pop); break;
+            case "KILL": Sfx.PlayVaried(Sfx.SmallExplosion, 0.8f); break;
+            case "GUST": Sfx.Play(Sfx.Whoosh, 0.7f); break;
+            case "BOSS1": case "BOSS2": case "BOSS3": Sfx.Play(Sfx.Warning); break;
+            case "CAST1": case "CAST2": case "CAST3": Sfx.Play(EmberholdSounds.Charge, pitch: 0.9f + 0.1f * (what[^1] - '0')); break;
+            case "CLEAR1": case "CLEAR2": case "CLEAR3": Sfx.Play(Sfx.LevelUp); break;
+        }
+    }
 
     private void Begin(params HeroKind[] kinds)
     {
@@ -197,8 +214,16 @@ public partial class EmberholdGame : IDuoPlayableGameElement, IHighScoreGame, IO
             {
                 var e = Pad.Edges(selectPad, selectWas);
                 selectWas = selectPad;
-                if (e.L || e.R) Choice = Choice == HeroKind.Hild ? HeroKind.Corwen : HeroKind.Hild;
-                if (e.A || e.J) Begin(Choice);
+                if (e.L || e.R)
+                {
+                    Choice = Choice == HeroKind.Hild ? HeroKind.Corwen : HeroKind.Hild;
+                    Sfx.Play(Sfx.Tick);
+                }
+                if (e.A || e.J)
+                {
+                    Sfx.Play(Sfx.Select);
+                    Begin(Choice);
+                }
                 break;
             }
             case Phase.Play:

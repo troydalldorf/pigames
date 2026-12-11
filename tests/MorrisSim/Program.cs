@@ -7,6 +7,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using Core;
+using Core.Sounds;
 using Core.Display;
 using Morris;
 
@@ -180,6 +181,8 @@ for (var run = 0; run < runs; run++)
 }
 Check(totals.Mills > 0 && totals.Taken > 0, $"mills are made and men taken ({totals.Mills} mills, {totals.Taken} taken)");
 Check(totals.Auto > 0, $"the fuse plays for a player who runs out of time ({totals.Auto} turns)");
+
+Check(Audio.PlayCount("place") > 0 && Audio.PlayCount("morris mill") > 0, "morris plays placing and mill sounds");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

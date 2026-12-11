@@ -3,6 +3,7 @@ using System.Numerics;
 using Core;
 using Core.Effects;
 using Core.Scores;
+using Core.Sounds;
 using Round42.Bits;
 
 namespace Round42;
@@ -166,6 +167,7 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
                     shots.Add(new Shot(ship - new Vector2(0, 4), new(0, -2.5f), true));
                     reload = 5;
                     MuzzleFx();
+                    Sfx.PlayVaried(Sfx.Shoot, 0.5f);
                 }
                 MoveShots();
                 if (phase == Phase.Combat && fleet.Count == 0) ClearRound();
@@ -204,6 +206,7 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
         shots.Clear();
         Award(100 + round * 10);
         if (Extras && !hitThisRound) Award(500);
+        Sfx.Play(round == LastRound ? Sfx.BigClear : Sfx.Clear);
         Enter(round == LastRound ? Phase.Won : Phase.Cleared);
         RoundClearFx(!hitThisRound);
     }
@@ -217,6 +220,7 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
             lives++;
             charges++;
             ExtraLifeFx();
+            Sfx.Play(Sfx.ExtraLife);
         }
     }
 
@@ -227,6 +231,7 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
         hitThisRound = true;
         lives--;
         ShipHitFx(lives == 0);
+        Sfx.Play(lives == 0 ? Sfx.Die : Sfx.Hurt);
         if (lives == 0)
         {
             Enter(Phase.Lost);
@@ -242,6 +247,7 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
         var target = fleet.MinBy(a => Vector2.DistanceSquared(ship, a.Pos))!;
         charges--;
         PhasorFx(target.Pos);
+        Sfx.Play(Sfx.Zap);
         Damage(target, IsBoss ? 5 : target.Hp);
     }
 
@@ -295,8 +301,10 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
         if (alien.Hp > 0)
         {
             ChipFx(at ?? alien.Pos);
+            Sfx.PlayVaried(Sfx.Hit, 0.5f);
             return;
         }
+        Sfx.PlayVaried(IsBoss ? Sfx.BigExplosion : Sfx.Pop, 0.7f);
         // Bosses get their own death (BossDownFx) instead of the falling box of debris.
         if (!IsBoss) debris.Shatter((int)alien.Pos.X - 2, (int)alien.Pos.Y - 2, 5, 4, AlienColor(alien));
         if (gunner == alien) gunner = null;

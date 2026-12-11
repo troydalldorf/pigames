@@ -7,6 +7,7 @@
 using System.Drawing;
 using Boomtown;
 using Core;
+using Core.Sounds;
 using Core.Display;
 
 var failures = 0;
@@ -162,6 +163,8 @@ for (var run = 0; run < 8; run++)
     Check(pilots[1].Presses > 0 && (vsComputer || pilots[2].Presses > 0), $"{tag}: both seats played through their controllers");
 }
 Check(outcomes.Distinct().Count() > 1, $"games don't all end the same way ({string.Join(", ", outcomes)})");
+
+Check(Audio.PlayCount("boomtown dice") > 0 && Audio.PlayCount("boomtown cash") > 0, "boomtown plays dice and sale sounds");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

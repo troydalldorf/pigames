@@ -4,6 +4,7 @@
 // and fails loudly if anything throws, draws off the screen, overlaps, stalls, or never ends.
 using System.Drawing;
 using Core;
+using Core.Sounds;
 using Core.Display;
 using Tetris;
 using Tetris.Bits;
@@ -316,6 +317,10 @@ for (var run = 0; run < games; run++)
     Check(game.State == GameOverState.EndOfGame, $"game {run + 1}: the game ends");
 }
 if (levels.Count > 0) Check(levels.Max() >= 11, $"games get past level 10 without crashing (best level {levels.Max()})");
+
+// Sounds fired during the runs above.
+Check(Audio.PlayCount("place") > 0, "the \"place\" sound played");
+Check(Audio.PlayCount("tetris rotate") > 0, "the \"tetris rotate\" sound played");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

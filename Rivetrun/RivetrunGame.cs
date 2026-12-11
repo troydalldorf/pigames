@@ -3,6 +3,7 @@ using System.Drawing;
 using Core;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 using Rivetrun.Bits;
 
 namespace Rivetrun;
@@ -38,7 +39,7 @@ public partial class RivetrunGame : IPlayableGameElement, IHighScoreGame, IOwnBu
     private readonly Random rng = new(7);
     private readonly Dictionary<string, int> events = new();
     private double lastMs = double.NaN, accumulatedMs;
-    private int tick, clockTicks, phaseT;
+    private int tick, clockTicks, phaseT, boltSoundAt = -99;
 
     public RivetrunGame(Func<double>? clockMs = null, Yard? yard = null)
     {
@@ -90,7 +91,31 @@ public partial class RivetrunGame : IPlayableGameElement, IHighScoreGame, IOwnBu
     /// <summary>How often something happened: HIT, DEATH, FALL, BOLT, CRATE, SMASH, OVERDRIVE, SPRING, KILL, STOMP, DASH,
     /// CHECKPOINT, SPREAD, BOUNCE, UP, CLEAR.</summary>
     public int Count(string what) => events.GetValueOrDefault(what);
-    private void Note(string what) => events[what] = Count(what) + 1;
+    private void Note(string what)
+    {
+        events[what] = Count(what) + 1;
+        switch (what)
+        {
+            case "DASH": Sfx.PlayVaried(Sfx.Dash); break;
+            case "BOLT":
+                if (tick - boltSoundAt < 4) break;
+                boltSoundAt = tick;
+                Sfx.Play(Sfx.Pickup, 0.5f, 1 + 0.04f * (Bolts % 8));
+                break;
+            case "CRATE": Sfx.PlayVaried(Sfx.Break); break;
+            case "SMASH": Sfx.Play(RivetrunSounds.Smash); break;
+            case "OVERDRIVE": Sfx.Play(RivetrunSounds.Overdrive); break;
+            case "SPRING": Sfx.PlayVaried(Sfx.BigJump, 0.8f); break;
+            case "KILL": Sfx.PlayVaried(Sfx.Pop); break;
+            case "STOMP": Sfx.Play(Sfx.Hit); break;
+            case "HIT": Sfx.Play(Sfx.Hurt); break;
+            case "DEATH": Sfx.Play(Sfx.Die); break;
+            case "CHECKPOINT": Sfx.Play(Sfx.Match); break;
+            case "SPREAD" or "BOUNCE": Sfx.Play(Sfx.PowerUp); break;
+            case "UP": Sfx.Play(Sfx.ExtraLife); break;
+            case "CLEAR": Sfx.Play(Sfx.LevelUp); break;
+        }
+    }
 
     // ---------- Input ----------
 
@@ -313,6 +338,7 @@ public partial class RivetrunGame : IPlayableGameElement, IHighScoreGame, IOwnBu
                 n.Vy = JumpSpeed;
                 n.Buffer = 0;
                 n.Coyote = 0;
+                Sfx.Play(Sfx.Jump, 0.8f);
             }
         }
 
@@ -341,7 +367,10 @@ public partial class RivetrunGame : IPlayableGameElement, IHighScoreGame, IOwnBu
         var before = n.Vx;
         if (MoveX(n, n.Vx + carry, Breaker) && n.DashT > 0) n.DashT = 0;
         if (n.Over && MathF.Abs(n.Vx) < MathF.Abs(before) * .5f) n.Od = MathF.Max(0, n.Od - .2f);
+        var wasGround = n.Ground;
+        var fallSpeed = n.Vy;
         var bonk = MoveY(n, n.Vy);
+        if (n.Ground && !wasGround && fallSpeed > 1.8f) Sfx.Play(Sfx.Land, 0.6f);
         if (bonk is { } b && Tile.IsCrate(Yard[b.Tx, b.Ty])) Break(b.Tx, b.Ty);
         n.Anim += MathF.Abs(n.Vx) * .25f;
         if (tick % 2 == 0)
@@ -515,6 +544,7 @@ public partial class RivetrunGame : IPlayableGameElement, IHighScoreGame, IOwnBu
                 n.FireCd = 9;
                 break;
         }
+        Sfx.PlayVaried(RivetrunSounds.Rivet, n.Weapon == Weapon.Rivet ? 1 : 0.9f);
         if (n.Weapon != Weapon.Rivet && --n.Ammo <= 0) n.Weapon = Weapon.Rivet;
         Burst(ox, oy, 2, Color.FromArgb(255, 220, 140), .5f, 6, 0);
     }
@@ -636,6 +666,7 @@ public partial class RivetrunGame : IPlayableGameElement, IHighScoreGame, IOwnBu
                         float dx = n.X - f.X, dy = n.Y + 3 - (f.Y + 1), d = MathF.Max(1, MathF.Sqrt(dx * dx + dy * dy));
                         Pellets.Add(new Pellet { X = f.X + 2, Y = f.Y + 1, Vx = dx / d * 1.1f, Vy = dy / d * 1.1f, Life = 140 });
                         f.Cd = 110;
+                        Sfx.Play(Sfx.EnemyShot, 0.7f);
                         Burst(f.X + 2, f.Y, 3, Color.FromArgb(255, 90, 60), .5f, 10, 0);
                     }
                     break;

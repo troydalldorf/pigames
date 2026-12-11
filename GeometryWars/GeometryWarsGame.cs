@@ -2,6 +2,7 @@ using System.Drawing;
 using System.Numerics;
 using Core;
 using Core.Effects;
+using Core.Sounds;
 using Core.Scores;
 
 namespace GeometryWars;
@@ -78,6 +79,7 @@ public sealed partial class GeometryWarsGame : IPlayableGameElement, IHighScoreG
     private void NextWave()
     {
         wave++;
+        if (wave > 1) Sfx.Play(Sfx.LevelUp);
         remaining = Math.Min(8 + wave * 3, 40);
         spawnIn = 0;
         if (wave > 1) bombs = Math.Min(3, bombs + 1);
@@ -98,6 +100,7 @@ public sealed partial class GeometryWarsGame : IPlayableGameElement, IHighScoreG
         if (pressed.IsRedPushed() && bombs > 0)
         {
             bombs--;
+            Sfx.Play(Sfx.BigExplosion, 0.8f);
             blast = new Ring(ship.X, ship.Y, 4, 84) { Color = Color.White, AltColor = Gold };
             foreach (var enemy in enemies) Explode(enemy.Position, Tint(enemy.Kind), 4);
             enemies.Clear();
@@ -114,6 +117,7 @@ public sealed partial class GeometryWarsGame : IPlayableGameElement, IHighScoreG
         {
             shots.Add(new Shot(ship + aim * 3, aim * 2.4f));
             reload = 4;
+            Sfx.PlayVaried(Sfx.Laser, 0.4f);
         }
         MoveShots();
         MoveEnemies();
@@ -148,6 +152,7 @@ public sealed partial class GeometryWarsGame : IPlayableGameElement, IHighScoreG
                 var enemy = enemies[hit];
                 enemies.RemoveAt(hit);
                 Explode(enemy.Position, Tint(enemy.Kind), 6);
+                if (enemy.Kind == Kind.Splitter) Sfx.PlayVaried(Sfx.SmallExplosion, 0.7f); else Sfx.PlayVaried(Sfx.Pop, 0.7f);
                 FinalScore += (enemy.Kind == Kind.Splitter ? 50 : 25) * multiplier;
                 if (enemy.Kind != Kind.Shard) geoms.Add(new Geom(enemy.Position, 150));
                 if (enemy.Kind == Kind.Splitter)
@@ -177,6 +182,7 @@ public sealed partial class GeometryWarsGame : IPlayableGameElement, IHighScoreG
             if (shield == 0 && Vector2.DistanceSquared(ship, enemy.Position) < 10)
             {
                 Explode(ship, Hull, 24);
+                Sfx.Play(Sfx.Die);
                 enemies.Clear();
                 shots.Clear();
                 geoms.Clear();
@@ -202,6 +208,7 @@ public sealed partial class GeometryWarsGame : IPlayableGameElement, IHighScoreG
             if (distance < 9)
             {
                 multiplier = Math.Min(9, multiplier + 1);
+                Sfx.Play(Sfx.Pickup, 0.6f, 1 + multiplier * 0.06f);
                 geoms.RemoveAt(i);
                 continue;
             }

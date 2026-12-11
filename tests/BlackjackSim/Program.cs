@@ -145,6 +145,7 @@ for (var run = 0; run < 40; run++)
     Check(ok, $"shoe {run + 1} plays to the end cleanly");
     Check(game.Chips >= BlackjackGame.MinBet || game.HandsPlayed > 0, $"shoe {run + 1}: ends broke or with the shoe done");
 }
+Check(Core.Sounds.Audio.PlayCount("card") > 0 && Core.Sounds.Audio.PlayCount("coin") > 0, "dealing plays card sounds and betting plays coins");
 Console.WriteLine($"     autopilot results: min ${outcomes.Min()}, median ${outcomes.OrderBy(x => x).ElementAt(outcomes.Count / 2)}, max ${outcomes.Max()}");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");

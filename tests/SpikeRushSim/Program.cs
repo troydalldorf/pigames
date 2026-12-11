@@ -6,6 +6,7 @@
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using SpikeRush;
 using SpikeRush.Bits;
 
@@ -139,6 +140,7 @@ foreach (var (mode, seed) in runs)
     }
     Check(display.OffScreen == 0, $"{name}: nothing drawn off screen ({display.OffScreen})");
 }
+Check(Audio.PlayCount("jump") > 0 && Audio.PlayCount("crash") > 0, "jumps and crashes make sounds");
 Check(p1Wins > 0 && p2Wins > 0, $"both seats win duels ({p1Wins}-{p2Wins}): player 2's controls work the right way round");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");

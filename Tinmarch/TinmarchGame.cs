@@ -4,6 +4,7 @@ using System.Text.Json;
 using Core;
 using Core.Display;
 using Core.Scores;
+using Core.Sounds;
 using Tinmarch.Bits;
 
 namespace Tinmarch;
@@ -134,12 +135,14 @@ public class TinmarchGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
                     var was = (stickWas.IsDown() ? 1 : 0) - (stickWas.IsUp() ? 1 : 0);
                     if (v != 0 && v != was)
                     {
+                        Sfx.Play(Sfx.Tick, 0.6f);
                         LevelIndex = ((LevelIndex - v) % (Reached + 1) + Reached + 1) % (Reached + 1);
                         StartLevel();
                     }
                 }
                 if (pressed.IsGreenPushed())
                 {
+                    Sfx.Play(Sfx.Select);
                     Now = Phase.Play;
                     phaseTicks = 0;
                     choosing = false;
@@ -157,7 +160,12 @@ public class TinmarchGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
                     }
                     var r = Board.Read(stick, buttons, now);
                     if (r == Board.Result.None) break;
-                    if (r == Board.Result.Pick && Board.Current is { } job) p.SelectJob(job);
+                    if (r == Board.Result.Pick && Board.Current is { } job)
+                    {
+                        p.SelectJob(job);
+                        Sfx.Play(Sfx.Select, 0.7f);
+                    }
+                    else Sfx.Play(Sfx.Back, 0.7f);
                     if (r == Board.Result.End) World.Ended = true;
                     Board.Close();
                     p.ResetInput(stick, buttons);
@@ -224,7 +232,10 @@ public class TinmarchGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
                 var steps = Fast ? FastSpeed : 1;
                 for (var s = 0; s < steps && !World.Over; s++)
                 {
+                    int homeBefore = World.Home, lostBefore = World.Lost;
                     World.Step();
+                    if (World.Home > homeBefore) Sfx.PlayVaried(Sfx.Pickup, 0.8f);
+                    if (World.Lost > lostBefore) Sfx.PlayVaried(Sfx.Hurt, 0.6f);
                     levelTicks++;
                     blockerTicks = World.OnlyBlockersLeft ? blockerTicks + 1 : 0;
                     if (blockerTicks > BlockerGrace || levelTicks >= World.Level.Seconds * TicksPerSecond) World.Ended = true;
@@ -259,6 +270,7 @@ public class TinmarchGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
             SaveReached(progressPath, Reached);
         }
         if (!cleared) Tries--;
+        Sfx.Play(cleared ? Sfx.LevelUp : Sfx.Miss);
         Board.Close();
         Now = Phase.Result;
         phaseTicks = 0;

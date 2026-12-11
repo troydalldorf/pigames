@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing;
 using Core;
 using Core.Effects;
+using Core.Sounds;
 
 namespace Brinepop;
 
@@ -153,6 +154,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
                 var hitByCrab = Crabs.Any(c => !c.Trapped && Touching(player, c.X, c.Y, 4));
                 var hitByUndertow = Whirlpool != null && Touching(player, Whirlpool.X, Whirlpool.Y, 4);
                 if (!hitByCrab && !hitByUndertow) continue;
+                Sfx.Play(Sfx.Hurt);
                 ShatterPlayer(player);
                 player.Respawn();
                 // A lost heart sends the Undertow away and restarts the room's clock; angry crabs stay angry.
@@ -167,6 +169,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
                 foreach (var b in Bubbles) Fizz(b);
                 Bubbles.Clear();
                 AwardSpeedBonus();
+                Sfx.Play(Sfx.Clear);
                 Stage = Phase.Pickup;
                 phaseTicks = 60;
             }
@@ -183,7 +186,11 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
         if (p.Walk != 0) p.Facing = p.Walk;
         var inWall = p.Y < Grotto.Top || p.Y > Grotto.Bottom;
         p.X = Slide(p.X, 1.1f * p.Walk, inWall);
-        if (p.Jump && p.Grounded) p.SpeedY = -3.2f * p.Gravity;
+        if (p.Jump && p.Grounded)
+        {
+            p.SpeedY = -3.2f * p.Gravity;
+            Sfx.Play(Sfx.Jump, 0.8f);
+        }
         p.Jump = false;
         p.Y = Fall(p.X, p.Y, ref p.SpeedY, p.Gravity, Grotto.PlayerFeet, out p.Grounded);
         if (p.TrailTicks > 0)
@@ -194,6 +201,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
         if (p.Blow && p.Cooldown == 0 && Stage == Phase.Playing && !inWall && Bubbles.Count < MaxBubbles)
         {
             Bubbles.Add(new Bubble(p));
+            Sfx.PlayVaried(BrinepopSounds.Blow);
             p.Cooldown = 9;
             p.PuffTicks = 5;
         }
@@ -292,6 +300,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
         if (RoomTicks == HurryAt)
         {
             foreach (var c in Crabs) c.Angry = true;
+            Sfx.Play(Sfx.Alarm);
             hurryBanner = 60;
         }
         if (RoomTicks == HurryAt + UndertowDelay && Whirlpool == null)
@@ -300,6 +309,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
             var corners = new[] { (X: 3f, Y: 3f), (X: 60f, Y: 3f), (X: 3f, Y: 60f), (X: 60f, Y: 60f) };
             var spot = corners.MaxBy(c => Players.Min(p => Math.Abs(p.X - c.X) + Math.Abs(p.Y - c.Y)));
             Whirlpool = new Undertow(spot.X, spot.Y);
+            Sfx.Play(BrinepopSounds.Swirl);
             rings.Add(new Ring(spot.X, spot.Y, 1.2f, 10) { Color = UndertowBlue, AltColor = Color.White });
         }
         if (Whirlpool is not { } w) return;
@@ -335,6 +345,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
                 if (caught != null)
                 {
                     caught.Trapped = true;
+                    Sfx.PlayVaried(BrinepopSounds.Trap);
                     b.Catch = caught;
                     rings.Add(new Ring(b.X, b.Y, 1f, 5) { Color = Foam, AltColor = Color.White });
                 }
@@ -386,6 +397,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
                     p.Grounded = false;
                     b.Flash = 4;
                     p.TrailTicks = 8;
+                    Sfx.PlayVaried(Sfx.Bounce, 0.9f);
                     rings.Add(new Ring(b.X, b.Y, 0.8f, 4) { Color = Foam, AltColor = Color.White });
                     break;
                 }
@@ -410,6 +422,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
     {
         Bubbles.Remove(b);
         var chain = b.Chain!;
+        Sfx.Play(BrinepopSounds.Pop, 1, 1 + 0.08f * Math.Min(chain.Crabs, 8));
         // The bubble's own rim flies apart, pixel by pixel.
         PopRim(b.X, b.Y, b.Floating ? 3 : 2, 0.7f, Foam, 9);
         rings.Add(new Ring(b.X, b.Y, 1.4f, 6) { Color = ColorFx.Dim(Foam, 0.5f), AltColor = Foam });
@@ -422,6 +435,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
             foam.Burst(b.X - 2, b.Y - 1, 5, 3, CrabRed, 6);
             if (chain.Crabs > 1)
             {
+                Sfx.Play(Sfx.Combo, 1, 1 + 0.07f * Math.Min(chain.Crabs - 2, 6));
                 Note(chain.Popper, "X" + (1 << (chain.Crabs - 1)), b.X, b.Y, Gold);
                 shake.Start(4 + 2 * chain.Crabs, chain.Crabs >= 4 ? 2 : 1);
                 Edge(Gold, 6 + 2 * chain.Crabs);
@@ -452,6 +466,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
             if (collector != null)
             {
                 AddScore(pearl.Value);
+                Sfx.Play(Sfx.Coin, 0.8f, 1 + 0.05f * Math.Min(pearl.Value / 100, 8));
                 Note(collector, "+" + pearl.Value, pearl.X, pearl.Y, Color.White);
                 // Gold flies off the pearl into this seat's score readout.
                 var (toX, toY) = ScoreSpot(collector);

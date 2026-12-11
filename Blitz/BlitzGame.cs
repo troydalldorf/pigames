@@ -5,6 +5,7 @@ using Core;
 using Core.Effects;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Blitz;
 
@@ -243,12 +244,14 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
         {
             greenPressedAt = -100;
             bombs.Add(new Bomb { X = planeX + 6, Y = planeY + 4, Vy = 0.8f });
+            Sfx.PlayVaried(BlitzSounds.BombDrop);
         }
         if (Steps - bluePressedAt <= 6 && Megas > 0 && !bombs.Any(b => b.Mega) && planeX >= -4 && planeX <= 57)
         {
             bluePressedAt = -100;
             Megas--;
             bombs.Add(new Bomb { X = planeX + 6, Y = planeY + 4, Vy = 1.0f, Mega = true });
+            Sfx.Play(BlitzSounds.MegaDrop);
         }
 
         UpdateBlimp();
@@ -317,6 +320,7 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
             dust.Burst(b.X - 2, City.GroundY - 2, 5, 2, Color.FromArgb(150, 110, 60), 8);
             debris.Burst(b.X - 1, City.GroundY - 2, 3, 2, Color.FromArgb(255, 160, 40), 5);
             shake.Start(3, 1, sidewaysOnly: true);
+            Sfx.Play(Sfx.Thud, 0.5f);
             if (CanBomb)
             {
                 if (streak >= 3) pops.Add("MISS", b.X, City.GroundY - 10, Color.FromArgb(160, 160, 160), 20);
@@ -341,19 +345,23 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
             flash.Start(3, Color.FromArgb(70, 40, 10));
             shake.Start(14, 2);
             hitStop.Trigger(3);
+            Sfx.Play(Sfx.BigExplosion);
             Award(points, column, "MEGA");
         }
         else
         {
             var points = Demolish(column, City.BombPower);
             shake.Start(5, 1);
+            Sfx.PlayVaried(points > 0 ? Sfx.Explosion : Sfx.Clang, 0.7f);
             Award(points, column, null);
         }
 
+        if (Multiplier > before) Sfx.Play(Sfx.Combo);
         if (Multiplier > before) pops.Add($"X{Multiplier}", column * City.ColumnWidth + 3, City.TopY(column) - 12, Gold, 26);
         if (CanBomb && streak > 0 && streak % 12 == 0 && Megas < MaxMegas)
         {
             Megas++;
+            Sfx.Play(Sfx.PowerUp);
             pops.Add("MEGA+", 32, 20, Color.FromArgb(255, 120, 40), 34);
         }
     }
@@ -384,6 +392,7 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
             {
                 // Fuel tanks go up and take the neighbours with them, a moment later.
                 ChainBlasts++;
+                Sfx.PlayVaried(Sfx.SmallExplosion, 0.7f);
                 chain.Add((column - 1, City.BombPower, Steps + 7));
                 chain.Add((column + 1, City.BombPower, Steps + 7));
                 rings.Add(new Ring(x + 3, y + 2, 1.4f, 14) { Color = Color.FromArgb(255, 150, 30), AltColor = Color.FromArgb(200, 40, 20) });
@@ -466,6 +475,7 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
         if (blimp == null) return;
         debris.Shatter((int)blimp.X, (int)blimp.Y, 9, 3, Art.BlimpPalette['g']);
         rings.Add(new Ring(blimp.X + 4, blimp.Y + 1, 1.5f, 12) { Color = Color.White, AltColor = Color.FromArgb(230, 40, 40) });
+        Sfx.Play(byBomb ? Sfx.Bonus : Sfx.Explosion);
         if (byBomb)
         {
             BlimpsHit++;
@@ -487,6 +497,8 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
     {
         Crashes++;
         Lives--;
+        Sfx.Play(Sfx.Crash);
+        Sfx.Play(Sfx.BigExplosion, 0.7f);
         streak = 0;
         var x = (int)planeX;
         var y = (int)planeY;
@@ -545,7 +557,7 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
                 pilotVy += 0.1f;
                 pilotX += pilotVx;
                 pilotY += pilotVy;
-                if (pilotVy > 0.2f) { Pilot = PilotMode.Chute; pilotTimer = 0; }
+                if (pilotVy > 0.2f) { Pilot = PilotMode.Chute; pilotTimer = 0; Sfx.Play(Sfx.Whoosh, 0.6f); }
                 break;
             case PilotMode.Chute:
                 pilotX = Math.Clamp(pilotX + MathF.Sin(pilotTimer * 0.08f) * 0.25f, 3, 60);
@@ -668,6 +680,7 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
         var passesLeft = (int)((GroundPlaneY - planeY) / Descent);
         altitudeBonus = passesLeft * 25 * Level;
         pops.Add("CITY CLEARED!", 32, 22, Gold, 60);
+        Sfx.Play(Sfx.BigClear);
         flash.Start(2, Color.FromArgb(50, 40, 10));
         if (planeX < -6) { landing = LandingStage.Glide; glideStartY = planeY; }
     }
@@ -694,6 +707,7 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
                 if (t > 0.45f && !gearDown)
                 {
                     gearDown = true;
+                    Sfx.Play(Sfx.Click);
                     shake.Start(2, 1, sidewaysOnly: true);
                 }
                 if (t >= 1)
@@ -703,6 +717,7 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
                     pilotTimer = 0;
                     dust.Burst(planeX + 2, City.GroundY - 2, 9, 2, Color.FromArgb(170, 130, 70), 12, -0.5f);
                     shake.Start(5, 1, sidewaysOnly: true);
+                    Sfx.Play(Sfx.Land);
                     phaseStep = Steps;
                 }
                 break;
@@ -741,14 +756,20 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
         {
             Score += altitudeBonus;
             pops.Add($"HEIGHT +{altitudeBonus}", 32, 30, Color.White, 50);
+            Sfx.Play(Sfx.Score);
         }
         if (InPhase == 60 && missesThisLevel == 0)
         {
             var perfect = 500 * Level;
             Score += perfect;
             pops.Add($"PERFECT +{perfect}", 32, 38, Gold, 50);
+            Sfx.Play(Sfx.Bonus);
         }
-        if (InPhase is 24 or 44 or 64 or 84) Firework();
+        if (InPhase is 24 or 44 or 64 or 84)
+        {
+            Firework();
+            Sfx.PlayVaried(Sfx.Pop, 0.6f);
+        }
 
         var skip = InPhase > 40 && Steps - greenPressedAt <= 2;
         if ((InPhase >= 110 || skip) && Pilot is not (PilotMode.Boarding or PilotMode.Hidden))
@@ -781,11 +802,16 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
     {
         propSpin += Math.Min(1, 0.1f + InPhase * 0.04f);
         if (InPhase < 12) return;
+        if (InPhase == 12) Sfx.Play(BlitzSounds.Takeoff);
         speed = Math.Min(2.2f, speed + 0.08f);
         planeX += speed;
         if (speed > 1.1f) planeY = Math.Max(CruiseY, planeY - (speed - 1f) * 0.6f);
         if (planeY < GroundPlaneY - 2) gearDown = false;
         if (speed < 1f && Steps % 3 == 0) dust.Add(planeX + 3, City.GroundY - 1, -0.5f, -0.3f, Color.FromArgb(150, 110, 60), 12);
-        if (planeX >= 64) NextLevel();
+        if (planeX >= 64)
+        {
+            Sfx.Play(Sfx.LevelUp);
+            NextLevel();
+        }
     }
 }

@@ -1,4 +1,5 @@
 using Core;
+using Core.Sounds;
 using Scaffold;
 using static Core.JoystickDirection;
 
@@ -23,6 +24,7 @@ escape.Frames(22, Right);
 escape.Frames(55);
 Check(escape.Game.State == GameOverState.Player1Wins && escape.Game.FinalScore == 0,
     "the climber can climb from start to the flag and win the duel");
+Check(Audio.PlayCount("scaffold rung") > 0 && Audio.PlayCount("level up") >= 1, "climbing and clearing the stage make sounds");
 
 var defend = new Cabinet(versus: true);
 defend.Frames(91);

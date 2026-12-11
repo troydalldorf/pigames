@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Core;
+using Core.Sounds;
 using static Fingerboard.Table;
 
 namespace Fingerboard;
@@ -237,7 +238,12 @@ public partial class FingerboardGame : IDuoPlayableGameElement, IOwnButtonLights
         var hits = new List<Hit>();
         var pots = new List<Pot>();
         for (var i = 0; i < SubSteps; i++) Table.Step(discs, hits, pots);
-        foreach (var h in hits) HitSparks(h);
+        var knocks = 0;
+        foreach (var h in hits)
+        {
+            HitSparks(h);
+            if (knocks++ < 2) Sfx.PlayVaried(FingerboardSounds.Clack, Math.Clamp((float)(h.Speed / 120), 0.25f, 1f));
+        }
         foreach (var p in pots) Potted(discs[p.Id], p.Pocket);
         foreach (var b in discs)
         {
@@ -314,6 +320,7 @@ public partial class FingerboardGame : IDuoPlayableGameElement, IOwnButtonLights
                 otT = 30 * 60;
                 Stats.Overtimes++;
                 Say("OVERTIME", Palette.Hot, 0, 90);
+                Sfx.Play(Sfx.Warning, 0.6f);
             }
             else EndRound();
         }
@@ -330,9 +337,15 @@ public partial class FingerboardGame : IDuoPlayableGameElement, IOwnButtonLights
     private void PickStep(Pad pad, Pad press)
     {
         var d = (pad.TurnRight || pad.Right ? 1 : 0) - (pad.TurnLeft || pad.Left ? 1 : 0);
-        if (d != 0 && pickHeld == 0) pick = Math.Clamp(pick + d, 0, 2);
+        if (d != 0 && pickHeld == 0)
+        {
+            var was = pick;
+            pick = Math.Clamp(pick + d, 0, 2);
+            if (pick != was) Sfx.Play(Sfx.Tick, 0.6f);
+        }
         pickHeld = d;
         if (!press.Green) return;
+        Sfx.Play(Sfx.Select);
         Level = pick + 1;
         roundN = 0;
         NewRound();
@@ -475,6 +488,8 @@ public partial class FingerboardGame : IDuoPlayableGameElement, IOwnButtonLights
                 Stats.Timeouts++;
                 PassTurn();
             }
+            else if (!computer[s] && P.St == StrikerState.Home && P.Charge < 0 && clock <= 5 * StepsPerSecond && clock % StepsPerSecond == 0)
+                Sfx.Play(clock / StepsPerSecond % 2 == 0 ? Sfx.TickTock : Sfx.Tock, 0.7f);
             return;
         }
         if (P.St != StrikerState.Home || AnyMoving(discs) || discs.Any(b => b.Fall > 0) || respawn.Count > 0) return;
@@ -531,6 +546,7 @@ public partial class FingerboardGame : IDuoPlayableGameElement, IOwnButtonLights
     {
         int o = turn, s = 1 - o;
         discs[o].In = false;
+        Sfx.Play(Sfx.Swish, 0.6f);
         players[o].Charge = -1;
         turn = s;
         flicked = false;
@@ -670,6 +686,7 @@ public partial class FingerboardGame : IDuoPlayableGameElement, IOwnButtonLights
         P.T = 0;
         P.Charge = -1;
         P.Flick = ++flickN;
+        Sfx.Play(FingerboardSounds.Flick, 0.6f + 0.4f * (float)pow, computer[s] ? 0.9f : 1);
         S.Flick = P.Flick;
         Stats.Flicks[s]++;
         if (Tricks)
@@ -694,9 +711,12 @@ public partial class FingerboardGame : IDuoPlayableGameElement, IOwnButtonLights
         fx.Add(new Fx(FxKind.Ring, qx, qy, 18, c));
         fx.Add(new Fx(FxKind.Ripple, 0, 0, 26, c) { From = p });
         if (Turns) turnPots.Add((b.Kind, b.By));
+        if (b.Kind != Kind.Striker) Sfx.Play(FingerboardSounds.Pocket);
         if (b.Kind == Kind.Striker)
         {
             foul = true;
+            Sfx.Play(FingerboardSounds.Pocket);
+            Sfx.Play(Sfx.Error, 0.6f);
             fx.Add(new Fx(FxKind.Ring, qx, qy, 24, Palette.Bad));
             return;
         }
@@ -725,6 +745,7 @@ public partial class FingerboardGame : IDuoPlayableGameElement, IOwnButtonLights
         if (owner < 0) return;
         score[owner] += v;
         Stats.Pots[owner]++;
+        Sfx.Play(b.Kind == Kind.Queen ? Sfx.PowerUp : v > 1 ? Sfx.Combo : Sfx.Coin, 0.7f);
         if (b.Kind == Kind.Queen)
         {
             Stats.Queens[owner]++;
@@ -769,6 +790,7 @@ public partial class FingerboardGame : IDuoPlayableGameElement, IOwnButtonLights
             t = 0;
             fx.Add(new Fx(FxKind.Flash, 0, 0, 22, Palette.Go));
             Say("CLEAR", Palette.Go, 0, 600);
+            Sfx.Play(Sfx.Clear);
             return;
         }
         if (left <= 0) Fail("MISS");
@@ -779,6 +801,7 @@ public partial class FingerboardGame : IDuoPlayableGameElement, IOwnButtonLights
         Phase = Phase.Fail;
         t = 0;
         Stats.Fails++;
+        Sfx.Play(Sfx.Miss);
         Say(text, Palette.Bad, 0, 110);
     }
 }

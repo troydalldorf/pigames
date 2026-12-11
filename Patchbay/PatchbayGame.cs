@@ -3,6 +3,7 @@ using System.Drawing;
 using Core;
 using Core.Effects;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Patchbay;
 
@@ -342,6 +343,8 @@ public sealed partial class PatchbayGame : IDuoPlayableGameElement, IHighScoreGa
                     if (Phase != PatchbayPhase.Play) break;
                     SeatStep(p);
                 }
+                if (Phase == PatchbayPhase.Play && mode == PatchbayMode.Solo && run == PatchbayRun.Surge && surgeLeft is > 0 and <= 10 * StepsPerSecond && surgeLeft % StepsPerSecond == 0)
+                    Sfx.Play((surgeLeft / StepsPerSecond) % 2 == 0 ? Sfx.TickTock : Sfx.Tock);
                 if (Phase == PatchbayPhase.Play && mode == PatchbayMode.Solo && run == PatchbayRun.Surge && --surgeLeft <= 0)
                 {
                     surgeLeft = 0;
@@ -488,6 +491,7 @@ public sealed partial class PatchbayGame : IDuoPlayableGameElement, IHighScoreGa
                 closedAt[Table(p)][on] = -1;
                 for (var q = 1; q <= 2; q++)
                     if (seats[q].Drawing == on && Table(q) == Table(p)) seats[q].Drawing = -1;
+                Sfx.Play(Sfx.Back);
                 PulledEffect(p, on);
                 AfterChange(p);
             }
@@ -523,6 +527,7 @@ public sealed partial class PatchbayGame : IDuoPlayableGameElement, IHighScoreGa
             return;
         }
         seat.Drawing = wire;
+        Sfx.Play(Sfx.Click);
         closedAt[Table(p)][wire] = w.Closed(wire) ? closedAt[Table(p)][wire] : -1;
         PickedEffect(p, wire, cell);
     }
@@ -540,6 +545,7 @@ public sealed partial class PatchbayGame : IDuoPlayableGameElement, IHighScoreGa
         if (seat.Drawing < 0)
         {
             (seat.X, seat.Y) = (nx, ny);
+            Sfx.Play(Sfx.Tick, 0.5f);
             return;
         }
         var wire = seat.Drawing;
@@ -551,10 +557,12 @@ public sealed partial class PatchbayGame : IDuoPlayableGameElement, IHighScoreGa
             return;
         }
         (seat.X, seat.Y) = (nx, ny);
+        if (res != StepResult.Closed) Sfx.Play(Sfx.Tick, 0.6f, res == StepResult.Backed ? 0.8f : 1.15f);
         if (res == StepResult.Backed && !w.Closed(wire)) closedAt[Table(p)][wire] = -1;
         if (res == StepResult.Cut)
         {
             closedAt[Table(p)][cut] = -1;
+            Sfx.Play(Sfx.Hit, 0.8f);
             CutEffect(p, cut, cell);
             var rival = seats[3 - p];
             // A rival drawing the wire that was cut loses their grip on it.
@@ -564,12 +572,17 @@ public sealed partial class PatchbayGame : IDuoPlayableGameElement, IHighScoreGa
         {
             closedAt[Table(p)][wire] = step;
             if (mode == PatchbayMode.Claim) w.Claim(wire, p);
+            Sfx.Play(Sfx.Match);
             ClosedEffect(p, wire, cell);
         }
         AfterChange(p);
     }
 
-    private void Bump(int p) => seats[p].BumpUntil = step + 6;
+    private void Bump(int p)
+    {
+        seats[p].BumpUntil = step + 6;
+        Sfx.Play(Sfx.Error, 0.5f);
+    }
 
     private void Hint()
     {
@@ -587,6 +600,7 @@ public sealed partial class PatchbayGame : IDuoPlayableGameElement, IHighScoreGa
         closedAt[1][wire] = step;
         hints++;
         if (run == PatchbayRun.Surge) surgeLeft = Math.Max(1, surgeLeft - SurgeHintSeconds * StepsPerSecond);
+        Sfx.Play(Sfx.Pickup);
         HintEffect(wire);
         AfterChange(1);
     }
@@ -603,6 +617,7 @@ public sealed partial class PatchbayGame : IDuoPlayableGameElement, IHighScoreGa
                 roundWinner = p;
                 wins[p]++;
                 seats[1].Drawing = seats[2].Drawing = -1;
+                Sfx.Play(Sfx.LevelUp);
                 SolvedEffect(p);
                 Enter(PatchbayPhase.Solved);
                 break;
@@ -630,6 +645,7 @@ public sealed partial class PatchbayGame : IDuoPlayableGameElement, IHighScoreGa
         score += lastPoints;
         boardsSolved++;
         seats[1].Drawing = -1;
+        Sfx.Play(Sfx.LevelUp);
         SolvedEffect(1);
         Enter(PatchbayPhase.Solved);
     }

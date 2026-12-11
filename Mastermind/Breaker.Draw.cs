@@ -1,3 +1,4 @@
+using Core.Sounds;
 using System.Drawing;
 using Core.Display;
 using Core.Effects;
@@ -59,6 +60,7 @@ internal sealed partial class Breaker
             if (row.ClueAt(k) != step) continue;
             var kind = V.Clues == ClueStyle.Spot ? row.Spot[k] : row.PinKind(k);
             if (kind == MmRules.Miss) continue;
+            Sfx.Play(Sfx.Tick, 0.9f, kind == MmRules.Exact ? 1.6f : 1.1f);
             var (x, y) = PinAt(Rows.Count - 1, k);
             Fx.Burst(x - 1, y - 1, 3, 2, kind == MmRules.Exact ? ExactPin : NearPin, kind == MmRules.Exact ? 4 : 2);
         }

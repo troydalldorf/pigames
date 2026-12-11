@@ -9,6 +9,7 @@ using System.Drawing;
 using Chess;
 using Chess.Rules;
 using Core;
+using Core.Sounds;
 using Core.Display;
 
 var failures = 0;
@@ -293,6 +294,9 @@ foreach (var (mode, strength, seed) in runs)
     }
 }
 Check(rushComputerWins * 3 >= rushComputerGames * 2, $"the Rush computer beats a random player ({rushComputerWins} of {rushComputerGames})");
+
+Check(Audio.PlayCount("place") > 0 && Audio.PlayCount("tick") > 0, "chess plays piece and cursor sounds");
+Check(Audio.PlayCount("hit") > 0, "chess plays a capture sound");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

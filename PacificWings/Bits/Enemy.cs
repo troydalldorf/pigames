@@ -1,3 +1,4 @@
+using Core.Sounds;
 using System.Drawing;
 using Core.Display;
 using Core.Display.Sprites;
@@ -62,6 +63,7 @@ internal sealed class Enemy
         float length = Math.Max(1, MathF.Sqrt(dx * dx + dy * dy));
         float speed = Airborne ? 0.94f : 1.12f;
         fire.Add(new Bullet(X, Y, dx / length * speed, dy / length * speed));
+        Sfx.PlayVaried(Sfx.EnemyShot, 0.3f);
         if (Kind == EnemyKind.Flagship)
         {
             fire.Add(new Bullet(X - 3, Y + 3, -0.38f, 1.15f));

@@ -9,6 +9,7 @@ using System.Drawing;
 using System.IO.Compression;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using Kartwheel;
 using Kartwheel.Bits;
 
@@ -346,6 +347,7 @@ Console.WriteLine($"     drawing a frame on this machine: median {drawMs[drawMs.
 foreach (var (n, b) in allBestLaps.DistinctBy(x => x.Item1)) Console.WriteLine($"     best computer lap: {n,-14} {b:0.0}s");
 
 try { Directory.Delete(home, true); } catch { }
+Check(Audio.PlayCount("beat") > 0 && Audio.PlayCount("go") > 0 && Audio.PlayCount("coin") > 0, $"races sound the lights and laps (beat {Audio.PlayCount("beat")}, go {Audio.PlayCount("go")}, lap {Audio.PlayCount("coin")})");
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 

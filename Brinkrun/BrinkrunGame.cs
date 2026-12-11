@@ -3,6 +3,7 @@ using Brinkrun.Bits;
 using Core;
 using Core.Display;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Brinkrun;
 
@@ -45,7 +46,7 @@ public sealed class BrinkrunGame : IDuoPlayableGameElement, IHighScoreGame, IOwn
         public bool WasLeft, WasRight, WasUp, WasDown, WasGreen, WasBlue, WasRed, GreenTap;
         public int Card = CardTicks, Tally;
         public (bool Red, bool Green) LightsShown = (true, true);
-        public int LightsAt = -100;
+        public int LightsAt = -100, SparkAt = -100;
         /// <summary>Plays for this seat when nobody is there (the sim, or a demo).</summary>
         public bool Auto;
     }
@@ -161,6 +162,7 @@ public sealed class BrinkrunGame : IDuoPlayableGameElement, IHighScoreGame, IOwn
             if (p.Tally > 0 && --p.Tally == 0) p.Card = CardTicks;
             foreach (var e in p.Run.Events)
             {
+                PlayEvent(p, e);
                 if (e == RunEvent.Gate) p.Tally = Race ? 0 : TallyTicks;
                 if (e == RunEvent.Gate && Race) p.Card = CardTicks;
                 if (e == RunEvent.Flare && Race) players[1 - i].Scene.Brownout = BrownoutTicks;
@@ -174,6 +176,33 @@ public sealed class BrinkrunGame : IDuoPlayableGameElement, IHighScoreGame, IOwn
             if (winner >= 0) overAt = tick;
         }
         else if (players[0].Run.Out) overAt = tick;
+    }
+
+    private void PlayEvent(Player p, RunEvent e)
+    {
+        switch (e)
+        {
+            case RunEvent.Lane: Sfx.PlayVaried(Sfx.Step, 0.7f); break;
+            case RunEvent.Jump: Sfx.Play(Sfx.Jump, 0.8f); break;
+            case RunEvent.Slide: Sfx.Play(Sfx.Skid, 0.6f, 1.2f); break;
+            case RunEvent.Spark:
+                if (tick - p.SparkAt < 6) break;
+                p.SparkAt = tick;
+                Sfx.Play(Sfx.Pickup, 0.6f, 1 + 0.05f * Math.Min(p.Run.Combo, 8));
+                break;
+            case RunEvent.Gem: Sfx.Play(Sfx.Coin, 0.8f); break;
+            case RunEvent.Perfect: Sfx.Play(Sfx.Combo, 1, 1 + 0.08f * Math.Min(p.Run.Combo, 5)); break;
+            case RunEvent.Turn: Sfx.Play(Sfx.Whoosh, 0.7f); break;
+            case RunEvent.Stumble: Sfx.Play(Sfx.Hit); break;
+            case RunEvent.Crash: Sfx.Play(Sfx.Crash, 0.8f); break;
+            case RunEvent.Smash: Sfx.Play(Sfx.Break); break;
+            case RunEvent.Gate: Sfx.Play(Sfx.LevelUp); break;
+            case RunEvent.OneUp: Sfx.Play(Sfx.ExtraLife); break;
+            case RunEvent.Flare: Sfx.Play(Sfx.PowerUp); break;
+            case RunEvent.Bolt: Sfx.Play(Sfx.Zap, 0.8f); break;
+            case RunEvent.Respawn: Sfx.Play(Sfx.Spawn, 0.7f); break;
+            case RunEvent.Out: Sfx.Play(Sfx.Die); break;
+        }
     }
 
     private void ClearTaps()

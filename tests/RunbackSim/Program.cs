@@ -6,6 +6,7 @@
 // loses a checker, draws off the screen, stalls or ends wrongly. RB_SNAP=<folder> saves frames.
 using System.Drawing;
 using Core;
+using Core.Sounds;
 using Core.Display;
 using Runback;
 
@@ -191,6 +192,8 @@ for (var run = 0; run < runs; run++)
 }
 Check(totals.Hot > 0 && totals.Rerolls > 0, $"hot points are landed on and re-rolls used ({totals.Hot} landings, {totals.Rerolls} re-rolls)");
 Check(totals.Auto > 0, $"the shot clock plays for a player who runs out of time ({totals.Auto} moves)");
+
+Check(Audio.PlayCount("runback dice") > 0 && Audio.PlayCount("place") > 0, "runback plays dice and checker sounds");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

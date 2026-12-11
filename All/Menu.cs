@@ -5,6 +5,8 @@ using Core;
 using Core.Display;
 using Core.Fonts;
 using Core.Runner;
+using Core.Settings;
+using Core.Sounds;
 
 namespace All;
 
@@ -18,13 +20,17 @@ namespace All;
 /// When a new build is staged (see <see cref="StagedUpdates"/>) the menu offers it: Green installs
 /// it and restarts the arcade, Red puts it off until the next game ends. Left untouched for ten
 /// minutes, with nobody at the cabinet, the menu installs it by itself.
+/// Shelves the menu fills itself: NEW (the seven games that joined the arcade most recently), TOP
+/// PLAYS (the most-started games) and SYSTEM, whose one tile opens
+/// the <see cref="SettingsScreen"/>. Left alone long enough, the panel dims until someone comes
+/// back. Every move makes a sound.
 /// </summary>
 public class Menu : IPlayableGameElement, IOwnButtonLights
 {
     // Seconds.
     public const double LaunchZoom = 0.35, LaunchHold = 0.9, LaunchEnd = 1.4, ReturnTime = 0.3;
     public const double AttractAfter = 45, AttractStep = 2.4;
-    public const double InstallDelay = 0.8, AutoInstallAfter = 600, FailedShown = 4;
+    public const double InstallDelay = 0.8, AutoInstallAfter = 600, FailedShown = 4, SettingsTimeout = 60;
     private const double RepeatDelay = 0.35, RepeatInterval = 0.12;
     // Green must read pressed this many frames in a row, so one glitched read can't start a game.
     private const int GreenConfirmReads = 2;
@@ -34,7 +40,7 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
     private static readonly Color TileGround = Color.FromArgb(8, 7, 13);
     private static readonly Color ChipIdle = Color.FromArgb(61, 58, 74), ChipIdleText = Color.FromArgb(138, 134, 160);
 
-    private enum Phase { Browse, Armed, Launching, Returning, Offer, Installing }
+    private enum Phase { Browse, Armed, Launching, Returning, Offer, Installing, Settings }
     private static readonly Color Yes = Color.FromArgb(70, 220, 110), Later = Color.FromArgb(235, 80, 80);
 
     private readonly List<GameEntry>[] shelves;
@@ -47,6 +53,11 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
     private readonly PixelCanvas icon = new(24, 24);
     private readonly List<Spark> sparks = new();
     private readonly int[] dissolveOrder;
+    private readonly ArcadeSettings settings;
+    private readonly Action<string>? shell;
+    private SettingsScreen? settingsScreen;
+    private int? brightnessShown;
+    private bool greenHeld;
 
     private int shelf;
     private Phase phase = Phase.Browse;
@@ -79,19 +90,27 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
         : this(games,
             (game, mode) => runner.Run(mode.Create, mode.DisplayInterval, name: $"{game.Name} {mode.Label}",
                 play: mode.Play, title: game.Name),
-            StopwatchClock(), new MenuMemory(MenuMemory.DefaultPath), new StagedUpdates(games.Select(g => g.Name).ToList()))
+            StopwatchClock(), new MenuMemory(MenuMemory.DefaultPath), new StagedUpdates(games.Select(g => g.Name).ToList()),
+            ArcadeSettings.Current)
     {
     }
 
+    /// <param name="settings">The cabinet's settings; null keeps defaults for this run only (the sim).</param>
+    /// <param name="shell">Runs the settings screen's power-off command; null runs it for real.</param>
     public Menu(IReadOnlyList<GameEntry> games, Action<GameEntry, GameMode> launch, Func<double> clock, MenuMemory memory,
-        IUpdateSource? updates = null)
+        IUpdateSource? updates = null, ArcadeSettings? settings = null, Action<string>? shell = null)
     {
         this.launch = launch;
         this.clock = clock;
         this.memory = memory;
         this.updates = updates;
+        this.settings = settings ?? ArcadeSettings.Load(null);
+        this.shell = shell;
         shelves = Catalog.Shelves.Select(s => games.Where(g => g.Shelf == s.Id).ToList()).ToArray();
+        shelves[(int)Shelf.System].Add(new GameEntry(Catalog.SettingsName, Shelf.System,
+            new[] { new GameMode("OPEN", () => throw new InvalidOperationException("Settings isn't a game")) }));
         cursor = new int[shelves.Length];
+        memory.NoteGames(games.Select(g => g.Name), GameDates.Added, DateTimeOffset.Now);
         RebuildRecent(games);
         shelf = shelves[(int)Shelf.Recent].Count > 0 ? (int)Shelf.Recent : (int)Shelf.Shooters;
         lastTime = lastInput = clock();
@@ -115,6 +134,12 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
     public bool IsOffering => phase == Phase.Offer;
     public bool IsInstalling => phase == Phase.Installing;
     public bool ShowsUpdateFailed => clock() < failedUntil;
+    public bool InSettings => phase == Phase.Settings;
+    public SettingsScreen? Settings => settingsScreen;
+    /// <summary>The brightness the menu last gave the panel, in percent.</summary>
+    public int? BrightnessShown => brightnessShown;
+    /// <summary>True while the panel is dimmed because nobody's been at the cabinet.</summary>
+    public bool IsDimmed => attract && settings.DimAfterMinutes > 0 && clock() - lastInput >= settings.DimAfterMinutes * 60;
     public IReadOnlyList<GameEntry> ShelfGames(Shelf s) => shelves[(int)s];
     public PixelCanvas Frame => frame;
 
@@ -124,10 +149,17 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
 
     private void RebuildRecent(IEnumerable<GameEntry>? all = null)
     {
-        var known = (all ?? shelves.Skip(1).SelectMany(s => s)).ToDictionary(g => g.Name);
+        var known = (all ?? shelves.Where((_, i) => !Catalog.IsMenuShelf((Shelf)i)).SelectMany(s => s)).ToDictionary(g => g.Name);
         var recent = shelves[(int)Shelf.Recent];
         recent.Clear();
         recent.AddRange(memory.Recent.Where(known.ContainsKey).Select(n => known[n]));
+        var fresh = shelves[(int)Shelf.New];
+        fresh.Clear();
+        // Newest of the games still in the catalog (a removed game's date stays in the file, unused).
+        fresh.AddRange(memory.Newest(int.MaxValue).Where(known.ContainsKey).Take(Catalog.NewCount).Select(n => known[n]));
+        var top = shelves[(int)Shelf.MostPlayed];
+        top.Clear();
+        top.AddRange(memory.MostPlayed.Where(known.ContainsKey).Select(n => known[n]));
     }
 
     // ---- Input
@@ -149,6 +181,11 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
         }
 
         var buttons = console.ReadButtons();
+        if (phase == Phase.Settings)
+        {
+            SettingsInput(console, buttons, now);
+            return;
+        }
         if (buttons.IsGreenPushed())
         {
             greenReads++;
@@ -168,6 +205,36 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
         if (phase == Phase.Offer) Light(console, red: true, green: (int)(now * 3) % 3 != 0);
         else if (phase == Phase.Browse) Light(console, red: false, green: !attract || (int)(now * 2) % 2 == 0);
         else Light(console, red: phase == Phase.Armed, green: phase == Phase.Armed);
+    }
+
+    private void SettingsInput(IPlayerConsole console, Buttons buttons, double now)
+    {
+        var screen = settingsScreen!;
+        // Green counts only after GreenConfirmReads reads in a row, as on the shelves, so one
+        // glitched read can't change a setting.
+        var green = buttons.IsGreenPushed();
+        greenReads = green ? greenReads + 1 : 0;
+        var confirmed = greenReads >= GreenConfirmReads;
+        if (confirmed && !greenHeld && greenArmed)
+        {
+            lastInput = now;
+            screen.GreenPressed(now);
+        }
+        if (!green) greenArmed = true;
+        greenHeld = confirmed;
+        if (confirmed) lastInput = now;
+        screen.Hold(confirmed && greenArmed, now);
+        if (!green) Stick(console.ReadJoystick(), now);
+        var red = buttons.IsRedPushed();
+        if (red && !redDown && !screen.PoweringOff)
+        {
+            Sfx.Play(Sfx.Arcade.Cancel);
+            phase = Phase.Browse;
+            settingsScreen = null;
+            lastInput = now;
+        }
+        redDown = red;
+        Light(console, red: !screen.PoweringOff, green: !screen.PoweringOff && (screen.HoldProgress(now) == 0 || (int)(now * 8) % 2 == 0));
     }
 
     /// <summary>Notes the input. Returns false if it only woke the menu from attract mode.</summary>
@@ -219,6 +286,12 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
             return;
         }
 
+        if (phase == Phase.Settings)
+        {
+            settingsScreen!.Move(direction, now);
+            return;
+        }
+
         if (phase == Phase.Armed)
         {
             if (direction is JoystickDirection.Left or JoystickDirection.Right)
@@ -226,10 +299,12 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
                 var g = Selected;
                 var m = memory.ModeFor(g.Name, g.Modes.Count);
                 memory.PickedMode(g.Name, Wrap(m + (direction == JoystickDirection.Left ? -1 : 1), g.Modes.Count));
+                Sfx.Play(Sfx.Arcade.ModeChange, pitch: direction == JoystickDirection.Left ? 0.9f : 1.1f);
             }
             else
             {
                 phase = Phase.Browse;
+                Sfx.Play(Sfx.Arcade.Cancel);
             }
             return;
         }
@@ -249,15 +324,28 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
         {
             phase = Phase.Installing;
             phaseStart = now;
+            Sfx.Play(Sfx.Select);
             return;
         }
         var g = Selected;
+        if (g.Name == Catalog.SettingsName && g.Shelf == Shelf.System)
+        {
+            phase = Phase.Settings;
+            phaseStart = now;
+            settingsScreen = new SettingsScreen(settings, shell, memory.Plays.Values.Sum());
+            greenArmed = false; // The Green that opened it mustn't also act on the first row.
+            greenHeld = true;
+            Sfx.Play(Sfx.Select);
+            return;
+        }
         if (phase == Phase.Browse && g.Modes.Count > 1)
         {
             phase = Phase.Armed;
             phaseStart = now;
+            Sfx.Play(Sfx.Arcade.Arm);
             return;
         }
+        Sfx.Play(Sfx.Arcade.Launch);
         launching = g;
         launchingMode = memory.ModeFor(g.Name, g.Modes.Count);
         phase = Phase.Launching;
@@ -266,11 +354,16 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
 
     private void Red()
     {
-        if (phase == Phase.Armed) phase = Phase.Browse;
+        if (phase == Phase.Armed)
+        {
+            phase = Phase.Browse;
+            Sfx.Play(Sfx.Arcade.Cancel);
+        }
         if (phase == Phase.Offer)
         {
             putOff = offer?.Id;
             phase = Phase.Browse;
+            Sfx.Play(Sfx.Back);
         }
     }
 
@@ -289,6 +382,7 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
     private void Move(int d)
     {
         if (Games.Count == 0) return;
+        if (!attract) Sfx.Play(Sfx.Arcade.MenuMove, pitch: d < 0 ? 0.92f : 1f);
         cursor[shelf] = Wrap(cursor[shelf] + d, Games.Count);
         carX = d * Spacing;
         nameBounce = 1;
@@ -297,8 +391,10 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
 
     private void ChangeShelf(int d)
     {
+        // The tour skips the shelves the menu fills itself: it shows off games, not settings.
         do shelf = Wrap(shelf + d, shelves.Length);
-        while (shelves[shelf].Count == 0);
+        while (shelves[shelf].Count == 0 || (attract && Catalog.IsMenuShelf((Shelf)shelf)));
+        if (!attract) Sfx.Play(Sfx.Arcade.ShelfChange, pitch: d < 0 ? 1.12f : 1f);
         slideY = d * 40;
         nameBounce = 1;
         carX = 0;
@@ -313,7 +409,16 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
         RebuildRecent();
         if (shelf == (int)Shelf.Recent) cursor[shelf] = 0; // The game just played is first now.
 
+        var started = clock();
         launch(game, game.Modes[mode]);
+        memory.PlayedFor(game.Name, clock() - started);
+        RebuildRecent();
+        // Top Plays re-sorts as counts change: keep the cursor on the game just played.
+        if (shelf == (int)Shelf.MostPlayed)
+        {
+            var at = shelves[shelf].IndexOf(game);
+            cursor[shelf] = at >= 0 ? at : Wrap(cursor[shelf], Math.Max(1, shelves[shelf].Count));
+        }
 
         // Back from the game: ignore anything still held until it's released, and don't let the
         // time spent playing count as menu time.
@@ -383,6 +488,7 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
             }
             else if (phase == Phase.Browse && pending.Id != putOff)
             {
+                Sfx.Play(Sfx.Arcade.Offer);
                 offer = pending;
                 attract = false;
                 phase = Phase.Offer;
@@ -390,6 +496,13 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
                 greenArmed = false; // A Green already on its way down to start a game doesn't install.
                 greenReads = 0;
             }
+        }
+
+        // Settings left open go back to the shelves, so the cabinet can still idle, dim and update.
+        if (phase == Phase.Settings && !settingsScreen!.PoweringOff && now - lastInput >= SettingsTimeout)
+        {
+            phase = Phase.Browse;
+            settingsScreen = null;
         }
 
         if (phase == Phase.Browse && !attract && now - lastInput >= AttractAfter)
@@ -433,8 +546,15 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
             case Phase.Installing:
                 DrawInstalling(t - phaseStart);
                 break;
+            case Phase.Settings:
+                Backdrops.Draw(frame, Info.Id, t);
+                frame.ResetState();
+                frame.R(0, 0, 64, 64, Color.FromArgb(10, 9, 16)); // A plain ground keeps the rows readable.
+                settingsScreen!.Draw(frame, t, Info.Colour);
+                break;
         }
         frame.CopyTo(display);
+        ShowBrightness(display);
     }
 
     private void DrawBrowse(double t)
@@ -493,6 +613,15 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
             frame.S(s.X, s.Y, col);
         }
         frame.Dim = 1;
+    }
+
+    /// <summary>Sets the panel's brightness from the settings, or dims it while nobody's at the cabinet.</summary>
+    private void ShowBrightness(IDisplay display)
+    {
+        var want = IsDimmed ? ArcadeSettings.DimmedBrightness : settings.Brightness;
+        if (brightnessShown == want) return;
+        brightnessShown = want;
+        if (display is IAdjustableBrightness panel) panel.BrightnessPercent = want;
     }
 
     private void Tile(int x, int y, GameEntry game, double t, float dim, bool centre, Color col)

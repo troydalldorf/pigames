@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Core;
 using Core.Scores;
+using Core.Sounds;
 using Kartwheel.Bits;
 
 namespace Kartwheel;
@@ -227,21 +228,30 @@ public partial class KartwheelGame : IDuoPlayableGameElement, IHighScoreGame, IO
         {
             case KartwheelMode.GrandPrix:
                 if (turn != 0) { cup = 1 - cup; changed = true; }
-                if (flip != 0) speed = Math.Clamp(speed + flip, 0, 2);
+                if (flip != 0)
+                {
+                    var was = speed;
+                    speed = Math.Clamp(speed + flip, 0, 2);
+                    if (speed != was) Sfx.Play(Sfx.Tick);
+                }
                 break;
             case KartwheelMode.TimeTrial:
                 if (turn != 0) { pick = (pick + turn + 8) % 8; changed = true; }
                 break;
             case KartwheelMode.Versus:
                 if (turn != 0) { pick = (pick + turn + 11) % 11; changed = true; }
-                if (flip != 0) bots = !bots;
+                if (flip != 0) { bots = !bots; Sfx.Play(Sfx.Tick); }
                 break;
             case KartwheelMode.Battle:
-                if (turn != 0 || flip != 0) bots = !bots;
+                if (turn != 0 || flip != 0) { bots = !bots; Sfx.Play(Sfx.Tick); }
                 break;
         }
-        if (changed) NewPreview();
-        if (seats.Any(s => (s.Pressed & Buttons.Green) != 0) && phaseTicks > 20) StartRaces();
+        if (changed) { NewPreview(); Sfx.Play(Sfx.Swish); }
+        if (seats.Any(s => (s.Pressed & Buttons.Green) != 0) && phaseTicks > 20)
+        {
+            Sfx.Play(Sfx.Select);
+            StartRaces();
+        }
     }
 
     private TrackDef SelectedTrack => mode switch
@@ -336,6 +346,7 @@ public partial class KartwheelGame : IDuoPlayableGameElement, IHighScoreGame, IO
 
     private void Continue()
     {
+        Sfx.Play(Sfx.Select);
         phaseTicks = 0;
         if (Phase == KartPhase.Final)
         {

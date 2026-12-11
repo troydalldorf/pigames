@@ -3,6 +3,7 @@ using Core.Fonts;
 using Speed.Bits;
 using System.Drawing;
 using Core.Display;
+using Core.Sounds;
 
 namespace Speed;
 
@@ -45,6 +46,7 @@ public class SpeedGame : IDuoPlayableGameElement, IClockTimed
         else if (!player.IsTurn && buttons.IsBluePushed())
         {
             player.ScoreMiss();
+            Sfx.Play(Sfx.Error, 0.6f);
         }
 
         if (buttons.IsGreenPushed())
@@ -58,6 +60,7 @@ public class SpeedGame : IDuoPlayableGameElement, IClockTimed
         if (player.HasCards) 
         {
             player.NextCard();
+            Sfx.PlayVaried(Sfx.Card);
             player.IsTurn = false;
             otherPlayer.IsTurn = true;
             timeout = DateTime.Now.AddSeconds(TimeoutSeconds);
@@ -96,6 +99,7 @@ public class SpeedGame : IDuoPlayableGameElement, IClockTimed
         {
             matched = true;
             player.ScoreMatch();
+            Sfx.Play(Sfx.Match);
         }
     }
 }

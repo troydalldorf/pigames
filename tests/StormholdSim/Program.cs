@@ -4,6 +4,7 @@ using System.Drawing;
 using Core;
 using Core.Display;
 using Core.Pinball;
+using Core.Sounds;
 using Stormhold;
 using Phase = Stormhold.StormholdGame.Phase;
 
@@ -412,6 +413,14 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
     var sw = Stopwatch.StartNew();
     for (var i = 0; i < 300; i++) r.Step(Input.Left);
     Console.WriteLine($"    {sw.Elapsed.TotalMilliseconds / 300:0.00} ms per step + draw on this machine");
+}
+{
+    // Sounds: the plunger, the flippers and a drain all play.
+    var r = Rig.InPlay(1);
+    r.Step(Input.Left);
+    for (var i = 0; i < 60 * 30 && r.Game.Balls.Count > 0; i++) r.Step();
+    Check(Audio.PlayCount("stormhold plunger") > 0 && Audio.PlayCount("flipper") > 0 && Audio.PlayCount("drain") > 0,
+        $"plunger {Audio.PlayCount("stormhold plunger")}, flipper {Audio.PlayCount("flipper")} and drain {Audio.PlayCount("drain")} sound");
 }
 
 if (args.Length > 0)

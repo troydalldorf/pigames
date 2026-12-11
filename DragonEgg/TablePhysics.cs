@@ -1,3 +1,5 @@
+using Core.Sounds;
+
 namespace DragonEgg;
 
 public sealed partial class DragonEggGame
@@ -119,6 +121,7 @@ public sealed partial class DragonEggGame
                 {
                     // A late, tip-of-the-blade flip: the hardest, flattest shot on the table.
                     b.Comet = 18;
+                    Sfx.Play(Sfx.Zap, 0.6f);
                     FinalScore += 10;
                 }
             }

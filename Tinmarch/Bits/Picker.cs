@@ -1,4 +1,5 @@
 using Core;
+using Core.Sounds;
 
 namespace Tinmarch.Bits;
 
@@ -163,6 +164,7 @@ public sealed class Picker
         if (grab && Cursor >= 0) Group.Add(Cursor);
         var i = list.FindIndex(x => x.Id == Cursor);
         i = toEnd ? (dir > 0 ? list.Count - 1 : 0) : ((i + dir) % list.Count + list.Count) % list.Count;
+        if (Cursor != list[i].Id) Sfx.Play(Sfx.Tick, 0.5f);
         Cursor = list[i].Id;
         LastX = list[i].X;
         if (grab)
@@ -188,6 +190,7 @@ public sealed class Picker
             if (score < bestScore) { bestScore = score; best = x; }
         }
         if (best == null) return;
+        Sfx.Play(Sfx.Tick, 0.5f, 1.2f);
         if (grab) Group.Add(Cursor);
         Cursor = best.Id;
         LastX = best.X;
@@ -203,6 +206,7 @@ public sealed class Picker
         Fix(w);
         if (Cursor < 0) return;
         if (!Group.Remove(Cursor)) Group.Add(Cursor);
+        Sfx.Play(Sfx.Click, 0.7f);
     }
 
     public void GrabView(World w, int left, int width)
@@ -211,6 +215,7 @@ public sealed class Picker
         foreach (var x in Order(w))
             if (x.X >= left && x.X < left + width) Group.Add(x.Id);
         if (Group.Count > 0 && !Group.Contains(Cursor)) Cursor = Order(w).First(x => Group.Contains(x.Id)).Id;
+        if (Group.Count > 0) Sfx.Play(Sfx.Select, 0.8f);
     }
 
     /// <summary>Gives the job to the group, nearest the selection first; those left over flash red.</summary>
@@ -228,6 +233,7 @@ public sealed class Picker
             if (w.Give(x, Job)) gave++;
             else x.Refused = 14;
         }
+        Sfx.Play(gave > 0 ? Sfx.Place : Sfx.Error, gave > 0 ? 1 : 0.6f);
         if (targets.Count > 1) Say($"{gave}/{targets.Count}");
         else if (gave == 0) Say(w.Charges[(int)Job] == 0 ? "0 LEFT" : "BUSY");
         Group.Clear();

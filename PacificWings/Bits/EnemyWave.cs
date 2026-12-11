@@ -1,3 +1,4 @@
+using Core.Sounds;
 using Core.Display;
 
 namespace PacificWings.Bits;
@@ -29,6 +30,7 @@ internal sealed class EnemyWave
                 if (shot.X < bounds.Left || shot.X >= bounds.Right || shot.Y >= bounds.Bottom || shot.Y + 2 < bounds.Top) continue;
                 player.Bullets.RemoveAt(i);
                 enemy.Hit();
+                if (!enemy.Gone) Sfx.PlayVaried(Sfx.Hit, 0.5f);
                 if (enemy.Gone)
                 {
                     onKill(enemy);

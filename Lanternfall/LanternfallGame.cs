@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Core;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 using Lanternfall.Bits;
 
 namespace Lanternfall;
@@ -89,7 +90,26 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     /// <summary>How often something happened: a death (SPLAT, OUCH, BITTEN, BURNT, LOST), KEY, DOOR, GEM, OIL,
     /// FLARE, STUN, BLAZE, BRAZIER, CRUMBLE, ROOM, TURN, WIN.</summary>
     public int Count(string what) => events.GetValueOrDefault(what);
-    private void Note(string what) => events[what] = Count(what) + 1;
+    private void Note(string what)
+    {
+        events[what] = Count(what) + 1;
+        switch (what)
+        {
+            case "GEM": Sfx.PlayVaried(Sfx.Coin); break;
+            case "OIL": Sfx.Play(Sfx.Pickup); break;
+            case "KEY": Sfx.Play(LanternfallSounds.Key); break;
+            case "DOOR": Sfx.Play(Sfx.Match); Sfx.Play(Sfx.Thud, 0.6f); break;
+            case "FLARE": Sfx.Play(LanternfallSounds.Flare); break;
+            case "BLAZE": Sfx.Play(LanternfallSounds.Blaze); break;
+            case "BRAZIER": Sfx.Play(LanternfallSounds.Ignite); break;
+            case "CRUMBLE": Sfx.PlayVaried(Sfx.Break, 0.5f); break;
+            case "STUN": Sfx.Play(Sfx.Zap, 0.6f); break;
+            case "ROOM": Sfx.Play(Sfx.Swish, 0.5f); break;
+            case "TURN": Sfx.Play(Sfx.Select); break;
+            case "SPLAT": Sfx.Play(Sfx.Thud); Sfx.Play(Sfx.Die); break;
+            case "OUCH" or "BITTEN" or "BURNT" or "LOST": Sfx.Play(Sfx.Die); break;
+        }
+    }
 
     // ---------- Input ----------
 
@@ -224,6 +244,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
             c.Vy = LeapSpeed;
             c.FallTop = c.Y;
             c.Face = c.Left ? -1 : 1;
+            Sfx.Play(Sfx.Jump, 0.7f);
             return false;
         }
         if ((c.Left || c.Right) && Standing(c))
@@ -291,6 +312,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
             c.Vy = JumpSpeed;
             c.Grounded = false;
             c.FallTop = c.Y;
+            Sfx.Play(Sfx.Jump, 0.8f);
             Dust(c, 3);
         }
         c.Vy = Math.Min(c.Vy + Gravity, MaxFall);
@@ -315,7 +337,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
                     Die(c, "SPLAT");
                     return;
                 }
-                if (fell > 6) Dust(c, fell > 14 ? 6 : 3);
+                if (fell > 6) { Sfx.Play(Sfx.Land, fell > 14 ? 1 : 0.7f); Dust(c, fell > 14 ? 6 : 3); }
                 if (fell > 14) Shake(3);
             }
             else c.Y = ny;
