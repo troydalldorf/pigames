@@ -36,6 +36,39 @@ public static class Icons
             }
             g.R(10, 21, 5, 2, "#7fd0ff"); g.S(12, 20, "#7fd0ff"); g.S(12, 19 - t * 22 % 12, "#ffffff");
         },
+        ["Skyburst"] = (g, t) =>
+        {
+            // Night over the water: a rocket climbs, slows and bursts, a new colour each time.
+            for (var y = 0; y < 19; y++) g.R(0, y, 24, 1, y < 8 ? "#04060f" : y < 14 ? "#080c1e" : "#10142c");
+            g.R(0, 19, 24, 5, "#05070f");
+            g.S(3, 3, "#8890b0"); g.S(20, 5, "#8890b0"); g.S(15, 2, "#5a6080");
+            string[] cs = { "#ff3848", "#38ff60", "#4a78ff" };
+            var cycle = F(t / 2.2);
+            var c = cs[cycle % 3];
+            var p = t % 2.2;
+            double bx = 8 + cycle * 5 % 9, by = 8;
+            if (p < 0.7)
+            {
+                var k = p / 0.7;
+                var ry = 18 - (18 - by) * (1 - (1 - k) * (1 - k));
+                g.S(bx, ry, "#ffffff"); g.S(bx, ry + 1, c); g.S(bx, ry + 3, "#7a3010");
+            }
+            else
+            {
+                var k = (p - 0.7) / 1.5;
+                var r = 7 * (1 - (1 - k) * (1 - k));
+                var color = k < 0.12 ? "#ffffff" : c;
+                for (var i = 0; i < 12; i++)
+                {
+                    var a = i * PI / 6 + cycle;
+                    if (k > 0.75 && (i + F(t * 20)) % 3 == 0) continue;
+                    g.S(bx + Cos(a) * r, by + Sin(a) * r + k * 2, color);
+                    if (r > 3) g.S(bx + Cos(a) * (r - 2), by + Sin(a) * (r - 2) + k * 2, k < 0.5 ? "#ffb038" : "#6a3010");
+                    g.S(bx + Cos(a) * r, 38 - by - Sin(a) * r * 0.5, k < 0.6 ? "#2a2a44" : "#14142a");
+                }
+            }
+            for (var x = 0; x < 24; x += 3) g.R(x, 22 - (x / 3 % 2), 2, 2 + x / 3 % 2, "#000000");
+        },
         ["Geometry Wars"] = (g, t) =>
         {
             for (var i = 0; i < 24; i += 6) { g.L(i, 0, i, 23, "#141838"); g.L(0, i, 23, i, "#141838"); }
