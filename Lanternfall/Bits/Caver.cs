@@ -26,8 +26,8 @@ public class Caver
     public int Lives = StartLives, Score, Oil = FullOil, Flares = StartFlares, Blaze;
 
     // Controls, latched between the frame that reads them and the tick that uses them.
-    public bool Left, Right, Up, DownHeld, JumpPressed, FlarePressed, BlazePressed, UpPressed;
-    public bool GreenWas, RedWas, BlueWas, UpWas;
+    public bool Left, Right, Up, DownHeld, JumpPressed, FlarePressed, BlazePressed, UpPressed, DownPressed;
+    public bool GreenWas, RedWas, BlueWas, UpWas, DownWas;
     public (bool Red, bool Green, bool Blue, bool Yellow) LightsShown;
     public int LightsWrittenAt = -1000;
 

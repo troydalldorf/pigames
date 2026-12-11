@@ -25,7 +25,10 @@ public enum LanternfallMode
 /// embers and any fall of more than six blocks cost a life. The lift goes down to the Drowned Galleries, where
 /// sluice levers (press up at one) raise and drop the water in every room of the depth: cork boots float
 /// you up to the surface and let you walk on it; without them you can hold your breath for a moment.
-/// Eels swim at the surface and leap. Holding down while standing still opens the
+/// Eels swim at the surface and leap. Below that, the Ember Seam: lava, steam vents that scald on a cycle,
+/// firedamp that a flare or a blaze sets off (the blast shifts rubble, and kills anyone close), and the grapple
+/// (up and Green on the ground fires a rope up to the roof). Once a depth has been reached, a new game can
+/// start there, with the tools found above it. Holding down while standing still opens the
 /// mine map (the game waits). Green jumps (and jumps off ladders and ropes), Blue blazes (burns oil to light
 /// everything for a few seconds), Red throws a flare that lights where it lands and stuns beetles. Yellow
 /// pauses, as everywhere.
@@ -40,7 +43,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     public const float JumpSpeed = -2.0f, LeapSpeed = -1.8f, ClimbSpeed = 0.55f, DeadlyFall = 26;
     private const int DeathTicks = 100, HitStopTicks = 8, CrumbleTicks = 26, OilEvery = 50, BlazeTicks = 170, BlazeOil = 10;
     private const int FlareTicks = 420, OverTicks = 300, DigTicks = 24, MapTicks = 24, SafeTicks = 100, LiftTicks = 120, BrazierOil = 30;
-    private const int ArriveTicks = 110, BreathTicks = 100;
+    private const int ArriveTicks = 110, BreathTicks = 100, VentCycle = 200, VentWarn = 110, VentOn = 140, GrappleReach = 13;
     private const float WaterPace = 0.2f, FloatSpeed = 0.7f, EelPace = 0.3f;
     private const int T = Mine.Tile, W = Caver.Wide, H = Caver.Tall;
 
@@ -54,14 +57,18 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     private int tick, active, overTicks;
     private Room room = null!;
     private (float X, float Y, int Face) entry;
-    private bool ended, hasPick, hasBoots, dugThisTick;
+    private bool ended, hasPick, hasBoots, hasGrapple, dugThisTick, choosing;
+    private readonly HashSet<string> ropes = new();
+    private int choice, unlockedDepth = 1, hardShown = -1000;
     private readonly HashSet<int> flooded = new();
     private int depth = 1, arrive;
     private float waterY = Mine.Height + 8;
     private int digTicks, mapHold, lift, needPickShown = -1000;
     private (int X, int Y)? crackHit;
 
-    public LanternfallGame(LanternfallMode mode = LanternfallMode.Solo, Func<double>? clockMs = null)
+    /// <param name="pickDepth">Offer the depths already reached as starting points (the arcade does; tests
+    /// that script a whole run don't).</param>
+    public LanternfallGame(LanternfallMode mode = LanternfallMode.Solo, Func<double>? clockMs = null, bool pickDepth = true)
     {
         if (clockMs == null)
         {
@@ -79,7 +86,72 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         c.Grounded = true;
         Enter(Mine.Start);
         BannerShow(Relay ? "PLAYER 1" : Mine.Start.Name, Bone, 120);
+        unlockedDepth = LoadUnlocked();
+        choosing = pickDepth && unlockedDepth > 1;
+        choice = unlockedDepth;
     }
+
+    // ---------- Starting deeper ----------
+
+    /// <summary>The deepest depth anyone has ridden a lift down to, kept beside the high scores.</summary>
+    private static string UnlockFile => Path.Combine(Path.GetDirectoryName(HighScoreTable.Directory)!, "lanternfall-depth.txt");
+
+    private static int LoadUnlocked()
+    {
+        try
+        {
+            return File.Exists(UnlockFile) && int.TryParse(File.ReadAllText(UnlockFile).Trim(), out var d) ? Math.Clamp(d, 1, Mine.Depths.Length) : 1;
+        }
+        catch (Exception)
+        {
+            return 1;
+        }
+    }
+
+    private void SaveUnlocked(int reached)
+    {
+        if (reached <= unlockedDepth) return;
+        unlockedDepth = reached;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(UnlockFile)!);
+            File.WriteAllText(UnlockFile, reached.ToString());
+        }
+        catch (Exception e)
+        {
+            Console.WriteLine($"Lanternfall: couldn't save the depth reached: {e.Message}");
+        }
+    }
+
+    /// <summary>The picker before play: up and down choose a depth already reached, Green starts.</summary>
+    private void Choose(Caver c)
+    {
+        if (c.UpPressed && choice > 1) { choice--; Sfx.Play(Sfx.Click); }
+        if (c.DownPressed && choice < unlockedDepth) { choice++; Sfx.Play(Sfx.Click); }
+        if (!c.JumpPressed) return;
+        choosing = false;
+        Sfx.Play(Sfx.Select);
+        if (choice > 1) StartAt(choice);
+    }
+
+    /// <summary>Starts the game at a deeper depth, with the tools found in the depths above it.</summary>
+    private void StartAt(int d)
+    {
+        depth = d;
+        hasPick = d >= 2;
+        hasBoots = d >= 3;
+        var (x, y) = Mine.StartSpot(d);
+        foreach (var p in cavers) (p.X, p.Y, p.FallTop, p.Face) = (x, y, y, 1);
+        var c = cavers[active];
+        c.Grounded = true;
+        Enter(Mine.StartOf(d));
+        BannerShow(Relay ? "PLAYER 1" : Mine.Depth(d).Name, Bone, 120);
+    }
+
+    /// <summary>The depth picker is up, waiting for Green.</summary>
+    public bool Choosing => choosing;
+    public int Choice => choice;
+    public int UnlockedDepth => unlockedDepth;
 
     private bool Relay => mode == LanternfallMode.Relay;
 
@@ -101,6 +173,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     public int RoomsLit => lit.Count;
     public bool HasPick => hasPick;
     public bool HasBoots => hasBoots;
+    public bool HasGrapple => hasGrapple;
     /// <summary>Which depth of the mine the game is on (1 the Old Works, 2 the Drowned Galleries).</summary>
     public int Depth => depth;
     /// <summary>Whether this depth's sluices are open (the water is high).</summary>
@@ -116,7 +189,8 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     public bool Won { get; private set; }
     public bool Ended => ended;
     /// <summary>How often something happened: a death (SPLAT, OUCH, BITTEN, BURNT, LOST), KEY, DOOR, GEM, OIL,
-    /// FLARE, STUN, BLAZE, BRAZIER, CRUMBLE, ROOM, TURN, PICK, DIG, MAP, LIFT, DEPTH, BOOTS, LEVER, SPLASH, DROWNED, WIN.</summary>
+    /// FLARE, STUN, BLAZE, BRAZIER, CRUMBLE, ROOM, TURN, PICK, DIG, MAP, LIFT, DEPTH, BOOTS, LEVER, SPLASH, DROWNED,
+/// GRAPPLE, HOOK, BLAST, FLARES, SCALDED, BLASTED, WIN.</summary>
     public int Count(string what) => events.GetValueOrDefault(what);
     private void Note(string what)
     {
@@ -138,12 +212,16 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
             case "LEVER": Sfx.Play(Sfx.Thud); Sfx.Play(Sfx.Match, 0.7f); break;
             case "SPLASH": Sfx.PlayVaried(Sfx.Swish, 0.6f); break;
             case "DEPTH": Sfx.Play(Sfx.Match); break;
+            case "BLAST": Sfx.Play(Sfx.BigExplosion); break;
+            case "HOOK": Sfx.Play(LanternfallSounds.Hook); break;
+            case "GRAPPLE": Sfx.Play(LanternfallSounds.Key); Sfx.Play(Sfx.Pickup, 0.7f); break;
+            case "FLARES": Sfx.Play(Sfx.Pickup); break;
             case "LIFT": Sfx.Play(Sfx.Match); break;
             case "STUN": Sfx.Play(Sfx.Zap, 0.6f); break;
             case "ROOM": Sfx.Play(Sfx.Swish, 0.5f); break;
             case "TURN": Sfx.Play(Sfx.Select); break;
             case "SPLAT": Sfx.Play(Sfx.Thud); Sfx.Play(Sfx.Die); break;
-            case "OUCH" or "BITTEN" or "BURNT" or "LOST" or "DROWNED": Sfx.Play(Sfx.Die); break;
+            case "OUCH" or "BITTEN" or "BURNT" or "LOST" or "DROWNED" or "SCALDED" or "BLASTED": Sfx.Play(Sfx.Die); break;
         }
     }
 
@@ -172,7 +250,9 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         if (red && !c.RedWas) c.FlarePressed = true;
         if (blue && !c.BlueWas) c.BlazePressed = true;
         if (c.Up && !c.UpWas) c.UpPressed = true;
+        if (c.DownHeld && !c.DownWas) c.DownPressed = true;
         c.UpWas = c.Up;
+        c.DownWas = c.DownHeld;
         c.GreenWas = green;
         c.RedWas = red;
         c.BlueWas = blue;
@@ -188,7 +268,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         c.LightsWrittenAt = tick;
     }
 
-    private static void ClearPresses(Caver c) => c.JumpPressed = c.FlarePressed = c.BlazePressed = c.UpPressed = false;
+    private static void ClearPresses(Caver c) => c.JumpPressed = c.FlarePressed = c.BlazePressed = c.UpPressed = c.DownPressed = false;
 
     // ---------- Ticks ----------
 
@@ -217,6 +297,12 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
             if (overTicks > OverTicks && State == GameOverState.None) State = Outcome();
             return;
         }
+        if (choosing)
+        {
+            Choose(c);
+            ClearPresses(c);
+            return;
+        }
         if (hitStop > 0)
         {
             hitStop--;
@@ -237,6 +323,8 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         if (Map(c)) return;
         UpdateWater(c);
         MoveCreatures();
+        foreach (var (vx, vy) in room.Vents)
+            if (VentPhase(vx, vy) == VentWarn) Sfx.Play(LanternfallSounds.Steam, 0.4f);
         MoveBuckets(c);
         MoveFlares();
         if (c.Down)
@@ -276,7 +364,16 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
             c.Blaze = BlazeTicks;
             AddRing(c.X + 1.5f, c.Y + 1, Lamp, Color2(0xffffff), 22, 0.9f);
             Note("BLAZE");
+            // A blaze near firedamp sets it off.
+            for (var ty = 0; ty < Mine.Rows; ty++)
+            for (var tx = 0; tx < Mine.Cols; tx++)
+                if (room[tx, ty] == 'x' && Dist(tx * T + 2, ty * T + 2, c.X + 1.5f, c.Y + 3) < 14)
+                {
+                    Explode(tx, ty);
+                    if (c.Down) return;
+                }
         }
+        if (c.JumpPressed && c.Up && c.Grounded && !c.Climbing && hasGrapple && Grapple(c)) c.JumpPressed = false;
     }
 
     /// <summary>Ladders and ropes. Returns true if the caver climbed (or hung on) this tick.</summary>
@@ -359,11 +456,17 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         {
             doorHit = null;
             crackHit = null;
+            rubbleHit = false;
             c.X += vx;
             if (BoxSolid(c.X, c.Y, W, H))
             {
                 if (doorHit is { } door && keys[char.ToLowerInvariant(door)] > 0) OpenDoor(door);
                 if (crackHit is { } crack && dir != 0) Dig(c, crack.X, crack.Y, down: false);
+                if (rubbleHit && dir != 0 && tick - hardShown > 150)
+                {
+                    hardShown = tick;
+                    Pop("TOO HARD", c.X + 1, c.Y - 3, Bone);
+                }
                 c.X = vx > 0 ? MathF.Floor((c.X + W) / T) * T - W : (MathF.Floor(c.X / T) + 1) * T;
             }
         }
@@ -516,9 +619,15 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     {
         for (var ty = Row(c.Y); ty <= Row(c.Y + H - 0.01f); ty++)
         for (var tx = Col(c.X); tx <= Col(c.X + W - 0.01f); tx++)
-            if (room[tx, ty] == '^' && c.Y + H > ty * T + 1.5f)
+            if (room[tx, ty] is '^' or 'a' && c.Y + H > ty * T + 1.5f)
             {
-                Die(c, "OUCH");
+                Die(c, room[tx, ty] == 'a' ? "BURNT" : "OUCH");
+                return;
+            }
+        foreach (var (vx, vy) in room.Vents)
+            if (VentPhase(vx, vy) >= VentOn && c.X + W - 0.5f > vx * T && c.X + 0.5f < vx * T + T && c.Y + H > vy * T - 12 && c.Y < vy * T)
+            {
+                Die(c, "SCALDED");
                 return;
             }
         if (!hasBoots && c.Y + 1 > waterY)
@@ -572,6 +681,20 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
                     Pop("PICK", x, y - 4, Color.White);
                     BannerShow("DIG CRACKED ROCK", Bone, 150);
                     Note("PICK");
+                    break;
+                case 'j':
+                    hasGrapple = true;
+                    c.Score += 100;
+                    Burst(x, y, 14, Color.White, 1.8f);
+                    Pop("GRAPPLE", x, y - 4, Color.White);
+                    BannerShow("UP AND GREEN: ROPE UP", Bone, 170);
+                    Note("GRAPPLE");
+                    break;
+                case 'n':
+                    c.Flares = Math.Min(Caver.StartFlares, c.Flares + 2);
+                    Burst(x, y, 8, FlareRed, 1.2f);
+                    Pop("FLARES", x, y - 4, FlareRed);
+                    Note("FLARES");
                     break;
                 case 'k':
                     hasBoots = true;
@@ -669,6 +792,18 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         foreach (var f in room.Flares)
         {
             f.Life--;
+            if (room[Col(f.X), Row(f.Y)] == 'x')
+            {
+                f.Life = 0;
+                Explode(Col(f.X), Row(f.Y));
+                continue;
+            }
+            if (room[Col(f.X), Row(f.Y + 0.6f)] == 'a')
+            {
+                f.Life = 0;
+                Burst(f.X, f.Y, 8, Flame, 1.2f);
+                continue;
+            }
             if (f.Y > waterY)
             {
                 f.Life = 0;
@@ -825,7 +960,10 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     {
         var bonus = 1000 + LitIn(depth) * 100;
         c.Score += bonus;
+        // A fresh box of flares waits at the foot of every lift.
+        foreach (var p in cavers) p.Flares = Caver.StartFlares;
         depth++;
+        SaveUnlocked(depth);
         var (x, y) = Mine.StartSpot(depth);
         (c.X, c.Y, c.Face, c.Vy) = (x, y - (ArriveTicks - 20) * 0.5f, 1, 0);
         c.FallTop = c.Y;
@@ -851,6 +989,86 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         c.Grounded = true;
         c.FallTop = c.Y;
         entry = (c.X, c.Y, c.Face);
+    }
+
+    // ---------- The Ember Seam ----------
+
+    /// <summary>Where a steam vent is in its cycle: quiet, then hissing (a warning), then scalding from VentOn.</summary>
+    private int VentPhase(int tx, int ty) => (tick + tx * 53 + ty * 29) % VentCycle;
+    /// <summary>For tests: whether the vent at (tx, ty) is quiet, and for how many more ticks.</summary>
+    public int VentQuietFor(int tx, int ty) => Math.Max(0, VentWarn - VentPhase(tx, ty));
+
+    /// <summary>Up and Green on the ground: the hook flies straight up and bites the first rock above, and a
+    /// rope drops from it to the caver's feet. It stays for good.</summary>
+    private bool Grapple(Caver c)
+    {
+        var cx = (int)MathF.Floor((c.X + 1.5f) / T);
+        var head = Row(c.Y);
+        var feet = Row(c.Y + H - 0.01f);
+        int? top = null;
+        for (var r = head - 1; r >= Math.Max(0, head - GrappleReach); r--)
+            if (Solid(cx, r)) { top = r + 1; break; }
+        if (top is not { } t || t > head - 2)
+        {
+            Pop("NO HOLD", c.X + 1, c.Y - 3, Bone);
+            Sfx.Play(Sfx.Error, 0.5f);
+            return false;
+        }
+        for (var r = t; r <= feet; r++)
+        {
+            if (room[cx, r] != '.') continue;
+            room.Set(cx, r, '|');
+            ropes.Add($"{room.Key}:{cx},{r}");
+        }
+        for (var k = 0; k < 12; k++) glow.Add(cx * T + 2, t * T + Rand(0, (feet - t) * T), Rand(-0.2f, 0.2f), Rand(-1.5f, -0.5f), k % 2 == 0 ? Rope : Color.White, 14);
+        debris.Add(cx * T + 2, t * T, 0, 0.3f, Steel, 20);
+        Shake(3);
+        Note("HOOK");
+        c.X = cx * T + 0.5f;
+        c.Climbing = true;
+        c.Vy = 0;
+        return true;
+    }
+
+    /// <summary>Firedamp going up: the whole pocket burns at once. Rubble and cracked rock near it are
+    /// thrown aside, beetles caught in it are gone, and a caver too close goes with them.</summary>
+    private void Explode(int tx, int ty)
+    {
+        var gas = new HashSet<(int, int)>();
+        var todo = new Stack<(int X, int Y)>();
+        todo.Push((tx, ty));
+        while (todo.Count > 0)
+        {
+            var (x, y) = todo.Pop();
+            if (room[x, y] != 'x' || !gas.Add((x, y))) continue;
+            todo.Push((x + 1, y)); todo.Push((x - 1, y)); todo.Push((x, y + 1)); todo.Push((x, y - 1));
+        }
+        if (gas.Count == 0) return;
+        foreach (var (x, y) in gas)
+        {
+            room.Set(x, y, '.');
+            broken.Add($"{room.Key}:{x},{y}");
+            for (var k = 0; k < 6; k++)
+                glow.Add(x * T + Rand(0, 4), y * T + Rand(0, 4), Rand(-1.2f, 1.2f), Rand(-1.4f, 0.6f), k % 3 == 0 ? Color.White : k % 3 == 1 ? Gold : Flame, 30 + (int)Rand(0, 20), 0.04f);
+            for (var dy = -2; dy <= 2; dy++)
+            for (var dx = -2; dx <= 2; dx++)
+            {
+                var (bx, by) = (x + dx, y + dy);
+                if (room[bx, by] is not ('&' or '%')) continue;
+                room.Set(bx, by, '.');
+                broken.Add($"{room.Key}:{bx},{by}");
+                for (var k = 0; k < 10; k++)
+                    debris.Add(bx * T + Rand(0, 4), by * T + Rand(0, 4), Rand(-1.2f, 1.2f), Rand(-1.2f, 0.2f), k % 2 == 0 ? room.Def.High : room.Def.Stone, 40);
+            }
+        }
+        var (cx, cy) = (gas.Average(g => g.Item1) * T + 2, gas.Average(g => g.Item2) * T + 2);
+        Flash(Gold, 10);
+        Shake(16);
+        for (var k = 0; k < 3; k++) AddRing((float)cx, (float)cy, Gold, Flame, 18 + k * 10, 0.9f + k * 0.3f);
+        Note("BLAST");
+        room.Creatures.RemoveAll(e => gas.Any(g => Dist(g.Item1 * T + 2, g.Item2 * T + 2, e.X + 2, e.Y + 1.5f) < 10));
+        var c = cavers[active];
+        if (!c.Down && gas.Any(g => Dist(g.Item1 * T + 2, g.Item2 * T + 2, c.X + 1.5f, c.Y + 3) < 9)) Die(c, "BLASTED");
     }
 
     // ---------- Water ----------
@@ -939,7 +1157,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
 
     private void Enter(RoomDef def)
     {
-        room = new Room(def, taken, broken);
+        room = new Room(def, taken, broken, ropes);
         waterY = WaterTarget(def);
         var c = cavers[active];
         entry = (c.X, c.Y, c.Face);
@@ -1029,6 +1247,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     // ---------- Tiles ----------
 
     private char? doorHit;
+    private bool rubbleHit;
     private static int Row(float y) => (int)MathF.Floor(y / T);
     private static int Col(float x) => (int)MathF.Floor(x / T);
 
@@ -1041,6 +1260,11 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
                 return true;
             case '%':
                 crackHit = (tx, ty);
+                return true;
+            case '&':
+                rubbleHit = true;
+                return true;
+            case 'w':
                 return true;
             case '~':
                 return !room.Crumbled.Contains((tx, ty));

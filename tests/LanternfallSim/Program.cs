@@ -12,6 +12,9 @@ using Core.Display;
 using Lanternfall;
 using Lanternfall.Bits;
 
+// Keep the depth reached (and anything else saved) out of the real data folder.
+var dataDir = Path.Combine(Path.GetTempPath(), "lanternfall-sim-" + Environment.ProcessId);
+Environment.SetEnvironmentVariable("PIGAMES_DATA", dataDir);
 var failures = 0;
 var wanderers = args.Length > 0 ? int.Parse(args[0]) : 6;
 var snapDir = Environment.GetEnvironmentVariable("LANTERNFALL_SNAP");
@@ -40,6 +43,9 @@ void Check(bool ok, string what)
         Check("rby".All(k => text.Count(c => c == k) == (text.Contains(char.ToUpperInvariant(k)) ? 1 : 0)), $"{name}: a key for every door colour, and none spare");
         Check(depth.Name.Length * 4 - 1 <= 64, $"{name}: the name fits the screen");
     }
+    var d3 = string.Concat(Mine.RoomsOf(3).SelectMany(r => r.Map));
+    Check(d3.Count(c => c == 'j') == 1 && d3.Contains('a') && d3.Contains('w') && d3.Contains('x') && d3.Contains('&'), "the ember seam has the grapple, lava, steam vents, firedamp and rubble");
+    Check(Mine.RoomsOf(3).All(r => Enumerable.Range(0, Mine.Cols).All(tx => r.Map[13][tx] != 'w' || r.Map[12][tx] == '.')), "every vent has room above it to blow");
     var d2 = string.Concat(Mine.RoomsOf(2).SelectMany(r => r.Map));
     Check(d2.Count(c => c == 'k') == 1 && d2.Count(c => c == 'l') >= 2 && d2.Contains('f'), "the galleries have the cork boots, sluice levers and eels");
     Check(Mine.RoomsOf(2).Count(r => r.Wet) >= 6 && Mine.RoomsOf(2).Where(r => r.Wet).All(r => r.WaterHigh < r.WaterLow), "and rooms the sluices flood (higher when open)");
@@ -83,11 +89,14 @@ void Check(bool ok, string what)
     Console.WriteLine($"     route: {(ok ? "done" : "stuck at " + run.Stuck)} in {g.Ticks / 60.0:0.0} s, room {g.Room.Key}, lives {g.Active.Lives}, score {g.Active.Score}, gems {g.Gems}");
     Check(ok && g.Won, "the route rides the lift out of the Old Works and through the Drowned Galleries");
     Check(g.Active.Lives == Caver.StartLives, $"without losing a life ({Caver.StartLives - g.Active.Lives} lost)");
-    Check(g.Count("KEY") == 5 && g.Count("DOOR") == 5, $"picking up every key and opening every door, three in the Old Works and two in the galleries ({g.Count("KEY")}, {g.Count("DOOR")})");
+    Check(g.Count("KEY") == 7 && g.Count("DOOR") == 7, $"picking up every key and opening every door: three in the Old Works, two in the galleries, two in the seam ({g.Count("KEY")}, {g.Count("DOOR")})");
     Check(g.HasPick && g.Count("DIG") == 4, $"finding the pick and breaking through four runs of cracked rock ({g.Count("DIG")})");
     Check(run.SeenAtDepth2 == 12, $"through every Old Works room but the optional Rope Hall, and down to the galleries' lift foot ({run.SeenAtDepth2})");
-    Check(g.Depth == 2 && g.HasBoots && g.Count("LEVER") == 2 && g.Count("DROWNED") == 0, $"into the galleries, with the boots, working the sluices ({g.Count("LEVER")} pulls)");
-    Check(g.RoomsSeen == 11 + 10, $"and through every galleries room but the optional Eel Pool and Spillway ({g.RoomsSeen - 11})");
+    Check(g.HasBoots && g.Count("LEVER") == 2 && g.Count("DROWNED") == 0, $"into the galleries, with the boots, working the sluices ({g.Count("LEVER")} pulls)");
+    Check(run.SeenAtDepth3 == 11 + 10 + 1, $"and through every galleries room but the optional Eel Pool and Spillway ({run.SeenAtDepth3 - 12})");
+    Check(g.Depth == 3 && g.HasGrapple && g.Count("HOOK") == 2 && g.Count("BLAST") == 1, $"into the ember seam: the grapple used twice, the firedamp blown ({g.Count("HOOK")} ropes, {g.Count("BLAST")} blast)");
+    Check(g.RoomsSeen - run.SeenAtDepth3 == 8, $"and through the seam's route, past the optional Cinder Well, Ash Cellar and Slag Pit ({g.RoomsSeen - run.SeenAtDepth3 + 1})");
+    Check(g.UnlockedDepth == 3, $"reaching the seam unlocks starting there ({g.UnlockedDepth})");
     Check(g.Count("BRAZIER") >= 6, $"lighting braziers on the way ({g.Count("BRAZIER")})");
     var frames = 0;
     while (g.State == GameOverState.None && frames++ < 1000) run.Frame(Route.Idle);
@@ -95,6 +104,27 @@ void Check(bool ok, string what)
     Check(g.FinalScore > 1000, $"and the score goes to the high-score table ({g.FinalScore})");
     Check(run.OffScreen == 0, $"nothing drawn off screen ({run.OffScreen})");
     if (snapDir != null) run.Snap("end");
+}
+
+// Starting deeper: the main route reached the seam, so a new game offers all three depths.
+{
+    double clock = 0;
+    var pad = new Pad();
+    var game = new LanternfallGame(LanternfallMode.Solo, () => clock);
+    void Step(Input input) { pad.Now = input; game.HandleInput(pad); clock += 1000.0 / 60; game.Update(); }
+    Check(game.Choosing && game.UnlockedDepth == 3 && game.Choice == 3, $"a new game offers the depths reached, deepest first (up to {game.UnlockedDepth})");
+    Step(new(JoystickDirection.Up));
+    Step(Route.Idle);
+    Check(game.Choice == 2, "up picks the depth above");
+    Step(new(JoystickDirection.None, Buttons.Green));
+    Step(Route.Idle);
+    Check(!game.Choosing && game.Depth == 2 && game.Room.Key == "2:0,0" && game.HasPick && !game.HasBoots, "green starts at the galleries' lift foot, carrying the pick");
+    var fresh = new LanternfallGame(LanternfallMode.Solo, () => clock);
+    pad.Now = new(JoystickDirection.None, Buttons.Green);
+    fresh.HandleInput(pad);
+    clock += 20;
+    fresh.Update();
+    Check(fresh.Depth == 3 && fresh.HasPick && fresh.HasBoots && !fresh.HasGrapple, "or straight to the seam, with the pick and the boots");
 }
 
 // A long fall kills: walk off the blue key's ledge in the Ember Shaft instead of taking the rope down.
@@ -193,7 +223,7 @@ if (Environment.GetEnvironmentVariable("LANTERNFALL_TOUR") is { } tourDir)
     foreach (var high in def.Wet ? new[] { false, true } : new[] { false })
     {
         double clock = 0;
-        var game = new LanternfallGame(LanternfallMode.Solo, () => clock);
+        var game = new LanternfallGame(LanternfallMode.Solo, () => clock, pickDepth: false);
         var t = typeof(LanternfallGame);
         t.GetField("depth", Any)!.SetValue(game, def.Depth);
         if (high) ((HashSet<int>)t.GetField("flooded", Any)!.GetValue(game)!).Add(def.Depth);
@@ -228,6 +258,7 @@ Console.WriteLine("     totals: " + string.Join(" ", totals.Select(kv => $"{kv.K
 foreach (var n in new[] { "FLARE", "BLAZE", "BRAZIER" })
     Check(totals[n] > 0, $"{n.ToLower()} happens in play");
 
+try { Directory.Delete(dataDir, true); } catch (Exception) { }
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 
@@ -245,7 +276,7 @@ class Route
 
     public Route(LanternfallMode mode, string? snapDir)
     {
-        Game = new LanternfallGame(mode, () => clock);
+        Game = new LanternfallGame(mode, () => clock, pickDepth: false);
         this.snapDir = snapDir;
     }
 
@@ -338,7 +369,7 @@ class Route
             {
                 var tx = (int)MathF.Floor((front + dir * k) / 4);
                 var t = Game.Room[tx, feet];
-                if (t is '^' or '.' or '~' || Game.Room[tx, feet - 1] == '^') jump = true;
+                if (t is '^' or '.' or '~' or 'a' || Game.Room[tx, feet - 1] is '^' or 'a') jump = true;
             }
             // A press, not a hold: let go for a frame between jumps.
             var press = jump && !jumped;
@@ -453,7 +484,7 @@ class Route
         return StopAtGalleries || PlayGalleries();
     }
 
-    public int SeenAtDepth2;
+    public int SeenAtDepth2, SeenAtDepth3;
 
     /// <summary>The Drowned Galleries: boots, sluices, the red key from the flooded Drip Hall, across the
     /// Flooded Stope on the water, drain the Cistern, the blue key in the Undercroft, out by the lower lift.</summary>
@@ -525,7 +556,82 @@ class Route
         var ember = g.Room.Creatures.First(e => e.Kind == 'e');
         if (!Do(() => Idle, () => ember.Y < 20 && ember.Vy < 0, 400, "wait for the lower lift ember")) return false;
         if (!Do(Careful(-1), () => g.Count("LIFT") == 2, 400, "reach the lower lift")) return false;
-        return Do(() => Idle, () => g.Won, 300, "ride out of the galleries");
+        if (!Do(() => Idle, () => g.Depth == 3, 300, "ride down to the ember seam")) return false;
+        if (!Do(() => Idle, () => !g.Arriving, 300, "arrive in the ember seam")) return false;
+        SeenAtDepth3 = g.RoomsSeen;
+        return PlaySeam();
+    }
+
+    /// <summary>Waits until the vent at column <paramref name="tx"/> (floor row 13) has just gone quiet.</summary>
+    private bool WaitVent(int tx, string what) => Do(() => Idle, () => Game.VentQuietFor(tx, 13) > 95, 400, what);
+
+    /// <summary>The Ember Seam: over the lava and steam to the grapple, rope up into the Flue for the red key,
+    /// through the Furnace's red door, rope up over the Lava Run, blow the Gas Gallery's rubble for the blue
+    /// key, and down past the Seam Face to the Ash Lift.</summary>
+    public bool PlaySeam()
+    {
+        var g = Game;
+        Caver c() => g.Active;
+        var L = JoystickDirection.Left;
+        var R = JoystickDirection.Right;
+        var D = JoystickDirection.Down;
+        var U = JoystickDirection.Up;
+        bool On(string key) => g.Room.Key == "3:" + key;
+        // Cinder Gate: over the lava pit.
+        if (!Do(Careful(1), () => On("1,0"), 600, "cross the cinder gate")) return false;
+        // Vent Hall: one vent at a time, each as it goes quiet.
+        foreach (var vent in new[] { 4, 8, 12 })
+        {
+            if (!Do(() => new(R), () => c().X + 3 >= vent * 4 - 1.5f, 200, $"walk up to vent {vent}")) return false;
+            if (!WaitVent(vent, $"wait for vent {vent}")) return false;
+            if (!Do(() => new(R), () => c().X > vent * 4 + 5, 60, $"cross vent {vent}")) return false;
+        }
+        if (!Do(() => new(R), () => On("2,0"), 200, "into the hook store")) return false;
+        // Hook Store: take the grapple, flare the beetle, rope up to the high ledge.
+        if (!Do(() => new(R), () => g.HasGrapple, 300, "take the grapple")) return false;
+        if (!Do(Tap(R, Buttons.Red), () => true, 1, "flare the hook store beetle")) return false;
+        if (!Do(() => new(R), () => Tx == 11, 200, "walk under the ledge")) return false;
+        if (!Do(() => new(U, Buttons.Green), () => c().Climbing, 3, "fire the grapple")) return false;
+        if (!Do(() => new(U), () => c().Y < 0, 400, "climb the rope")) return false;
+        if (!Do(Tap(R, Buttons.Green), () => c().Grounded && !c().Climbing, 100, "jump onto the ledge")) return false;
+        if (!Do(() => new(R), () => On("3,0"), 200, "into the flue")) return false;
+        // Flue: down the ladder, past the ember, the red key, down to the Furnace.
+        if (!Do(() => new(R), () => Tx == 6, 200, "walk to the flue ladder")) return false;
+        if (!Do(() => new(D), () => !c().Climbing && c().Y > 40, 600, "climb down the flue")) return false;
+        var flueEmber = g.Room.Creatures.First(e => e.Kind == 'e');
+        if (!Do(() => Idle, () => flueEmber.Y < 26 && flueEmber.Vy < 0, 400, "wait for the flue ember")) return false;
+        if (!Do(() => new(R), () => g.Keys('r') == 1 && Tx == 10, 200, "take the red key")) return false;
+        if (!Do(() => new(D), () => On("3,1"), 300, "climb down to the furnace")) return false;
+        if (!Do(() => new(D), () => !c().Climbing, 600, "climb down the furnace")) return false;
+        // Furnace: past the vent and the lava, through the red door.
+        if (!WaitVent(8, "wait for the furnace vent")) return false;
+        if (!Do(Careful(-1), () => On("2,1"), 600, "cross the furnace")) return false;
+        // Lava Run: rope up from the landing onto the walkway, along it, drop to the far side.
+        if (!Do(() => new(L), () => Tx == 12, 200, "walk to the landing's edge")) return false;
+        if (!Do(() => new(U, Buttons.Green), () => c().Climbing, 3, "fire the grapple over the lava")) return false;
+        if (!Do(() => new(U), () => c().Y < 16, 400, "climb the lava rope")) return false;
+        var runEmber = g.Room.Creatures.First(e => e.Kind == 'e');
+        if (!Do(() => Idle, () => runEmber.Y < 10 && runEmber.Vy < 0, 400, "wait for the walkway ember")) return false;
+        if (!Do(Tap(L, Buttons.Green), () => c().Grounded && !c().Climbing, 100, "jump onto the walkway")) return false;
+        if (!Do(() => new(L), () => c().Grounded && c().Y > 44, 300, "along the walkway and down")) return false;
+        if (!Do(() => new(L), () => On("1,1"), 200, "into the gas gallery")) return false;
+        // Gas Gallery: a flare into the firedamp blows the rubble aside; the blue key, then down.
+        if (!Do(() => new(L), () => c().X < 57, 100, "step in")) return false;
+        if (!Do(Tap(L, Buttons.Red), () => true, 1, "throw a flare into the firedamp")) return false;
+        if (!Do(() => Idle, () => g.Count("BLAST") == 1, 120, "set off the firedamp")) return false;
+        if (!Do(Careful(-1), () => g.Keys('b') == 1, 600, "take the blue key")) return false;
+        if (!Do(Careful(1), () => Tx == 10, 400, "back to the gallery ladder")) return false;
+        if (!Do(() => new(D), () => On("1,2"), 300, "climb down to the seam face")) return false;
+        if (!Do(() => new(D), () => !c().Climbing, 600, "climb down the seam face")) return false;
+        // Seam Face: when the vent goes quiet, over the crumbling floor, the vent and the lava.
+        if (!WaitVent(6, "wait for the seam face vent")) return false;
+        if (!Do(Careful(-1), () => On("0,2"), 600, "cross the seam face")) return false;
+        // Ash Lift: through the blue door, past the ember over the lava, into the lift.
+        if (!Do(() => new(L), () => c().X < 46, 200, "open the blue door")) return false;
+        var ashEmber = g.Room.Creatures.First(e => e.Kind == 'e');
+        if (!Do(() => Idle, () => ashEmber.Y < 16 && ashEmber.Vy < 0, 400, "wait for the ash lift ember")) return false;
+        if (!Do(Careful(-1), () => g.Count("LIFT") == 3, 400, "reach the ash lift")) return false;
+        return Do(() => Idle, () => g.Won, 300, "ride out of the ember seam");
     }
 }
 

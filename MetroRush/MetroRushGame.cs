@@ -1,182 +1,192 @@
 using System.Diagnostics;
+using System.Drawing;
 using Core;
-using Core.Effects;
+using Core.Display;
 using Core.Scores;
 using Core.Sounds;
+using MetroRush.Bits;
 
 namespace MetroRush;
 
-public sealed partial class MetroRushGame : IPlayableGameElement, IHighScoreGame, IDisposable, IClockTimed
+/// <summary>
+/// Metro Rush: an endless three-lane subway run, drawn as a lit 3D scene (see <see cref="View"/>).
+/// The stick changes lane, Up or Green jumps hurdles, Down or Blue slides under gates. Trains park in
+/// lanes or come at you with their headlights on; their rails pulse blue before they arrive. Coins in a
+/// row raise a multiplier, cutting out of a lane just as a train passes pays a near miss (with a beat of
+/// slow motion), and three hits end the run. The line runs through tunnels, over the city and through
+/// a station, getting faster all the way.
+///
+/// Runs in fixed 60-per-second ticks timed by a clock, so its speed doesn't depend on the frame rate.
+/// </summary>
+public sealed class MetroRushGame : IPlayableGameElement, IHighScoreGame, IDisposable, IClockTimed
 {
-    private enum Phase { Ready, Running, Result }
-    private const int JumpTicks = 44, SlideTicks = 42;
+    public const int TicksPerSecond = 60;
+    private const double TickMs = 1000.0 / TicksPerSecond;
+    private const int EndTicks = 300, NearSlowTicks = 17, CrashSlowTicks = 21;
+    private const float SlowFactor = 0.35f;
+
+    private static readonly Color Gold = Color.FromArgb(255, 205, 80), Teal = Color.FromArgb(60, 240, 190), Coral = Color.FromArgb(255, 90, 70);
+
     private readonly Func<double> clockMs;
-    private readonly Particles sparks = new(0.075f, 42);
     private readonly MetroAudio? audio;
-    private readonly HighScoreTable table;
-    private readonly bool[] collected = new bool[Course.Marks.Length];
-    private Phase phase;
-    private int tick, cursor, targetLane, jump, slide, stumble, coinFlash, nearFlash, resultTicks;
-    private int lastLane, lastMove = -100, bonus, best;
-    private float lane;
-    private double lastMs, remainder;
-    private JoystickDirection held;
-    private bool hadGreen;
+    private readonly Random dice;
+    private readonly int best;
+    private double lastMs = double.NaN, accumulatedMs;
+    private int tick, overAt = -1, slowTicks;
+    private bool started, wasLeft, wasRight, wasUp, wasDown, wasGreen, wasBlue;
+    private RunInput pending;
+    private bool greenTap;
 
     public MetroRushGame() : this(true) { }
-    internal MetroRushGame(bool sound, Func<double>? clockMs = null)
+
+    internal MetroRushGame(bool sound, Func<double>? clockMs = null, int? seed = null)
     {
-        var clock = Stopwatch.StartNew();
-        this.clockMs = clockMs ?? (() => clock.Elapsed.TotalMilliseconds);
-        table = HighScoreTable.Load(HighScoreKey);
-        best = table.Entries.FirstOrDefault()?.Score ?? 0;
+        if (clockMs == null)
+        {
+            var stopwatch = Stopwatch.StartNew();
+            clockMs = () => stopwatch.Elapsed.TotalMilliseconds;
+        }
+        this.clockMs = clockMs;
+        var s = seed ?? Random.Shared.Next();
+        Run = new Run(s);
+        dice = new Random(s ^ 0x5a5a);
+        best = HighScoreTable.Load(HighScoreKey).Entries.FirstOrDefault()?.Score ?? 0;
         if (sound) audio = MetroAudio.Open();
     }
 
+    internal Run Run { get; }
+    internal View View { get; } = new();
+    /// <summary>Lets the autopilot play (the sim uses it). Fumble is its chance of ignoring a hazard.</summary>
+    internal bool Autopilot { get; set; }
+    internal double Fumble { get; set; }
+    internal bool Playing => started && overAt < 0;
+
     public string HighScoreKey => "metro-rush-1p";
     public string HighScoreTitle => "METRO RUSH";
-    public int FinalScore => Math.Max(0, tick / 6 + bonus);
-    public GameOverState State { get; private set; }
+    public int FinalScore => Run.Score;
+    public GameOverState State { get; private set; } = GameOverState.None;
 
     public void HandleInput(IPlayerConsole console)
     {
         var stick = console.ReadJoystick();
-        var pressed = stick & ~held;
-        held = stick;
-        bool green = console.ReadButtons().IsGreenPushed();
-        bool start = green && !hadGreen;
-        hadGreen = green;
-        if (phase != Phase.Running)
-        {
-            if (start)
-            {
-                // Quick replay still banks the finished score. Waiting uses the cabinet initials screen.
-                if (phase == Phase.Result && table.Qualifies(FinalScore)) table.Add("P1", FinalScore);
-                Start();
-            }
-            return;
-        }
-        if (pressed.IsLeft() || pressed.IsRight())
-        {
-            int next = Math.Clamp(targetLane + (pressed.IsRight() ? 1 : -1), -1, 1);
-            if (next != targetLane)
-            {
-                lastLane = targetLane;
-                lastMove = tick;
-                targetLane = next;
-                Sfx.PlayVaried(Sfx.Swish, 0.6f);
-            }
-        }
-        if (pressed.IsUp() && jump == 0 && slide == 0)
-        {
-            jump = JumpTicks;
-            Sfx.Play(Sfx.Jump);
-        }
-        if (pressed.IsDown() && slide == 0)
-        {
-            jump = 0;
-            slide = SlideTicks;
-            Sfx.Play(Sfx.Skid, 0.6f, 1.3f);
-        }
-    }
-
-    private void Start()
-    {
-        phase = Phase.Running;
-        tick = cursor = targetLane = jump = slide = stumble = bonus = nearFlash = coinFlash = resultTicks = 0;
-        lane = 0;
-        lastMove = -100;
-        Array.Clear(collected);
-        sparks.Clear();
-        lastMs = clockMs();
-        remainder = 0;
+        var buttons = console.ReadButtons();
+        bool left = stick.IsLeft(), right = stick.IsRight(), up = stick.IsUp(), down = stick.IsDown();
+        bool green = buttons.IsGreenPushed(), blue = buttons.IsBluePushed();
+        if (left && !wasLeft) pending.Left = true;
+        if (right && !wasRight) pending.Right = true;
+        if ((up && !wasUp) || (green && !wasGreen)) pending.Jump = true;
+        if ((down && !wasDown) || (blue && !wasBlue)) pending.Slide = true;
+        if (green && !wasGreen) greenTap = true;
+        (wasLeft, wasRight, wasUp, wasDown, wasGreen, wasBlue) = (left, right, up, down, green, blue);
     }
 
     public void Update()
     {
-        double now = clockMs();
-        double elapsed = now - lastMs;
+        var now = clockMs();
+        if (double.IsNaN(lastMs)) lastMs = now - TickMs;
+        // The cabinet stops calling Update while its pause menu is open; don't race to catch up.
+        accumulatedMs += Math.Min(200, now - lastMs);
         lastMs = now;
-        // The cabinet stops calling Update while its pause menu is open.
-        if (elapsed > 350 || phase == Phase.Ready) return;
-        remainder += elapsed * 60 / 1000;
-        while (remainder >= 1)
-        {
-            Step();
-            remainder--;
-        }
+        var ticks = (int)(accumulatedMs / TickMs);
+        accumulatedMs -= ticks * TickMs;
+        for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
     }
 
-    private void Step()
+    private void Tick()
     {
-        if (phase == Phase.Result)
-        {
-            if (++resultTicks >= 300) State = GameOverState.ScoreComplete;
-            return;
-        }
-        if (phase != Phase.Running) return;
         tick++;
-        sparks.Update();
-        lane += Math.Clamp(targetLane - lane, -0.15f, 0.15f);
-        if (jump > 0 && --jump == 0)
+        var dt = 1f / TicksPerSecond;
+        if (!started)
         {
-            sparks.Burst(PlayerX - 2, 54, 4, 0, Dust, 4);
-            Sfx.Play(Sfx.Land, 0.8f);
+            View.Step(Run, dt);
+            if (greenTap || pending.Jump || Autopilot) started = true;
+            pending = default;
+            greenTap = false;
+            return;
         }
-        if (slide > 0) slide--;
-        if (stumble > 0) stumble--;
-        if (nearFlash > 0) nearFlash--;
-        if (coinFlash > 0) coinFlash--;
-        while (cursor < Course.Marks.Length && Course.Marks[cursor].Tick <= tick)
+        if (overAt >= 0)
         {
-            Resolve(Course.Marks[cursor], cursor);
-            cursor++;
+            View.Step(Run, dt);
+            var waited = tick - overAt;
+            if ((greenTap && waited > 60) || waited >= EndTicks) State = GameOverState.EndOfGame;
+            pending = default;
+            greenTap = false;
+            return;
         }
-        if (tick == Course.Duration)
+        if (slowTicks > 0)
         {
-            phase = Phase.Result;
-            Sfx.Play(Sfx.LevelUp);
-            best = Math.Max(best, FinalScore);
+            slowTicks--;
+            dt *= SlowFactor;
+        }
+        var input = Autopilot ? Bits.Autopilot.Decide(Run, dice, Fumble) : pending;
+        pending = default;
+        greenTap = false;
+        Run.Tick(dt, input);
+        View.React(Run);
+        View.Step(Run, dt);
+        foreach (var e in Run.Events) Play(e);
+        if (Run.Out) overAt = tick;
+    }
+
+    private void Play(RunEvent e)
+    {
+        switch (e)
+        {
+            case RunEvent.Lane: Sfx.PlayVaried(Sfx.Swish, 0.6f); break;
+            case RunEvent.Jump: Sfx.Play(Sfx.Jump, 0.8f); break;
+            case RunEvent.Land: Sfx.Play(Sfx.Land, 0.6f); break;
+            case RunEvent.Slide: Sfx.Play(Sfx.Skid, 0.6f, 1.3f); break;
+            case RunEvent.Coin: Sfx.Play(Sfx.Coin, 0.7f, 1 + 0.06f * (Run.Mult - 1)); break;
+            case RunEvent.Near:
+                slowTicks = NearSlowTicks;
+                Sfx.Play(Sfx.Bonus, 0.7f);
+                audio?.Pass(Run.NearSide);
+                break;
+            case RunEvent.Horn: audio?.Horn(); break;
+            case RunEvent.Crash:
+                slowTicks = CrashSlowTicks;
+                Sfx.Play(Sfx.Crash, 0.8f);
+                break;
+            case RunEvent.Out: Sfx.Play(Sfx.Die); break;
+            case RunEvent.Section: Sfx.Play(Sfx.Whoosh, 0.5f); break;
         }
     }
 
-    private float Lift => 10f * MathF.Sin(MathF.PI * jump / JumpTicks);
-    private int PlayerX => (int)MathF.Round(32 + lane * 20);
-
-    private void Resolve(Mark mark, int index)
+    public void Draw(IDisplay display)
     {
-        float separation = Math.Abs(lane - mark.Lane);
-        if (stumble > 0) return;
-        if (mark.Token != Token.None)
+        View.Render(Run, showRunner: overAt < 0 || tick - overAt < 20);
+        var v = View;
+        if (!started)
         {
-            if (separation > 0.46f || (mark.Token == Token.High && Lift < 3) ||
-                (mark.Token == Token.Duck && slide == 0)) return;
-            collected[index] = true;
-            bonus += mark.Token == Token.Low ? 15 : 25;
-            coinFlash = 7;
-            Sfx.PlayVaried(Sfx.Coin, 0.8f);
-            sparks.Burst(PlayerX - 1, 49 - Lift, 2, 0, Gold, 3);
-            return;
+            v.Dim(0.55f);
+            v.TextCentered(9, "METRO", Teal, 2);
+            v.TextCentered(21, "RUSH", Gold, 2);
+            v.TextCentered(35, "< > CHANGE LANE", Color.White);
+            v.TextCentered(42, "UP JUMP DN SLIDE", Color.White);
+            if ((tick >> 4 & 1) == 0) v.TextCentered(51, "GREEN TO RUN", Teal);
+            v.TextCentered(58, "BEST " + best, Gold);
         }
-        if (separation < 0.55f)
+        else
         {
-            if (mark.Obstacle == Obstacle.Barrier && Lift >= 4) return;
-            if (mark.Obstacle == Obstacle.Gate && slide > 0) return;
-            bonus = Math.Max(-tick / 6, bonus - 75);
-            stumble = 42;
-            Sfx.Play(Sfx.Crash, 0.7f);
-            sparks.Burst(PlayerX - 3, 51, 6, 3, Coral, 12);
+            for (var i = 0; i < Math.Max(0, Run.Lives); i++)
+            {
+                v.Set(2 + i * 4, 2, Coral); v.Set(3 + i * 4, 2, Coral);
+                v.Set(2 + i * 4, 3, Coral); v.Set(3 + i * 4, 3, Coral);
+            }
+            v.TextRight(1, Run.Score.ToString(), Gold);
+            if (Run.Mult > 1) v.Text(2, 7, "X" + Run.Mult, Teal);
+            v.DrawPops();
+            if (overAt >= 0 && tick - overAt > 20)
+            {
+                v.Panel(14, 52);
+                v.TextCentered(17, "GAME OVER", Coral);
+                var score = Run.Score.ToString();
+                v.TextCentered(26, score, Color.White, score.Length <= 6 ? 2 : 1);
+                v.TextCentered(39, "BEST " + Math.Max(best, Run.Score), Gold);
+                v.TextCentered(46, Run.Dist.ToString("0") + " M", Color.FromArgb(150, 160, 180));
+            }
         }
-        else if (mark.Obstacle == Obstacle.Train && mark.Lane == lastLane && tick - lastMove <= 14)
-        {
-            bonus += 40;
-            nearFlash = 24;
-            Sfx.Play(Sfx.Bonus, 0.7f);
-            int side = Math.Sign(mark.Lane - lane);
-            for (int i = 0; i < 3; i++)
-                sparks.Add(PlayerX + 2 * side, 54, side * (0.4f + i * 0.25f), -0.7f, Gold, 12);
-            audio?.Pass(side);
-        }
+        v.Blit(display);
     }
 
     public void Dispose() => audio?.Dispose();

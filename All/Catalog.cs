@@ -55,7 +55,7 @@ using Round42;
 using Kartwheel;
 using Scaffold;
 using Snake;
-using Speed;
+using Overspeed;
 using SpikeRush;
 using SalvoRush;
 using Stacker;
@@ -233,6 +233,7 @@ public static class Catalog
         Game("Tic Tac Toe", Shelf.Tabletop, M("1P", () => new TicTacToeGame(TicTacToeMode.VsComputer)), M("2P", () => new TicTacToeGame())),
         Game("Blackjack", Shelf.Tabletop, M("1P", () => new BlackjackGame(), play: PlayStyle.Solo)),
         Game("Poker", Shelf.Tabletop, M("TEXAS", () => new HoldemGame()), M("DRAW", () => new VideoPokerGame())),
-        Game("Speed", Shelf.Tabletop, M("2P", () => new SpeedGame(fonts))),
+        Game("Overspeed", Shelf.Tabletop, M("1P", () => new OverspeedGame(OverspeedMode.Gauntlet)), M("2P", () => new OverspeedGame()),
+            M("RUSH", () => new OverspeedGame(OverspeedMode.Rush), play: PlayStyle.Solo)),
     };
 }

@@ -1394,17 +1394,27 @@ public static class Icons
             }
             g.B(15, 5, 5, 5, "#28e678"); g.S(17, 5, "#03183c"); g.S(17, 9, "#03183c"); g.S(15, 7, "#03183c"); g.S(19, 7, "#03183c");
         },
-        ["Speed"] = (g, t) =>
+        ["Overspeed"] = (g, t) =>
         {
-            for (var k = 0; k < 4; k++)
+            // Red chevrons race behind a centre pile; a card slams on from below, then another from
+            // above, each landing with a flash in its player's colour.
+            for (var k = 0; k < 6; k++)
             {
-                var x = (k * 7 + t * 20) % 26 - 2;
-                g.L(x, 3 + k * 5, x + 3, 3 + k * 5, "#5a4a10");
+                var x = (k * 6 + F(t * 24)) % 30 - 4;
+                g.L(x, 4, x + 3, 12, "#3a0008"); g.L(x + 3, 12, x, 20, "#3a0008");
             }
-            var s = (int)Round(Sin(t * 5));
-            g.R(3, 5, 10, 14, "#f2f2f2"); g.S(5, 7, "#ff3b3b"); g.S(10, 16, "#ff3b3b"); g.C(8, 11, 1, "#ff3b3b");
-            g.R(11 + s, 3, 10, 14, "#e8e8e8"); g.B(11 + s, 3, 10, 14, "#a0a0a8");
-            g.S(13 + s, 5, "#111111"); g.C(16 + s, 9, 1, "#111111"); g.S(18 + s, 14, "#111111");
+            void Card(double x, double y, string ink, bool court)
+            {
+                g.R(x, y, 9, 13, court ? "#debe6e" : "#d6d0be"); g.B(x, y, 9, 13, "#78746a");
+                g.R(x + 1, y + 1, 3, 1, ink); g.R(x + 1, y + 1, 1, 5, ink); g.R(x + 5, y + 11, 3, 1, ink); g.R(x + 7, y + 7, 1, 5, ink);
+            }
+            var p = t % 1.6;
+            var fromBottom = p < 0.8;
+            var k2 = Min(1, (p % 0.8) / 0.25);
+            Card(7.5, 5.5, fromBottom ? "#12121e" : "#d61a24", fromBottom);
+            if (k2 < 1) Card(7.5 + (fromBottom ? -6 : 6) * (1 - k2), 5.5 + (fromBottom ? 14 : -14) * (1 - k2), fromBottom ? "#d61a24" : "#12121e", !fromBottom);
+            else if (p % 0.8 < 0.35) g.B(6.5, 4.5, 11, 15, fromBottom ? "#ff4628" : "#288cff");
+            for (var x = 0; x < 24; x++) g.S(x, 23, x < F(p / 1.6 * 24) ? "#e61428" : "#2a0006");
         },
     };
 

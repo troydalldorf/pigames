@@ -72,7 +72,7 @@
       <ProjectReference Include="..\Loosestone\Loosestone.csproj" />
       <ProjectReference Include="..\Brinepop\Brinepop.csproj" />
       <ProjectReference Include="..\SpikeRush\SpikeRush.csproj" />
-      <ProjectReference Include="..\Speed\Speed.csproj" />
+      <ProjectReference Include="..\Overspeed\Overspeed.csproj" />
       <ProjectReference Include="..\SalvoRush\SalvoRush.csproj" />
       <ProjectReference Include="..\Stacker\Stacker.csproj" />
       <ProjectReference Include="..\Tetris\Tetris.csproj" />
