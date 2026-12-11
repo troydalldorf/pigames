@@ -6,14 +6,22 @@ namespace Lanternfall.Bits;
 /// <remarks>
 /// Tiles: # rock, % cracked rock (the pick breaks it), H ladder, | rope, &gt; &lt; conveyor belts, ~ crumbling
 /// floor, ^ spikes, R B Y doors (need the red, blue or yellow key), L brazier, = an overhead cable. Things
-/// placed in a room: S start, c beetle, e ember, o oil can, g gem, r b y keys, p the pick, u an ore bucket
-/// on its cable, v the lift down (the end of the depth), * the Heartstone. Rooms meet edge to edge: an opening on one side lines up with the
+/// placed in a room: S start (where the lift sets you down), c beetle, e ember, f eel (swims at the water's
+/// surface and leaps), o oil can, g gem, r b y keys, p the pick, k cork boots, l a sluice lever (or a pull
+/// chain, hung from the roof), u an ore bucket on its cable, v the lift down (the end of the depth), * the Heartstone. Rooms meet edge to edge: an opening on one side lines up with the
 /// neighbour's, and a ladder through a floor carries on down from the top of the room below.
 /// </remarks>
-public record RoomDef(string Name, int Col, int Row, Color Stone, Color High, Color Dark, Color Back, string[] Map)
+/// <remarks>Depth is which level of the mine the room is on (1 the Old Works, 2 the Drowned Galleries).
+/// WaterLow and WaterHigh are the row the water's surface sits at in the room while the depth's sluices are shut
+/// (low) or open (high); 14 is dry.</remarks>
+public record RoomDef(string Name, int Col, int Row, Color Stone, Color High, Color Dark, Color Back, string[] Map, int Depth = 1, int WaterLow = 14, int WaterHigh = 14)
 {
-    public string Key => $"{Col},{Row}";
+    public string Key => $"{Depth}:{Col},{Row}";
+    public bool Wet => WaterLow < Mine.Rows || WaterHigh < Mine.Rows;
 }
+
+/// <summary>A level of the mine: twelve rooms, entered by the lift from the one above.</summary>
+public record DepthDef(int Number, string Name);
 
 public static class Mine
 {
@@ -227,29 +235,242 @@ public static class Mine
             ".........L..H%g#",
             "#####^^#########",
         }),
+
+        // ---------- Depth 2: the Drowned Galleries ----------
+        new("LIFT FOOT", 0, 0, Rgb(0x34506a), Rgb(0x6f94b8), Rgb(0x182636), Rgb(0x0e1622), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#....|.g.......#",
+            "#....|###......#",
+            "#....|.........#",
+            "#....|.........#",
+            "#....|..........",
+            "#....|..........",
+            "#....|..........",
+            "#.S..|.L..o.....",
+            "##########H#####",
+        }, Depth: 2, WaterLow: 14, WaterHigh: 14),
+        new("SLUICE HOUSE", 1, 0, Rgb(0x3c5660), Rgb(0x7aa0ac), Rgb(0x1c2a30), Rgb(0x10181c), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#......g.......#",
+            "...............#",
+            "................",
+            "................",
+            "...l..L....c....",
+            "####H###########",
+        }, Depth: 2, WaterLow: 14, WaterHigh: 14),
+        new("FLOODED STOPE", 2, 0, Rgb(0x2e4a62), Rgb(0x6a8eb0), Rgb(0x142232), Rgb(0x0c141e), new[]
+        {
+            "################",
+            "#..........R....",
+            "#..........R....",
+            "#..........R..L.",
+            "#...........####",
+            "#..............#",
+            "#..............#",
+            "#......g.......#",
+            "#..............#",
+            "#..............#",
+            "...............#",
+            "...............#",
+            ".......f.......#",
+            "################",
+        }, Depth: 2, WaterLow: 12, WaterHigh: 4),
+        new("GROTTO", 3, 0, Rgb(0x3a5a58), Rgb(0x76a8a2), Rgb(0x1a2c2a), Rgb(0x0e1a18), new[]
+        {
+            "################",
+            "...............#",
+            "...............#",
+            "..............L#",
+            "#############H##",
+            "#............H.#",
+            "#............H.#",
+            "#...g...e....H.#",
+            "#...###......H.#",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            "#..o....c....H.#",
+            "#############H##",
+        }, Depth: 2, WaterLow: 14, WaterHigh: 14),
+        new("DRIP HALL", 0, 1, Rgb(0x3a4c66), Rgb(0x7488aa), Rgb(0x1a2232), Rgb(0x10141e), new[]
+        {
+            "##########H#####",
+            "#.........H....#",
+            "#.r.......H....#",
+            "####......H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.k..L..c.H..o.#",
+            "################",
+        }, Depth: 2, WaterLow: 14, WaterHigh: 5),
+        new("EEL POOL", 1, 1, Rgb(0x2c5260), Rgb(0x62a0b4), Rgb(0x14262e), Rgb(0x0a161c), new[]
+        {
+            "####H###########",
+            "#...H..........#",
+            "#...H..........#",
+            "#...H..........#",
+            "#...H..........#",
+            "#...H..........#",
+            "#...H..........#",
+            "#.L.H..g...g.o.#",
+            "####H.......####",
+            "#...H..........#",
+            "#...H..........#",
+            "#...H.f....f...#",
+            "#...H..........#",
+            "################",
+        }, Depth: 2, WaterLow: 9, WaterHigh: 4),
+        new("WEIR", 2, 1, Rgb(0x44506a), Rgb(0x8290b0), Rgb(0x202634), Rgb(0x12161e), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#......e.......#",
+            "#..............#",
+            "#.%.............",
+            "#.%.............",
+            "#g%..L...c......",
+            "###H############",
+        }, Depth: 2, WaterLow: 14, WaterHigh: 4),
+        new("CISTERN", 3, 1, Rgb(0x2a4c5c), Rgb(0x5e92a8), Rgb(0x12242c), Rgb(0x0a141a), new[]
+        {
+            "#############H##",
+            "#............H.#",
+            "#.....l......H.#",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            ".............H.#",
+            ".............H.#",
+            "...L.....c.o.H.#",
+            "################",
+        }, Depth: 2, WaterLow: 14, WaterHigh: 3),
+        new("LOWER LIFT", 0, 2, Rgb(0x3e4a5e), Rgb(0x7c8aa6), Rgb(0x1c222e), Rgb(0x10141c), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#.....g........#",
+            "#..............#",
+            "#.......e..B....",
+            "#..........B....",
+            "#.v.L......B....",
+            "#####^^#########",
+        }, Depth: 2, WaterLow: 14, WaterHigh: 14),
+        new("SILT BEDS", 1, 2, Rgb(0x544c3e), Rgb(0x9a8c70), Rgb(0x28241c), Rgb(0x181410), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#.......e......#",
+            "#..............#",
+            "#.......o......#",
+            "................",
+            "................",
+            "..L.c...........",
+            "####~~~##^^#~~##",
+        }, Depth: 2, WaterLow: 14, WaterHigh: 14),
+        new("UNDERCROFT", 2, 2, Rgb(0x384a58), Rgb(0x7088a0), Rgb(0x1a222a), Rgb(0x0e1418), new[]
+        {
+            "###H############",
+            "#..H...........#",
+            "#..H...........#",
+            "#..H...........#",
+            "#..H...|.......#",
+            "#..H...|.......#",
+            "#..H...|.b.....#",
+            "#..H...|###....#",
+            "#..H...|.......#",
+            "#..H...|.......#",
+            "...H...|........",
+            "...H...|........",
+            "...H.L.|..c...o.",
+            "################",
+        }, Depth: 2, WaterLow: 14, WaterHigh: 1),
+        new("SPILLWAY", 3, 2, Rgb(0x30546a), Rgb(0x6898b4), Rgb(0x162834), Rgb(0x0c161e), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#........g.....#",
+            "#.|.....###....#",
+            "#.|..g.........#",
+            "#.|.###........#",
+            "#.|............#",
+            "..|........%...#",
+            "..|........%...#",
+            "..|L...f...%.g.#",
+            "################",
+        }, Depth: 2, WaterLow: 12, WaterHigh: 2),
     };
 
-    /// <summary>The depth these rooms make up; the lift at its foot ends the game until the next depth is dug.</summary>
-    public const string DepthName = "OLD WORKS";
+    /// <summary>The depths, top down. The lift at the foot of the last one ends the game until the next is dug.</summary>
+    public static readonly DepthDef[] Depths = { new(1, "OLD WORKS"), new(2, "GALLERIES") };
 
-    /// <summary>The size of the mine in rooms, for the map.</summary>
-    public static int GridCols => Rooms.Max(r => r.Col) + 1;
-    public static int GridRows => Rooms.Max(r => r.Row) + 1;
+    public static DepthDef Depth(int number) => Depths[number - 1];
+    public static IEnumerable<RoomDef> RoomsOf(int depth) => Rooms.Where(r => r.Depth == depth);
 
-    public static RoomDef Start => Rooms[0];
+    /// <summary>The size of a depth in rooms, for the map.</summary>
+    public static int GridCols(int depth) => RoomsOf(depth).Max(r => r.Col) + 1;
+    public static int GridRows(int depth) => RoomsOf(depth).Max(r => r.Row) + 1;
 
-    public static RoomDef? At(int col, int row) => Rooms.FirstOrDefault(r => r.Col == col && r.Row == row);
+    /// <summary>The room each depth starts in: the one with S, where the lift sets you down.</summary>
+    public static RoomDef StartOf(int depth) => RoomsOf(depth).First(r => r.Map.Any(l => l.Contains('S')));
+    public static RoomDef Start => StartOf(1);
+
+    public static RoomDef? At(int depth, int col, int row) => Rooms.FirstOrDefault(r => r.Depth == depth && r.Col == col && r.Row == row);
 
     public static int TotalGems => Rooms.Sum(r => r.Map.Sum(line => line.Count(c => c == 'g')));
+    public static int GemsOf(int depth) => RoomsOf(depth).Sum(r => r.Map.Sum(line => line.Count(c => c == 'g')));
 
-    /// <summary>Where S is in the starting room, as the caver's top-left corner.</summary>
-    public static (float X, float Y) StartSpot()
+    /// <summary>Where S is in a depth's starting room, as the caver's top-left corner.</summary>
+    public static (float X, float Y) StartSpot(int depth = 1)
     {
+        var start = StartOf(depth);
         for (var ty = 0; ty < Rows; ty++)
         {
-            var tx = Start.Map[ty].IndexOf('S');
+            var tx = start.Map[ty].IndexOf('S');
             if (tx >= 0) return (tx * Tile + 0.5f, (ty + 1) * Tile - Caver.Tall);
         }
-        throw new InvalidOperationException("The first room has no start.");
+        throw new InvalidOperationException("The start room has no start.");
     }
 }

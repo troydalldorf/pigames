@@ -2,17 +2,23 @@ namespace Lanternfall.Bits;
 
 public class Creature
 {
-    /// <summary>'c' a beetle (walks the floor, turns at walls and edges), 'e' an ember (bobs up and down).</summary>
+    /// <summary>'c' a beetle (walks the floor, turns at walls and edges), 'e' an ember (bobs up and down),
+    /// 'f' an eel (swims just under the water's surface and leaps out of it now and then).</summary>
     public char Kind;
     public float X, Y, Vy;
     public int Dir = 1, Stun;
-    public int Width => Kind == 'c' ? 4 : 3;
+    /// <summary>An eel: ticks until its next leap, and whether it's in the air.</summary>
+    public int Timer;
+    public bool Leaping;
+    /// <summary>Under water (a beetle or an ember) or with no water to swim in (an eel): out of the game for now.</summary>
+    public bool Out;
+    public int Width => Kind == 'e' ? 3 : 4;
     public const int Height = 3;
 }
 
 public class Item
 {
-    /// <summary>o oil, g gem, r b y keys, p the pick, v the lift, * the Heartstone.</summary>
+    /// <summary>o oil, g gem, r b y keys, p the pick, k cork boots, v the lift, * the Heartstone.</summary>
     public char Kind;
     public string Id = "";
     public int X, Y;
@@ -73,13 +79,17 @@ public class Room
                     Buckets.Add(new Bucket { X = x, Y = ty * Mine.Tile + 1 + Bucket.Drop, CableY = ty * Mine.Tile + 1, MinX = min, MaxX = max,
                         Dir = x - min < max - x ? 1 : -1, Wait = Bucket.WaitTicks });
                     break;
-                case 'o' or 'g' or 'r' or 'b' or 'y' or 'p' or 'v' or '*':
+                case 'o' or 'g' or 'r' or 'b' or 'y' or 'p' or 'k' or 'v' or '*':
                     map[tx, ty] = '.';
                     if (!taken.Contains(id)) Items.Add(new Item { Kind = c, Id = id, X = tx * Mine.Tile, Y = ty * Mine.Tile });
                     break;
                 case 'c':
                     map[tx, ty] = '.';
                     Creatures.Add(new Creature { Kind = 'c', X = tx * Mine.Tile, Y = ty * Mine.Tile + 1 });
+                    break;
+                case 'f':
+                    map[tx, ty] = '.';
+                    Creatures.Add(new Creature { Kind = 'f', X = tx * Mine.Tile, Y = ty * Mine.Tile, Dir = tx % 2 == 0 ? 1 : -1, Timer = 90 + tx * 13 % 70 });
                     break;
                 case 'e':
                     map[tx, ty] = '.';

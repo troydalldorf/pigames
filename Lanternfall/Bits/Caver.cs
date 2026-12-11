@@ -20,12 +20,14 @@ public class Caver
     public int Face = 1, Walk, DownTicks;
     /// <summary>Ticks left of the grace after coming back: beetles and embers can't hurt yet.</summary>
     public int Safe;
+    /// <summary>Ticks spent with their head under water, without the cork boots.</summary>
+    public int Breath;
 
     public int Lives = StartLives, Score, Oil = FullOil, Flares = StartFlares, Blaze;
 
     // Controls, latched between the frame that reads them and the tick that uses them.
-    public bool Left, Right, Up, DownHeld, JumpPressed, FlarePressed, BlazePressed;
-    public bool GreenWas, RedWas, BlueWas;
+    public bool Left, Right, Up, DownHeld, JumpPressed, FlarePressed, BlazePressed, UpPressed;
+    public bool GreenWas, RedWas, BlueWas, UpWas;
     public (bool Red, bool Green, bool Blue, bool Yellow) LightsShown;
     public int LightsWrittenAt = -1000;
 

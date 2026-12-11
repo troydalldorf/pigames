@@ -25,32 +25,41 @@ void Check(bool ok, string what)
 {
     var all = Mine.Rooms;
     Check(all.All(r => r.Map.Length == Mine.Rows && r.Map.All(l => l.Length == Mine.Cols)), "every room is 16 by 14 tiles");
-    var text = string.Concat(all.SelectMany(r => r.Map));
-    Check(text.Count(c => c == 'S') == 1 && Mine.Start.Map.Any(l => l.Contains('S')), "one start, in the first room");
-    Check(all.Length == 12, $"the Old Works is twelve rooms ({all.Length})");
     Check(all.Select(r => r.Key).Distinct().Count() == all.Length, "no two rooms in the same place");
-    Check(text.Count(c => c == 'v') == 1, "one lift");
-    Check(text.Count(c => c == 'p') == 1, "one pick");
-    Check("rby".All(k => text.Count(c => c == k) == 1 && text.Contains(char.ToUpperInvariant(k))), "a red, a blue and a yellow key, and a door for each");
-    Check(all.All(r => !r.Map[0].StartsWith('%') && !r.Map.Any(l => l[0] == '%' || l[15] == '%')), "no cracked rock on a room's side edge (it would trap a caver flipping in)");
+    Check(all.All(r => !r.Map.Any(l => l[0] == '%' || l[15] == '%')), "no cracked rock on a room's side edge (it would trap a caver flipping in)");
     Check(all.All(r => r.Map.Any(l => l.Contains('L'))), "every room has a brazier");
+    Check(string.Concat(all.SelectMany(r => r.Map)).Count(c => c == 'p') == 1, "one pick");
+    foreach (var depth in Mine.Depths)
+    {
+        var rooms = Mine.RoomsOf(depth.Number).ToArray();
+        var text = string.Concat(rooms.SelectMany(r => r.Map));
+        var name = depth.Name.ToLower();
+        Check(rooms.Length == 12, $"{name}: twelve rooms ({rooms.Length})");
+        Check(text.Count(c => c == 'S') == 1, $"{name}: one place the lift sets you down");
+        Check(text.Count(c => c == 'v') == 1, $"{name}: one lift out");
+        Check("rby".All(k => text.Count(c => c == k) == (text.Contains(char.ToUpperInvariant(k)) ? 1 : 0)), $"{name}: a key for every door colour, and none spare");
+        Check(depth.Name.Length * 4 - 1 <= 64, $"{name}: the name fits the screen");
+    }
+    var d2 = string.Concat(Mine.RoomsOf(2).SelectMany(r => r.Map));
+    Check(d2.Count(c => c == 'k') == 1 && d2.Count(c => c == 'l') >= 2 && d2.Contains('f'), "the galleries have the cork boots, sluice levers and eels");
+    Check(Mine.RoomsOf(2).Count(r => r.Wet) >= 6 && Mine.RoomsOf(2).Where(r => r.Wet).All(r => r.WaterHigh < r.WaterLow), "and rooms the sluices flood (higher when open)");
     var open = new Func<char, bool>(c => c is not ('#' or '>' or '<' or '%'));
     var mismatches = new List<string>();
     foreach (var a in all)
     {
-        if (Mine.At(a.Col + 1, a.Row) is { } b)
+        if (Mine.At(a.Depth, a.Col + 1, a.Row) is { } b)
             for (var ty = 0; ty < Mine.Rows; ty++)
             {
                 var (l, r) = (a.Map[ty][15], b.Map[ty][0]);
                 if (open(l) != open(r) && (l == '.' || r == '.')) mismatches.Add($"{a.Name}/{b.Name} row {ty}");
             }
-        if (Mine.At(a.Col, a.Row + 1) is { } below)
+        if (Mine.At(a.Depth, a.Col, a.Row + 1) is { } below)
             for (var tx = 0; tx < Mine.Cols; tx++)
                 if ((a.Map[13][tx] == 'H') != (below.Map[0][tx] == 'H')) mismatches.Add($"{a.Name}/{below.Name} ladder col {tx}");
         for (var ty = 0; ty < Mine.Rows; ty++)
         {
-            if (a.Map[ty][0] == '.' && Mine.At(a.Col - 1, a.Row) == null) mismatches.Add($"{a.Name} opens left onto nothing at row {ty}");
-            if (a.Map[ty][15] == '.' && Mine.At(a.Col + 1, a.Row) == null) mismatches.Add($"{a.Name} opens right onto nothing at row {ty}");
+            if (a.Map[ty][0] == '.' && Mine.At(a.Depth, a.Col - 1, a.Row) == null) mismatches.Add($"{a.Name} opens left onto nothing at row {ty}");
+            if (a.Map[ty][15] == '.' && Mine.At(a.Depth, a.Col + 1, a.Row) == null) mismatches.Add($"{a.Name} opens right onto nothing at row {ty}");
         }
     }
     Check(mismatches.Count == 0, "neighbouring rooms line up: side openings meet and ladders carry on" + (mismatches.Count > 0 ? ": " + string.Join(", ", mismatches) : ""));
@@ -72,11 +81,13 @@ void Check(bool ok, string what)
     var ok = run.Play(toBlueKeyOnly: false);
     var g = run.Game;
     Console.WriteLine($"     route: {(ok ? "done" : "stuck at " + run.Stuck)} in {g.Ticks / 60.0:0.0} s, room {g.Room.Key}, lives {g.Active.Lives}, score {g.Active.Score}, gems {g.Gems}");
-    Check(ok && g.Won, "the route rides the lift out of the Old Works");
+    Check(ok && g.Won, "the route rides the lift out of the Old Works and through the Drowned Galleries");
     Check(g.Active.Lives == Caver.StartLives, $"without losing a life ({Caver.StartLives - g.Active.Lives} lost)");
-    Check(g.Count("KEY") == 3 && g.Count("DOOR") == 3, $"picking up all three keys and opening all three doors ({g.Count("KEY")}, {g.Count("DOOR")})");
-    Check(g.HasPick && g.Count("DIG") == 3, $"finding the pick and breaking through three runs of cracked rock ({g.Count("DIG")})");
-    Check(g.RoomsSeen == Mine.Rooms.Length - 1, $"through every room but the optional Rope Hall ({g.RoomsSeen})");
+    Check(g.Count("KEY") == 5 && g.Count("DOOR") == 5, $"picking up every key and opening every door, three in the Old Works and two in the galleries ({g.Count("KEY")}, {g.Count("DOOR")})");
+    Check(g.HasPick && g.Count("DIG") == 4, $"finding the pick and breaking through four runs of cracked rock ({g.Count("DIG")})");
+    Check(run.SeenAtDepth2 == 12, $"through every Old Works room but the optional Rope Hall, and down to the galleries' lift foot ({run.SeenAtDepth2})");
+    Check(g.Depth == 2 && g.HasBoots && g.Count("LEVER") == 2 && g.Count("DROWNED") == 0, $"into the galleries, with the boots, working the sluices ({g.Count("LEVER")} pulls)");
+    Check(g.RoomsSeen == 11 + 10, $"and through every galleries room but the optional Eel Pool and Spillway ({g.RoomsSeen - 11})");
     Check(g.Count("BRAZIER") >= 6, $"lighting braziers on the way ({g.Count("BRAZIER")})");
     var frames = 0;
     while (g.State == GameOverState.None && frames++ < 1000) run.Frame(Route.Idle);
@@ -97,7 +108,7 @@ void Check(bool ok, string what)
     run.Do(() => g.Active.Grounded ? new(JoystickDirection.Right) : Route.Idle, () => g.Active.Down, 200, "walk off the ledge");
     Check(g.Count("SPLAT") == 1 && g.Active.Lives == lives - 1, $"a nine-block fall kills ({g.Count("SPLAT")} splat)");
     run.Do(() => Route.Idle, () => !g.Active.Down, 300, "come back");
-    Check(!g.Active.Down && g.Room.Key == "2,1" && g.Keys('b') == 1, "and Wick comes back at the room's door, still holding the key");
+    Check(!g.Active.Down && g.Room.Key == "1:2,1" && g.Keys('b') == 1, "and Wick comes back at the room's door, still holding the key");
     Check(g.Active.Safe > 0, "with a moment's grace from beetles and embers");
 
     // The map: hold down while standing still; the mine waits while it's up.
@@ -113,17 +124,53 @@ void Check(bool ok, string what)
     Check(!g.MapOpen, "letting go closes it");
 }
 
+// Water: without the cork boots, Wick can only hold their breath for so long.
+{
+    var run = new Route(LanternfallMode.Solo, null) { StopAtGalleries = true };
+    var ok = run.Play(toBlueKeyOnly: false);
+    var g = run.Game;
+    Check(ok && g.Depth == 2 && !g.HasBoots && g.Room.Key == "2:0,0", "the Old Works lift sets Wick down in the galleries");
+    run.Do(() => new(JoystickDirection.Right), () => g.Room.Key == "2:1,0", 300, "to the sluice house");
+    run.Do(() => new(g.Active.X < 10 ? JoystickDirection.Right : JoystickDirection.Left), () => MathF.Abs(g.Active.X - 11) < 1, 200, "to the lever");
+    run.Frame(new(JoystickDirection.Up));
+    Check(g.Flooded && g.Count("LEVER") == 1, "pressing up at the lever opens the sluices");
+    run.Do(() => new(JoystickDirection.Left), () => g.Room.Key == "2:0,0" && MathF.Abs(g.Active.X - 40.5f) < 1, 400, "to the drip hall ladder");
+    run.Do(() => new(JoystickDirection.Down), () => g.Room.Key == "2:0,1" && g.Active.Y > 30, 600, "climb down under the water");
+    Check(g.WaterY < 30, $"the drip hall is flooded (surface at {g.WaterY})");
+    run.Do(() => Route.Idle, () => g.Active.Down, 200, "hold breath");
+    Check(g.Count("DROWNED") == 1, "and without the boots, staying under drowns");
+}
+
+// A fall into water is broken by it: with the boots, step off the Flooded Stope's high ledge at low water.
+{
+    var run = new Route(LanternfallMode.Solo, null) { StopAtGalleries = true };
+    run.Play(toBlueKeyOnly: false);
+    var g = run.Game;
+    var t = typeof(LanternfallGame);
+    const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    t.GetField("hasBoots", Any)!.SetValue(g, true);
+    ((HashSet<string>)t.GetField("opened", Any)!.GetValue(g)!).Add("2:2,0R");
+    var stope = Mine.At(2, 2, 0)!;
+    t.GetMethod("Enter", Any)!.Invoke(g, new object[] { stope });
+    var c = g.Active;
+    (c.X, c.Y, c.FallTop, c.Vy, c.Grounded) = (52.5f, 10f, 10f, 0f, true);
+    var lives = c.Lives;
+    run.Do(() => new(JoystickDirection.Left), () => !c.Grounded, 60, "step off the ledge");
+    run.Do(() => Route.Idle, () => c.Grounded || c.Down, 200, "fall into the water");
+    Check(!c.Down && c.Lives == lives && MathF.Abs(c.Y + 6 - g.WaterY) < 0.1f, $"a nine-block drop onto water with the boots is safe ({g.Count("SPLAT")} splat)");
+}
+
 // Relay: the lantern passes over when a life is lost, and the screen turns round for player 2.
 {
     var run = new Route(LanternfallMode.Relay, null);
     var g = run.Game;
-    run.Do(() => new(JoystickDirection.Left), () => g.Room.Key != "0,0" || g.Active.X < 9, 200, "walk to the ladder");
+    run.Do(() => new(JoystickDirection.Left), () => g.Room.Key != "1:0,0" || g.Active.X < 9, 200, "walk to the ladder");
     Check(g.Active.Id == 0, "player 1 starts");
     // Walk off the crumbling floor? Too short to kill. Instead drop into Spike Bridge's crumble hole: go the long way.
     var died = false;
     for (var i = 0; i < 3 && !died; i++)
     {
-        run.Do(() => new(JoystickDirection.Down), () => g.Room.Key == "0,1" && !g.Active.Climbing, 400, "down to Belt Works");
+        run.Do(() => new(JoystickDirection.Down), () => g.Room.Key == "1:0,1" && !g.Active.Climbing, 400, "down to Belt Works");
         run.Do(() => new(JoystickDirection.Right), () => g.Active.Down, 300, "walk into the spikes");
         died = g.Active.Down;
     }
@@ -136,6 +183,27 @@ void Check(bool ok, string what)
     var hud = pixels[63 - 1, 63 - 2];   // The first life's helmet, at (1, 2) for player 1.
     Check(hud.R + hud.G + hud.B > 0, "player 2's screen is turned round (the HUD is at their end)");
     if (snapDir != null) pixels.SavePng(Path.Combine(snapDir, "relay-p2.png"));
+}
+
+// LANTERNFALL_TOUR=<dir>: a lit picture of every room, low and high water, for looking over the layouts.
+if (Environment.GetEnvironmentVariable("LANTERNFALL_TOUR") is { } tourDir)
+{
+    const System.Reflection.BindingFlags Any = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    foreach (var def in Mine.Rooms)
+    foreach (var high in def.Wet ? new[] { false, true } : new[] { false })
+    {
+        double clock = 0;
+        var game = new LanternfallGame(LanternfallMode.Solo, () => clock);
+        var t = typeof(LanternfallGame);
+        t.GetField("depth", Any)!.SetValue(game, def.Depth);
+        if (high) ((HashSet<int>)t.GetField("flooded", Any)!.GetValue(game)!).Add(def.Depth);
+        ((HashSet<string>)t.GetField("lit", Any)!.GetValue(game)!).Add(def.Key);
+        t.GetMethod("Enter", Any)!.Invoke(game, new object[] { def });
+        for (var i = 0; i < 120; i++) { clock += 1000.0 / 60; game.Update(); }
+        var px = new PixelDisplay();
+        game.Draw(px);
+        px.SavePng(Path.Combine(tourDir, $"d{def.Depth}-{def.Col}{def.Row}-{def.Name.Replace(' ', '_')}{(high ? "-HIGH" : "")}.png"));
+    }
 }
 
 // Wanderers: random play, start to finish.
@@ -279,6 +347,8 @@ class Route
         };
     }
 
+    public bool StopAtGalleries;
+
     public bool Play(bool toBlueKeyOnly)
     {
         var g = Game;
@@ -289,7 +359,7 @@ class Route
         var D = JoystickDirection.Down;
         // Gatehouse: down the ladder to Belt Works.
         if (!Do(() => new(L), () => Tx == 2, 200, "walk to the ladder")) return false;
-        if (!Do(() => new(D), () => g.Room.Key == "0,1", 400, "climb down")) return false;
+        if (!Do(() => new(D), () => g.Room.Key == "1:0,1", 400, "climb down")) return false;
         if (!Do(() => new(D), () => !c().Climbing, 400, "reach the floor")) return false;
         // Belt Works: back up the ladder, jump onto the belt, ride it to the red key, drop clear of the spikes.
         if (!Do(() => new(U), () => c().Climbing && c().Y + 6 <= 20, 400, "climb to the belt")) return false;
@@ -302,8 +372,8 @@ class Route
         // Spike Bridge: past the beetle, the crumbling floor and the spike pit, through the red door.
         if (!Do(Tap(R, Buttons.Red), () => true, 1, "throw a flare at the beetle")) return false;
         if (!Do(() => Idle, () => g.Room.Creatures.All(e => e.Stun > 0), 120, "stun the beetle")) return false;
-        if (!Do(Careful(1), () => g.IsOpened("1,1", 'R'), 900, "cross Spike Bridge")) return false;
-        if (!Do(() => new(R), () => g.Room.Key == "2,1", 200, "into the Ember Shaft")) return false;
+        if (!Do(Careful(1), () => g.IsOpened("1:1,1", 'R'), 900, "cross Spike Bridge")) return false;
+        if (!Do(() => new(R), () => g.Room.Key == "1:2,1", 200, "into the Ember Shaft")) return false;
         // Ember Shaft: up the rope, onto the ledge, take the blue key.
         if (!Do(() => new(R), () => Tx == 8, 300, "walk to the rope")) return false;
         if (!Do(() => new(U), () => c().Y <= 11.5f, 400, "climb the rope")) return false;
@@ -321,13 +391,13 @@ class Route
         if (!Do(() => Idle, () => ember.Y < 12 && ember.Vy < 0, 600, "wait for the ember")) return false;
         if (!Do(() => new(R), () => Tx == 13, 200, "walk to the ladder")) return false;
         // Heart Vault: up into the vault, along to the other ladder, up to the blue door and the Heartstone.
-        if (!Do(() => new(U), () => g.Room.Key == "2,0", 400, "climb into the Heart Vault")) return false;
+        if (!Do(() => new(U), () => g.Room.Key == "1:2,0", 400, "climb into the Heart Vault")) return false;
         if (!Do(() => new(U), () => !c().Climbing, 200, "climb off the ladder")) return false;
         if (!Do(Careful(-1), () => Tx == 9, 400, "cross the vault")) return false;
         if (!Do(() => new(U), () => !c().Climbing && c().Y < 20, 400, "climb to the corridor")) return false;
         // Strongroom: through the blue door to the pick, then back and break through the cracked wall.
         if (!Do(() => new(L), () => g.HasPick, 300, "take the pick")) return false;
-        if (!Do(() => new(R), () => g.Room.Key == "3,0", 600, "dig into the Timber Loft")) return false;
+        if (!Do(() => new(R), () => g.Room.Key == "1:3,0", 600, "dig into the Timber Loft")) return false;
         // Timber Loft: along the top (hopping the hole), down the ladder, past the ember, dig down by the beetle.
         if (!Do(Careful(1), () => Tx == 12, 400, "cross the loft")) return false;
         if (!Do(() => new(D), () => c().Climbing, 60, "get on the ladder")) return false;
@@ -340,7 +410,7 @@ class Route
         if (!Do(() => Idle, () => loftEmber.Y < 34 && loftEmber.Vy < 0, 300, "wait for the loft ember")) return false;
         if (!Do(() => new(L), () => Tx == 7, 200, "walk to the cracked floor")) return false;
         if (!Do(() => new(D), () => g.Count("DIG") == 2, 300, "dig down")) return false;
-        if (!Do(() => new(L), () => g.Room.Key == "3,1", 100, "drop through to the Bucket Run")) return false;
+        if (!Do(() => new(L), () => g.Room.Key == "1:3,1", 100, "drop through to the Bucket Run")) return false;
         // Bucket Run: land on the shelf, down the ladder, ride the bucket over the spikes for the yellow key and back.
         if (!Do(() => Idle, () => c().Grounded, 120, "land on the shelf")) return false;
         if (!Do(() => new(R), () => Tx == 14, 300, "walk to the shelf ladder")) return false;
@@ -358,10 +428,10 @@ class Route
         if (!Do(() => Idle, () => bucket.X >= bucket.MaxX, 300, "ride back")) return false;
         if (!Do(() => new(R), () => c().Grounded && c().Y > 44, 100, "step off the bucket")) return false;
         if (!Do(() => new(Tx < 12 ? R : L), () => Tx == 12, 100, "walk to the floor ladder")) return false;
-        if (!Do(() => new(D), () => g.Room.Key == "3,2", 300, "climb down to the Pump Room")) return false;
+        if (!Do(() => new(D), () => g.Room.Key == "1:3,2", 300, "climb down to the Pump Room")) return false;
         if (!Do(() => new(D), () => !c().Climbing, 400, "climb down the Pump Room")) return false;
         // Pump Room: over the spikes and out to the left.
-        if (!Do(Careful(-1), () => g.Room.Key == "2,2", 400, "cross the Pump Room")) return false;
+        if (!Do(Careful(-1), () => g.Room.Key == "1:2,2", 400, "cross the Pump Room")) return false;
         // Collapsed Drift: flare the beetle, wait for the ember, run the crumbling floor, dig through to the Sump.
         if (!Do(() => new(L), () => c().X < 49, 100, "walk to the step")) return false;
         if (!Do(Tap(L, Buttons.Red), () => true, 1, "throw a flare at the drift beetle")) return false;
@@ -369,15 +439,93 @@ class Route
         var driftEmber = g.Room.Creatures.First(e => e.Kind == 'e');
         if (!Do(() => Idle, () => driftBeetle.Stun > 20 && driftEmber.Y < 24 && driftEmber.Vy < 0, 900, "wait for the beetle and ember")) return false;
         if (!Do(Tap(L, Buttons.Green), () => c().Grounded && c().X < 44, 60, "hop the step")) return false;
-        if (!Do(() => new(L), () => g.Room.Key == "1,2", 400, "run the drift and dig through")) return false;
+        if (!Do(() => new(L), () => g.Room.Key == "1:1,2", 400, "run the drift and dig through")) return false;
         // Sump: along the floor and out.
-        if (!Do(Careful(-1), () => g.Room.Key == "0,2", 900, "cross the Sump")) return false;
+        if (!Do(Careful(-1), () => g.Room.Key == "1:0,2", 900, "cross the Sump")) return false;
         // Lift Head: through the yellow door, past the ember, over the spikes, into the lift.
         if (!Do(() => new(L), () => c().X < 54, 200, "open the yellow door")) return false;
         var liftEmber = g.Room.Creatures.First(e => e.Kind == 'e');
         if (!Do(() => Idle, () => liftEmber.Y < 20 && liftEmber.Vy < 0, 400, "wait for the lift ember")) return false;
         if (!Do(Careful(-1), () => g.Count("LIFT") == 1, 400, "reach the lift")) return false;
-        return Do(() => Idle, () => g.Won, 300, "ride the lift down");
+        if (!Do(() => Idle, () => g.Depth == 2, 300, "ride the lift down")) return false;
+        SeenAtDepth2 = g.RoomsSeen;
+        if (!Do(() => Idle, () => !g.Arriving, 300, "arrive in the galleries")) return false;
+        return StopAtGalleries || PlayGalleries();
+    }
+
+    public int SeenAtDepth2;
+
+    /// <summary>The Drowned Galleries: boots, sluices, the red key from the flooded Drip Hall, across the
+    /// Flooded Stope on the water, drain the Cistern, the blue key in the Undercroft, out by the lower lift.</summary>
+    public bool PlayGalleries()
+    {
+        var g = Game;
+        Caver c() => g.Active;
+        var L = JoystickDirection.Left;
+        var R = JoystickDirection.Right;
+        var U = JoystickDirection.Up;
+        var D = JoystickDirection.Down;
+        bool On(string key) => g.Room.Key == "2:" + key;
+        // Lift Foot: down the ladder to the Drip Hall for the boots.
+        if (!Do(() => new(R), () => Tx == 10, 300, "walk to the drip hall ladder")) return false;
+        if (!Do(() => new(D), () => On("0,1"), 300, "climb down to the drip hall")) return false;
+        if (!Do(() => new(D), () => !c().Climbing, 600, "climb down the drip hall")) return false;
+        if (!Do(Tap(L, Buttons.Red), () => true, 1, "flare the drip hall beetle")) return false;
+        if (!Do(Careful(-1), () => g.HasBoots, 600, "take the cork boots")) return false;
+        if (!Do(Careful(1), () => Tx == 10, 600, "back to the ladder")) return false;
+        if (!Do(() => new(U), () => On("0,0") && !c().Climbing, 800, "climb back to the lift foot")) return false;
+        // Sluice House: pull the lever. The water rises all through the galleries.
+        if (!Do(() => new(R), () => On("1,0"), 300, "walk to the sluice house")) return false;
+        if (!Do(() => new(R), () => Tx == 3, 100, "walk to the lever")) return false;
+        if (!Do(Tap(U, Buttons.None), () => true, 1, "pull the lever")) return false;
+        if (!Do(() => Idle, () => g.Flooded, 2, "open the sluices")) return false;
+        // Back to the Drip Hall, now flooded: down the ladder, off onto the water, up onto the key's ledge.
+        if (!Do(() => new(L), () => On("0,0") && Tx == 10, 400, "back to the drip hall ladder")) return false;
+        if (!Do(() => new(D), () => On("0,1") && c().Y > 8, 400, "climb down into the flooded hall")) return false;
+        if (!Do(Tap(L, Buttons.Green), () => c().Grounded && !c().Climbing, 120, "step off onto the water")) return false;
+        if (!Do(() => new(L), () => c().X < 22, 200, "walk the water to the ledge")) return false;
+        if (!Do(Tap(L, Buttons.Green), () => g.Keys('r') == 1, 120, "jump up for the red key")) return false;
+        if (!Do(() => new(R), () => c().Grounded && c().Y + 6 >= g.WaterY - 0.1f && c().X > 30, 300, "back down onto the water")) return false;
+        if (!Do(() => new(R), () => Tx == 10, 200, "walk the water to the ladder")) return false;
+        if (!Do(() => new(U), () => On("0,0") && !c().Climbing, 800, "climb out")) return false;
+        // Flooded Stope: float up the flooded shaft, walk the surface through the red door.
+        if (!Do(Careful(1), () => On("2,0"), 600, "walk to the flooded stope")) return false;
+        if (!Do(() => new(R), () => c().Grounded && c().Y < 12, 300, "float up the stope")) return false;
+        var eel = g.Room.Creatures.First(e => e.Kind == 'f');
+        if (!Do(() => Idle, () => !eel.Leaping && eel.Timer > 60, 400, "wait for the eel to settle")) return false;
+        if (!Do(() => new(R), () => On("3,0"), 400, "cross the stope on the water")) return false;
+        // Grotto: along the top, past the beetle, down the ladder into the flooded Cistern.
+        if (!Do(Careful(1), () => Tx == 13, 600, "cross the grotto")) return false;
+        if (!Do(() => new(D), () => On("3,1") && c().Y > 0, 600, "climb down into the cistern")) return false;
+        if (!Do(Tap(L, Buttons.Green), () => c().Grounded && !c().Climbing, 120, "step off onto the cistern water")) return false;
+        if (!Do(() => new(L), () => Tx == 6, 300, "walk the water to the chain")) return false;
+        if (!Do(Tap(U, Buttons.None), () => true, 1, "pull the chain")) return false;
+        if (!Do(() => Idle, () => !g.Flooded && c().Grounded && c().Y > 44, 600, "ride the water down")) return false;
+        if (!Do(Careful(-1), () => On("2,1"), 600, "out of the cistern")) return false;
+        // Weir: dig the gem out, then down the ladder.
+        if (!Do(Careful(-1), () => Tx == 3, 600, "cross the weir")) return false;
+        if (!Do(() => new(L), () => g.Count("DIG") == 4, 200, "dig out the weir gem")) return false;
+        if (!Do(() => new(L), () => c().X < 6, 60, "take the weir gem")) return false;
+        if (!Do(() => new(R), () => Tx == 3, 60, "back to the ladder")) return false;
+        if (!Do(() => new(D), () => On("2,2"), 300, "climb down to the undercroft")) return false;
+        if (!Do(() => new(D), () => !c().Climbing, 400, "climb down the undercroft")) return false;
+        // Undercroft: up the rope to the blue key, then out to the west.
+        if (!Do(Careful(1), () => Tx == 7, 300, "walk to the rope")) return false;
+        if (!Do(() => new(U), () => c().Y <= 12f, 400, "climb the rope")) return false;
+        if (!Do(Tap(R, Buttons.Green), () => c().Grounded, 100, "jump to the key's platform")) return false;
+        if (!Do(() => new(L), () => g.Keys('b') == 1, 100, "take the blue key")) return false;
+        if (!Do(() => new(L), () => c().Grounded && c().Y > 44, 200, "drop off the platform")) return false;
+        if (!Do(Careful(-1), () => On("1,2"), 600, "out of the undercroft")) return false;
+        // Silt Beds and the Lower Lift.
+        if (!Do(Careful(-1), () => c().X < 58, 300, "into the silt beds")) return false;
+        var silt = g.Room.Creatures.First(e => e.Kind == 'e');
+        if (!Do(() => Idle, () => silt.Y < 14 && silt.Vy < 0, 400, "wait for the silt beds ember")) return false;
+        if (!Do(Careful(-1), () => On("0,2"), 900, "cross the silt beds")) return false;
+        if (!Do(() => new(L), () => c().X < 50, 200, "open the blue door")) return false;
+        var ember = g.Room.Creatures.First(e => e.Kind == 'e');
+        if (!Do(() => Idle, () => ember.Y < 20 && ember.Vy < 0, 400, "wait for the lower lift ember")) return false;
+        if (!Do(Careful(-1), () => g.Count("LIFT") == 2, 400, "reach the lower lift")) return false;
+        return Do(() => Idle, () => g.Won, 300, "ride out of the galleries");
     }
 }
 

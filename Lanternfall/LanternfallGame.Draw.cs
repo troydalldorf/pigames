@@ -29,6 +29,8 @@ public partial class LanternfallGame
 
     private static readonly Color Steel = Color2(0xc8d0dc), SteelDark = Color2(0x6a7480), Haft = Color2(0xa0703c), Cable = Color2(0x5a6068);
     private static readonly Color Rust = Color2(0x9a5a34), RustLight = Color2(0xc8804a), Cage = Color2(0xd0a040);
+    private static readonly Color Water = Color2(0x1e5a96), WaterTop = Color2(0x7fd0ff), Foam = Color2(0xdff4ff), Cork = Color2(0xc89a5a);
+    private static readonly Color EelBody = Color2(0x3f8f6a), EelBelly = Color2(0x9ad8a0), EelEye = Color2(0xffe14a), LeverPost = Color2(0x707a88), LeverKnob = Color2(0xff4a3c);
 
     private static Color KeyColor(char k) => k switch { 'r' => Color2(0xff5a4f), 'b' => Color2(0x5a8dff), _ => Color2(0xffe14a) };
     private static Color DoorColor(char d) => d switch { 'R' => Color2(0xe8453c), 'B' => Color2(0x3c7be8), _ => Color2(0xd8b830) };
@@ -40,7 +42,7 @@ public partial class LanternfallGame
     private readonly Random fx = new();
     private string bannerText = "";
     private Color bannerColor = Color.White;
-    private int bannerLeft, hitStop, shake, flash, litFade = 99, doorOpening = 99;
+    private int bannerLeft, hitStop, shake, flash, litFade = 99, doorOpening = 99, leverPulled = 99;
     private Color flashColor = Color.White;
 
     // ---------- Effects ----------
@@ -56,6 +58,7 @@ public partial class LanternfallGame
         if (flash > 0) flash--;
         if (bannerLeft > 0) bannerLeft--;
         if (litFade < 99) litFade++;
+        if (leverPulled < 99) leverPulled++;
         if (doorOpening < 99)
         {
             doorOpening++;
@@ -144,7 +147,7 @@ public partial class LanternfallGame
         }
         var c = cavers[active];
         if (!c.Down && !(ended && Won) && !(c.Safe > 0 && tick % 8 < 3)) DrawCaver(dim, bright, c);
-        if (lift > 0 && !ended) DrawCageFront(dim, c);
+        if ((lift > 0 || arrive > 0) && !ended) DrawCageFront(dim, c);
         debris.Draw(dim, Mine.Top);
         glow.Draw(bright, Mine.Top);
         foreach (var r in rings) r.Draw(bright);
@@ -158,10 +161,10 @@ public partial class LanternfallGame
     {
         var lights = new List<(float X, float Y, float R, float I)>();
         var c = cavers[active];
-        if (!c.Down && !ended)
+        if (!c.Down && !ended && !(c.Breath > 0 && c.Y + 1 > waterY + 8))
             lights.Add((c.X + 1.5f + c.Face * 0.8f, c.Y + 1, (c.Oil > 0 ? 15 : 6) + (c.Blaze > 0 ? 24 : 0) + MathF.Sin(tick * 0.15f) * 0.5f + Rand(0, 0.6f), 1));
         foreach (var e in room.Creatures)
-            if (e.Kind == 'e') lights.Add((e.X + 1.5f, e.Y + 1.5f, 7 + Rand(0, 1), 0.9f));
+            if (e.Kind == 'e' && !e.Out) lights.Add((e.X + 1.5f, e.Y + 1.5f, 7 + Rand(0, 1), 0.9f));
         foreach (var f in room.Flares) lights.Add((f.X, f.Y, (f.Landed ? 15 : 8) + Rand(0, 2), 1));
         foreach (var o in room.Items)
         {
@@ -205,9 +208,15 @@ public partial class LanternfallGame
                 var p = TilePixel(c, tx, ty, lx, ly, roomLit);
                 var x = tx * T + lx;
                 var y = ty * T + ly + Mine.Top;
+                if (WaterPixel(tx * T + lx, ty * T + ly, p != null && Solid(tx, ty)) is { } wet)
+                {
+                    // Under the water: ladders, ropes and the rest show through it, washed blue.
+                    (wet.Bright ? bright : dim).SetPixel(x, y, p is { } under && !wet.Bright ? FxView.Mix(under, wet.Color, 0.5f) : wet.Color);
+                    continue;
+                }
                 if (p is { } color)
                 {
-                    var glowing = c == 'L' && roomLit && ly < 2;
+                    var glowing = (c == 'L' && roomLit && ly < 2) || (c == 'l' && color == LeverKnob);
                     (glowing ? bright : dim).SetPixel(x, y, color);
                 }
                 else dim.SetPixel(x, y, BackPixel(tx, ty, lx, ly));
@@ -239,6 +248,8 @@ public partial class LanternfallGame
                 return d.Stone;
             case '=':
                 return ly == 1 ? Cable : null;
+            case 'l':
+                return LeverPixel(tx, ty, lx, ly);
             case '~':
                 if (room.Crumbled.Contains((tx, ty))) return null;
                 var shaking = room.Crumbling.GetValueOrDefault((tx, ty)) > 0 && tick % 8 < 4;
@@ -320,6 +331,12 @@ public partial class LanternfallGame
                 case 'v':
                     DrawCage(dim, bright, o.X, o.Y + 3);
                     break;
+                case 'k':
+                    foreach (var (i, j) in new[] { (0, 0), (0, 1), (0, 2), (1, 2), (2, 2), (2, 0), (2, 1), (3, 2) }) Put(dim, x + i, y + j + 1, i < 2 && j < 2 ? Cork : Boots);
+                    Put(dim, x, y + 3, Cork);
+                    Put(dim, x + 3, y + 3, Cork);
+                    if ((tick >> 4) % 4 == 2) Put(bright, x, y + 1, Color.White);
+                    break;
                 case 'r' or 'b' or 'y':
                     var kc = KeyColor(o.Kind);
                     foreach (var (i, j) in new[] { (0, 1), (1, 1), (0, 2), (1, 2), (2, 1), (3, 1), (3, 2) }) Put(dim, x + i, y + j, kc);
@@ -340,9 +357,24 @@ public partial class LanternfallGame
     {
         foreach (var e in room.Creatures)
         {
+            if (e.Kind == 'f')
+            {
+                if (e.Out) continue;
+                // An eel: a green ribbon that wriggles, with a yellow eye that shows in the dark.
+                var head = e.Dir > 0 ? 3 : 0;
+                for (var i = 0; i < 4; i++)
+                {
+                    var wy = e.Leaping ? (i == head ? 0 : 1) : ((i + (tick >> 3)) % 2);
+                    Put(dim, e.X + i, e.Y + wy, i == head ? EelBody : EelBelly);
+                    Put(dim, e.X + i, e.Y + wy + 1, EelBody);
+                }
+                Put(bright, e.X + head, e.Y + (e.Leaping ? 0 : (head + (tick >> 3)) % 2), EelEye);
+                continue;
+            }
+            if (e.Out && e.Kind == 'e') continue;
             if (e.Kind == 'c')
             {
-                var stunned = e.Stun > 0;
+                var stunned = e.Stun > 0 || e.Out;
                 for (var i = 0; i < 4; i++)
                 {
                     Put(dim, e.X + i, e.Y, stunned ? ShellStun : Shell);
@@ -395,6 +427,45 @@ public partial class LanternfallGame
         }
         for (var i = 0; i < 3; i++) Put(dim, c.X + i + 0.5f, floorY, Cage);
         for (var y = 0f; y < floorY - 7; y++) Put(dim, c.X + 1.5f, y, Cable);
+    }
+
+    /// <summary>A sluice lever standing on the floor, or a pull chain hung from the roof: its handle is up
+    /// while the sluices are shut and down while they're open.</summary>
+    private Color? LeverPixel(int tx, int ty, int lx, int ly)
+    {
+        var open = flooded.Contains(depth);
+        var swing = leverPulled < 12;
+        if (Solid(tx, ty + 1))
+        {
+            // Floor lever: a base plate, and a handle leaning left (shut) or right (open), its red knob lit.
+            if (ly == 3) return LeverPost;
+            var lean = swing ? 0 : open ? 1 : -1;
+            var (kx, mx, bx) = lean switch { -1 => (0, 0, 1), 1 => (3, 3, 2), _ => (1, 1, 1) };
+            if (ly == 0) return lx == kx ? LeverKnob : null;
+            if (ly == 1) return lx == mx ? Rail : null;
+            return lx == bx ? Rail : lx is 1 or 2 ? LeverPost : null;
+        }
+        // Pull chain: links from the roof, a red handle at the bottom; it hangs lower once pulled.
+        var drop = open ? 1 : 0;
+        if (lx != 1) return ly == 3 - (1 - drop) && lx is 0 or 2 ? LeverKnob : null;
+        if (ly < 3 - (1 - drop)) return (ly + ty) % 2 == 0 ? LeverPost : Bolt;
+        return ly == 3 - (1 - drop) ? LeverKnob : null;
+    }
+
+    /// <summary>Water at a room pixel: washed blue below the surface, deeper further down, with a bright
+    /// rippling surface line and bubbles drifting up. Null above the water, and in solid rock.</summary>
+    private (Color Color, bool Bright)? WaterPixel(int x, int y, bool rock)
+    {
+        if (rock || y < waterY) return null;
+        var top = (int)MathF.Ceiling(waterY);
+        if (y == top)
+        {
+            var ripple = MathF.Sin((x + tick * 0.15f) * 0.7f) > 0.6f;
+            return (ripple ? Foam : WaterTop, ripple && (x + tick / 4) % 9 == 0);
+        }
+        if (Hash(x, y + tick / 6) % 97 == 0) return (WaterTop, false);
+        var deep = Math.Min(1, (y - waterY) / 20f);
+        return (FxView.Scale(Water, 0.9f - deep * 0.45f), false);
     }
 
     private void DrawBuckets(IDisplay dim)
@@ -486,15 +557,23 @@ public partial class LanternfallGame
                 d.SetPixel(41 + n * 3 + m, 2 + j, on ? KeyColor(k) : Color2(0x1e1a26));
             n++;
         }
-        // The pick, once found.
+        // The pick and the cork boots, once found.
         var pick = hasPick ? Steel : Color2(0x1e1a26);
-        d.SetPixel(51, 2, pick);
-        d.SetPixel(52, 1, pick);
-        d.SetPixel(53, 2, pick);
-        d.SetPixel(52, 2, hasPick ? Haft : pick);
-        d.SetPixel(52, 3, hasPick ? Haft : pick);
-        d.SetPixel(52, 4, hasPick ? Haft : pick);
-        TinyFont.Draw(d, Gems < 10 ? 60 : 56, 1, Crystal, Gems.ToString());
+        d.SetPixel(50, 2, pick);
+        d.SetPixel(51, 1, pick);
+        d.SetPixel(52, 2, pick);
+        d.SetPixel(51, 2, hasPick ? Haft : pick);
+        d.SetPixel(51, 3, hasPick ? Haft : pick);
+        d.SetPixel(51, 4, hasPick ? Haft : pick);
+        if (depth > 1 || hasBoots)
+        {
+            var boot = hasBoots ? Cork : Color2(0x1e1a26);
+            d.SetPixel(54, 2, boot);
+            d.SetPixel(54, 3, boot);
+            d.SetPixel(54, 4, hasBoots ? Boots : boot);
+            d.SetPixel(55, 4, hasBoots ? Boots : boot);
+        }
+        TinyFont.Draw(d, Gems < 10 ? 60 : 57, 1, Crystal, Gems.ToString());
         for (var x = 0; x < 64; x += 2) d.SetPixel(x, 6, HudDim);
     }
 
@@ -504,11 +583,11 @@ public partial class LanternfallGame
         for (var y = 0; y < 64; y++)
         for (var x = 0; x < 64; x++)
             d.SetPixel(x, y, Color.Black);
-        TinyFont.DrawCentered(d, 32, 1, Bone, Mine.DepthName);
-        int cols = Mine.GridCols, rows = Mine.GridRows;
+        TinyFont.DrawCentered(d, 32, 1, Bone, Mine.Depth(depth).Name);
+        int cols = Mine.GridCols(depth), rows = Mine.GridRows(depth);
         var left = (64 - cols * Mine.Cols) / 2;
         const int top = 9;
-        foreach (var def in Mine.Rooms)
+        foreach (var def in Mine.RoomsOf(depth))
         {
             var ox = left + def.Col * Mine.Cols;
             var oy = top + def.Row * Mine.Rows;
@@ -519,9 +598,11 @@ public partial class LanternfallGame
                 continue;
             }
             var bright = lit.Contains(def.Key);
+            var waterRow = flooded.Contains(def.Depth) ? def.WaterHigh : def.WaterLow;
             for (var ty = 0; ty < Mine.Rows; ty++)
             for (var tx = 0; tx < Mine.Cols; tx++)
                 if (MapPixel(def, tx, ty, bright) is { } color) d.SetPixel(ox + tx, oy + ty, color);
+                else if (ty >= waterRow) d.SetPixel(ox + tx, oy + ty, FxView.Scale(Water, 0.6f));
         }
         var c = cavers[active];
         if (tick % 30 < 20)
@@ -532,8 +613,10 @@ public partial class LanternfallGame
             d.SetPixel(px, py - 1, Helmet);
         }
         var y0 = top + rows * Mine.Rows + 2;
-        TinyFont.Draw(d, 1, y0, Crystal, $"{Gems}/{Mine.TotalGems}");
-        TinyFont.Draw(d, 63 - TinyFont.Width($"{lit.Count}/{Mine.Rooms.Length}"), y0, Flame, $"{lit.Count}/{Mine.Rooms.Length}");
+        var gems = Mine.RoomsOf(depth).Sum(r => r.Map.Select((l, ty) => l.Select((t, tx) => t == 'g' && taken.Contains($"{r.Key}:{tx},{ty}") ? 1 : 0).Sum()).Sum());
+        var litHere = $"{LitIn(depth)}/{Mine.RoomsOf(depth).Count()}";
+        TinyFont.Draw(d, 1, y0, Crystal, $"{gems}/{Mine.GemsOf(depth)}");
+        TinyFont.Draw(d, 63 - TinyFont.Width(litHere), y0, Flame, litHere);
     }
 
     private Color? MapPixel(RoomDef def, int tx, int ty, bool bright)
@@ -553,11 +636,13 @@ public partial class LanternfallGame
                 return SpikeSide;
             case 'R' or 'B' or 'Y':
                 return opened.Contains(def.Key + t) ? null : DoorColor(t);
+            case 'l':
+                return Color2(0xff5a4f);
             case 'L':
                 return lit.Contains(def.Key) ? Gold : Ash;
-            case 'g' or 'r' or 'b' or 'y' or 'o' or 'p':
+            case 'g' or 'r' or 'b' or 'y' or 'o' or 'p' or 'k':
                 if (taken.Contains(id)) return null;
-                return t switch { 'g' => Crystal, 'o' => Oil1, 'p' => Color.White, _ => KeyColor(t) };
+                return t switch { 'g' => Crystal, 'o' => Oil1, 'p' or 'k' => Color.White, _ => KeyColor(t) };
             case 'v':
                 return tick % 20 < 10 ? Gold : Cage;
             default:
@@ -583,7 +668,7 @@ public partial class LanternfallGame
         var blink = tick % 80 < 56;
         if (Relay)
         {
-            Strip(d, 14, Won ? Mine.DepthName : "LANTERNS OUT", Won ? (tick % 20 < 12 ? Gold : Color.White) : Flame);
+            Strip(d, 14, Won ? Mine.Depth(depth).Name : "LANTERNS OUT", Won ? (tick % 20 < 12 ? Gold : Color.White) : Flame);
             Strip(d, 26, "P1 " + cavers[0].Score, Suit);
             Strip(d, 36, "P2 " + cavers[1].Score, Seat2);
             var (a, b) = (cavers[0].Score, cavers[1].Score);
@@ -591,7 +676,7 @@ public partial class LanternfallGame
         }
         else if (Won)
         {
-            Strip(d, 10, Mine.DepthName, tick % 20 < 12 ? Gold : Color.White);
+            Strip(d, 10, Mine.Depth(depth).Name, tick % 20 < 12 ? Gold : Color.White);
             Strip(d, 18, "CLEAR", tick % 20 < 12 ? Gold : Color.White);
             Strip(d, 30, "SCORE " + c.Score, Color.White);
             Strip(d, 40, $"GEMS {Gems} OF {Mine.TotalGems}", Crystal);
