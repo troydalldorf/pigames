@@ -27,8 +27,8 @@ public enum SkyburstMode
 /// Good firing fills the crowd's cheer (the right edge); misses drain it, and an empty cheer gets the
 /// show booed off. The crowd is kinder in the first show, and can't boo at all in its first eight bars. Perfect shots fill the grand meter (the left edge); when it's full, pull the stick
 /// down for eight beats of grand finale: every hit throws two more shells and scores double. Combos
-/// raise the multiplier to x4, and every 25 in a row puts a shape in the sky. There's no sound yet, so
-/// the beat is seen: the horizon and mortars pulse on it, and each show starts with a count-in.
+/// raise the multiplier to x4, and every 25 in a row puts a shape in the sky. The beat is seen as well as
+/// heard: the horizon and mortars pulse on it, and each show starts with a count-in.
 ///
 /// Runs in fixed 60-per-second ticks timed by a clock, so its timing doesn't depend on the frame rate.
 /// </summary>
