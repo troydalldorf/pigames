@@ -21,7 +21,7 @@ public sealed class SettingsScreen
     public const double HoldToAct = 2.0;
     private const double MessageTime = 3;
 
-    public enum Row { Volume, Brightness, Dim, SoundTest, Scores, PowerOff }
+    public enum Row { Volume, Brightness, Dim, Chip, SoundTest, Scores, PowerOff }
     private static readonly Row[] Rows = Enum.GetValues<Row>();
     private static readonly Color Grey = Color.FromArgb(150, 146, 170), Dark = Color.FromArgb(40, 38, 52), Danger = Color.FromArgb(235, 80, 80);
 
@@ -86,6 +86,11 @@ public sealed class SettingsScreen
                 settings.DimAfterMinutes = choices[Math.Clamp(i + step, 0, choices.Length - 1)];
                 settings.Save();
                 Sfx.Play(Sfx.Arcade.ModeChange);
+                break;
+            case Row.Chip:
+                settings.ChipSound = !settings.ChipSound;
+                settings.Save();
+                Sfx.Play(Sfx.Coin); // So you hear the difference.
                 break;
             case Row.SoundTest:
                 var all = Sfx.All();
@@ -230,6 +235,7 @@ public sealed class SettingsScreen
                 Row.Volume => "VOL",
                 Row.Brightness => "LIGHT",
                 Row.Dim => "DIM",
+                Row.Chip => "CHIP",
                 Row.SoundTest => "SOUND",
                 Row.Scores => "SCORES",
                 _ => "POWER",
@@ -263,6 +269,9 @@ public sealed class SettingsScreen
                 break;
             case Row.Dim:
                 TinyFont.Draw(frame, x, y, c, settings.DimAfterMinutes == 0 ? "NEVER" : $"{settings.DimAfterMinutes} MIN");
+                break;
+            case Row.Chip:
+                TinyFont.Draw(frame, x, y, c, settings.ChipSound ? "AY 1982" : "CLEAN");
                 break;
             case Row.SoundTest:
                 var name = Sfx.All()[soundTest].Name.ToUpperInvariant();

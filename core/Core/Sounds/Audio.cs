@@ -98,6 +98,8 @@ public static class Audio
                     voices.Clear();
                     continue;
                 }
+                // Rendered here, off the game's thread, the first time a sound plays in this style.
+                v.Samples = v.Sound.Samples;
                 var ticks = clock.ElapsedTicks;
                 if (last.TryGetValue(v.Sound.Name, out var t) && (ticks - t) / (double)Stopwatch.Frequency < SameSoundGap) continue;
                 last[v.Sound.Name] = ticks;
@@ -175,7 +177,7 @@ public static class Audio
         for (var v = voices.Count - 1; v >= 0; v--)
         {
             var voice = voices[v];
-            var samples = voice.Sound.Samples;
+            var samples = voice.Samples;
             for (var i = 0; i < Block; i++)
             {
                 var p = voice.Position;
@@ -209,6 +211,7 @@ public static class Audio
         public static readonly Voice StopAllMarker = new(Sound.Silence(0.001), 0, 1);
         public readonly Sound Sound;
         public readonly float Gain, Pitch;
+        public float[] Samples = Array.Empty<float>();
         public double Position;
 
         public Voice(Sound sound, float gain, float pitch)
