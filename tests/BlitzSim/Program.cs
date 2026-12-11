@@ -7,6 +7,7 @@ using System.Drawing;
 using Blitz;
 using Blitz.Bits;
 using Core;
+using Core.Sounds;
 using Core.Display;
 
 var failures = 0;
@@ -108,6 +109,10 @@ if (snapDir != null)
     crashSheet!.Save(Path.Combine(snapDir, "crash.ppm"));
     nightSheet!.Save(Path.Combine(snapDir, "night.ppm"));
 }
+
+// Sounds fired during the runs above.
+Check(Audio.PlayCount("blitz bomb drop") > 0, "the \"blitz bomb drop\" sound played");
+Check(Audio.PlayCount("explosion") > 0, "the \"explosion\" sound played");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

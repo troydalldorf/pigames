@@ -5,6 +5,7 @@
 // failing loudly if anything throws, draws off the screen, or never ends. STACKER_SNAP=<dir> saves frames.
 using System.Drawing;
 using Core;
+using Core.Sounds;
 using Core.Display;
 using Stacker;
 using Stacker.Bits;
@@ -133,6 +134,10 @@ for (var i = 0; i < Math.Max(4, games); i++)
     if (game.State == GameOverState.Player2Wins) p2Wins++;
 }
 Check(p1Wins > 0 && p2Wins > 0, $"both seats win duels ({p1Wins}-{p2Wins})");
+
+// Sounds fired during the runs above.
+Check(Audio.PlayCount("place") > 0, "the \"place\" sound played");
+Check(Audio.PlayCount("match") > 0, "the \"match\" sound played");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

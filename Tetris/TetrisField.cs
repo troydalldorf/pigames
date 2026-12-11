@@ -3,6 +3,7 @@ using Core;
 using Core.Display;
 using Core.Effects;
 using Core.Fonts;
+using Core.Sounds;
 using Tetris.Bits;
 
 namespace Tetris;
@@ -50,6 +51,7 @@ public sealed class TetrisField
     private string bannerText = "";
     private int bannerSteps;
     private int levelFlash;
+    private int lastMoveSoundStep = int.MinValue;
     private bool crumbled;
     private bool stopped;
     private (bool Red, bool Green)? lightsShown;
@@ -174,7 +176,19 @@ public sealed class TetrisField
         }
         if (stopped) return new List<BoardEvent>();
 
+        var before = Board.Current;
+        var (beforeX, beforeRotation, beforeHold) = (before?.X ?? 0, before?.Rotation ?? 0, Board.HoldPiece);
         Board.Step(input);
+        if (Board.Current == before && before != null)
+        {
+            if (before.Rotation != beforeRotation) Sfx.PlayVaried(TetrisSounds.Rotate);
+            else if (before.X != beforeX && Steps - lastMoveSoundStep >= 4)
+            {
+                lastMoveSoundStep = Steps;
+                Sfx.PlayVaried(TetrisSounds.Move);
+            }
+        }
+        if (Board.HoldPiece != beforeHold) Sfx.Play(TetrisSounds.Hold);
         if (Board.ClearingRows == null) dissolve.Clear();
 
         var events = Board.TakeEvents();
@@ -184,9 +198,11 @@ public sealed class TetrisField
             {
                 case PieceLocked locked:
                     foreach (var (x, y) in locked.Cells) lockFlash.Add((x, y, 3));
+                    if (!events.Any(ev => ev is HardDropped)) Sfx.Play(Sfx.Place);
                     break;
                 case HardDropped dropped:
                     Streak(dropped);
+                    Sfx.Play(Sfx.Thud, 0.6f);
                     break;
                 case LinesCleared cleared:
                     OnLinesCleared(cleared);
@@ -197,8 +213,10 @@ public sealed class TetrisField
                 case LevelUp up:
                     ShowBanner("LEVEL " + up.Level);
                     levelFlash = 20;
+                    Sfx.Play(Sfx.LevelUp);
                     break;
                 case GarbageLanded:
+                    Sfx.Play(TetrisSounds.Garbage);
                     Thud();
                     break;
                 case ToppedOut:
@@ -229,6 +247,10 @@ public sealed class TetrisField
         // Rows flash for a few steps, then dissolve from the centre out, throwing their pixels.
         var cells = c.Rows.SelectMany(y => Enumerable.Range(0, TetrisBoard.Columns).Select(x => (x, y)));
         dissolve.Start(cells, GridDissolve.CentreOut(TetrisBoard.Columns), ThrowCell, delay: 3);
+
+        if (c.Count == 4) Sfx.Play(TetrisSounds.Quad);
+        else Sfx.Play(Sfx.Clear, pitch: 1 + 0.08f * (c.Count - 1));
+        if (c.Combo >= 2) Sfx.Play(Sfx.Combo, pitch: 1 + 0.06f * Math.Min(c.Combo, 8));
 
         var line = 0;
         if (c.TSpin) Pop("TSPIN " + c.Count, Pieces.ColorOf(Pieces.T), line++);
