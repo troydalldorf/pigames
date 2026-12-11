@@ -36,6 +36,39 @@ public static class Icons
             }
             g.R(10, 21, 5, 2, "#7fd0ff"); g.S(12, 20, "#7fd0ff"); g.S(12, 19 - t * 22 % 12, "#ffffff");
         },
+        ["Skyburst"] = (g, t) =>
+        {
+            // Night over the water: a rocket climbs, slows and bursts, a new colour each time.
+            for (var y = 0; y < 19; y++) g.R(0, y, 24, 1, y < 8 ? "#04060f" : y < 14 ? "#080c1e" : "#10142c");
+            g.R(0, 19, 24, 5, "#05070f");
+            g.S(3, 3, "#8890b0"); g.S(20, 5, "#8890b0"); g.S(15, 2, "#5a6080");
+            string[] cs = { "#ff3848", "#38ff60", "#4a78ff" };
+            var cycle = F(t / 2.2);
+            var c = cs[cycle % 3];
+            var p = t % 2.2;
+            double bx = 8 + cycle * 5 % 9, by = 8;
+            if (p < 0.7)
+            {
+                var k = p / 0.7;
+                var ry = 18 - (18 - by) * (1 - (1 - k) * (1 - k));
+                g.S(bx, ry, "#ffffff"); g.S(bx, ry + 1, c); g.S(bx, ry + 3, "#7a3010");
+            }
+            else
+            {
+                var k = (p - 0.7) / 1.5;
+                var r = 7 * (1 - (1 - k) * (1 - k));
+                var color = k < 0.12 ? "#ffffff" : c;
+                for (var i = 0; i < 12; i++)
+                {
+                    var a = i * PI / 6 + cycle;
+                    if (k > 0.75 && (i + F(t * 20)) % 3 == 0) continue;
+                    g.S(bx + Cos(a) * r, by + Sin(a) * r + k * 2, color);
+                    if (r > 3) g.S(bx + Cos(a) * (r - 2), by + Sin(a) * (r - 2) + k * 2, k < 0.5 ? "#ffb038" : "#6a3010");
+                    g.S(bx + Cos(a) * r, 38 - by - Sin(a) * r * 0.5, k < 0.6 ? "#2a2a44" : "#14142a");
+                }
+            }
+            for (var x = 0; x < 24; x += 3) g.R(x, 22 - (x / 3 % 2), 2, 2 + x / 3 % 2, "#000000");
+        },
         ["Geometry Wars"] = (g, t) =>
         {
             for (var i = 0; i < 24; i += 6) { g.L(i, 0, i, 23, "#141838"); g.L(0, i, 23, i, "#141838"); }
@@ -48,6 +81,30 @@ public static class Icons
                 g.S(x, y - 2, c); g.S(x - 2, y, c); g.S(x + 2, y, c); g.S(x, y + 2, c);
                 g.S(x - 1, y - 1, c); g.S(x + 1, y - 1, c); g.S(x - 1, y + 1, c); g.S(x + 1, y + 1, c);
             }
+        },
+        ["Sunstrike"] = (g, t) =>
+        {
+            // Sunset over the sea, the horizon rocking as the jet banks, an enemy growing out of the haze.
+            var tilt = Sin(t * 1.3) * 0.35;
+            for (var y = 0; y < 24; y++)
+            for (var x = 0; x < 24; x++)
+            {
+                var h = 11 + (x - 12) * Tan(tilt);
+                var above = h - y;
+                var dsun = Sqrt((x - 7) * (x - 7) + (y - (h - 3)) * (y - (h - 3)));
+                string c;
+                if (above > 0) c = dsun < 3 ? "#ffd27a" : above < 2 ? "#b04e34" : above < 5 ? "#7a2c3e" : "#2a1036";
+                else c = ((int)(y * 1.0 + t * 9) % 3 == 0) ? "#1a2a60" : "#0e163c";
+                g.S(x, y, c);
+            }
+            var k = t * 0.8 % 1;
+            var ex = 15 + (int)Round(k * 3);
+            var ey = 9 - (int)Round(k * 4);
+            if (k < 0.5) g.S(ex, ey, "#ff4a3a");
+            else { g.R(ex - 1, ey, 3, 1, "#ff4a3a"); g.S(ex, ey - 1, "#ffd25a"); }
+            g.R(6, 17, 13, 1, "#bcc2d2"); g.R(9, 16, 7, 1, "#bcc2d2"); g.S(12, 15, "#6ed2ff");
+            g.R(8, 18, 9, 1, "#636a80"); g.S(10, 19, F(t * 8) % 2 == 0 ? "#ff9628" : "#ffdc5a"); g.S(14, 19, F(t * 8) % 2 == 0 ? "#ff9628" : "#ffdc5a");
+            g.S(11, 13, "#ffe9a0"); g.S(13, 11, "#ffe9a0");
         },
         ["Pacific Wings"] = (g, t) =>
         {

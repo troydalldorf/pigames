@@ -9,7 +9,7 @@ namespace Core.Runner.RunnerElements;
 /// <summary>
 /// The screen after a game. The game's last frame stays frozen and dimmed behind a big headline that
 /// drops in and says what the ending means for who was playing (see <see cref="GameResult"/>):
-/// fireworks and crowns for a win, red embers for a loss, a quiet glint for a game that's just over.
+/// real fireworks (<see cref="Effects.Fireworks"/>) and crowns for a win or a new best, red embers for a loss, a quiet glint for a game that's just over.
 /// A solo or co-op score counts up with the best score under it. Then two choices slide up, coloured
 /// like the buttons: Green plays again, Red goes back to the menu. Either player can choose.
 /// </summary>
@@ -42,6 +42,8 @@ public class PlayableGameOverElement : IDuoPlayableGameElement, IOwnButtonLights
     };
 
     private readonly Particles particles = new(gravity: 0.05f, maxParticles: 260);
+    private readonly Fireworks fireworks = new(64, 64);
+    private readonly Func<double> clockMs;
     private readonly ScreenShake shake = new();
     private readonly Random random = new();
     private readonly bool[] released = new bool[3];
@@ -61,9 +63,19 @@ public class PlayableGameOverElement : IDuoPlayableGameElement, IOwnButtonLights
     private int chosenFrames;
 
     // The font factory isn't needed any more: everything here is drawn with TinyFont so it can shake.
-    public PlayableGameOverElement(IFontFactory? fontFactory = null)
+    /// <param name="clockMs">The time in milliseconds, which paces the fireworks; a stopwatch if not given.</param>
+    public PlayableGameOverElement(IFontFactory? fontFactory = null, Func<double>? clockMs = null)
     {
+        if (clockMs == null)
+        {
+            var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+            clockMs = () => stopwatch.Elapsed.TotalMilliseconds;
+        }
+        this.clockMs = clockMs;
     }
+
+    /// <summary>The fireworks behind the result, for tests.</summary>
+    public Fireworks Fireworks => fireworks;
 
     public GameOverAction GameOverAction { get; private set; }
 
@@ -94,6 +106,7 @@ public class PlayableGameOverElement : IDuoPlayableGameElement, IOwnButtonLights
         Array.Clear(released);
         Array.Clear(lit);
         particles.Clear();
+        fireworks.Reset();
         shake.Stop();
         ReadScore(game);
         Console.WriteLine($"Game over: {state} as {playStyle} => {result.Kind} {result.Line1} {result.Line2}");
@@ -165,8 +178,12 @@ public class PlayableGameOverElement : IDuoPlayableGameElement, IOwnButtonLights
         if (frame == FirstLanding) Land(second: result.Line1 == null);
         if (frame == SecondLanding && result.Line1 != null) Land(second: true);
 
-        if (result.Celebrates && frame >= SecondLanding && (frame - SecondLanding) % 15 == 0 && frame < 900)
-            Firework();
+        // A win gets a real show: a volley in the winner's colours as the headline lands, then a
+        // rocket every second or so for as long as the screen is up. A new best gets gold.
+        if (result.Celebrates && frame == SecondLanding) fireworks.Celebrate(7, overTicks: 70, size: 0.75f, colors: Palette());
+        if (result.Celebrates && frame > SecondLanding + 30 && (frame - SecondLanding) % 22 == 0 && frame < 900) Firework();
+        if (newBest && frame == CaptionFrame + CountFrames) fireworks.Celebrate(6, overTicks: 60, size: 0.7f, colors: Palette());
+        fireworks.Advance(clockMs());
         if (result.Kind == ResultKind.Lose && frame > SecondLanding && frame % 2 == 0)
             Ember();
         if (result.Kind == ResultKind.Draw && frame >= FirstLanding && frame % 9 == 0)
@@ -193,17 +210,10 @@ public class PlayableGameOverElement : IDuoPlayableGameElement, IOwnButtonLights
 
     private void Firework()
     {
-        var x = 8 + random.Next(48);
-        var y = 6 + random.Next(26);
-        var colour = Palette()[random.Next(Palette().Length)];
-        var sparks = 14 + random.Next(8);
-        for (var i = 0; i < sparks; i++)
-        {
-            var angle = i * MathF.Tau / sparks + (float)random.NextDouble() * 0.3f;
-            var speed = 0.7f + (float)random.NextDouble() * 0.5f;
-            particles.Add(x, y, MathF.Cos(angle) * speed, MathF.Sin(angle) * speed - 0.2f,
-                i % 4 == 0 ? Color.White : colour, 18 + random.Next(10));
-        }
+        // Out to the sides and over the top, so the headline stays clear.
+        var left = random.Next(2) == 0;
+        var x = random.Next(3) == 0 ? 20 + random.Next(24) : left ? 6 + random.Next(14) : 44 + random.Next(14);
+        fireworks.Launch(x, 8 + random.Next(16), 0.55f + (float)random.NextDouble() * 0.25f, Palette());
     }
 
     private void Ember()
@@ -260,6 +270,8 @@ public class PlayableGameOverElement : IDuoPlayableGameElement, IOwnButtonLights
     public void Draw(IDisplay display)
     {
         DrawFrozenGame(display);
+        // Fireworks fill the sky but fade out above the caption and the choices, which must stay readable.
+        fireworks.Draw(new FadeBelow(display, top: 36, bottom: 44));
 
         var shaken = new OffsetDisplay(display);
         shake.Apply(shaken);
@@ -492,4 +504,28 @@ public class PlayableGameOverElement : IDuoPlayableGameElement, IOwnButtonLights
 
     private static Color Mix(Color a, Color b, float t) => Color.FromArgb(
         (int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t));
+
+    /// <summary>Passes pixels through, fading them out between two rows and dropping them below.</summary>
+    private sealed class FadeBelow : IDisplay
+    {
+        private readonly IDisplay inner;
+        private readonly int top, bottom;
+
+        public FadeBelow(IDisplay inner, int top, int bottom) => (this.inner, this.top, this.bottom) = (inner, top, bottom);
+
+        public int Width => inner.Width;
+        public int Height => inner.Height;
+        public void Clear() { }
+        public void Update(int? frameIntervalMs) { }
+
+        public void SetPixel(int x, int y, Color color)
+        {
+            if (y >= bottom) return;
+            inner.SetPixel(x, y, y < top ? color : ColorFx.Dim(color, (bottom - y) / (float)(bottom - top + 1)));
+        }
+
+        public void DrawCircle(int x, int y, int radius, Color color, Color? fillColor = null) { }
+        public void DrawLine(int x0, int y0, int x1, int y1, Color color) { }
+        public void DrawRectangle(int x, int y, int width, int height, Color color, Color? fillColor = null) { }
+    }
 }

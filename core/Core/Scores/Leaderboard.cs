@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using Core.Display;
+using Core.Effects;
 using Core.Fonts;
 
 namespace Core.Scores;
@@ -9,6 +10,8 @@ namespace Core.Scores;
 /// The high-score screen the runner shows after a game whose score makes its table. The player
 /// enters three initials (stick up/down changes the letter, left/right or Green moves on, Red goes
 /// back), then sees the table with their entry flashing. Green, or ten seconds, continues.
+/// Fireworks go up behind it all: a volley on arrival, a rocket now and then, and a bigger volley
+/// when the initials are saved.
 /// </summary>
 public class Leaderboard : IPlayableGameElement
 {
@@ -20,6 +23,8 @@ public class Leaderboard : IPlayableGameElement
     private static string lastInitials = "AAA";
 
     private readonly Stopwatch clock = Stopwatch.StartNew();
+    private readonly Fireworks fireworks = new(64, 64);
+    private readonly Random random = new();
     private HighScoreTable? table;
     private string title = "";
     private int score;
@@ -57,7 +62,14 @@ public class Leaderboard : IPlayableGameElement
         greenArmed = redArmed = false; // Ignore buttons still held from the game.
         heldDirection = JoystickDirection.None;
         tableShownAt = clock.ElapsedMilliseconds;
+        frame = 0;
+        fireworks.Reset();
+        // Made the table: the sky goes up while the initials go in.
+        if (entering) fireworks.Celebrate(6, overTicks: 80, size: 0.7f);
     }
+
+    /// <summary>The fireworks behind the screen, for tests.</summary>
+    public Fireworks Fireworks => fireworks;
 
     public void HandleInput(IPlayerConsole console)
     {
@@ -90,11 +102,21 @@ public class Leaderboard : IPlayableGameElement
         console.LightButtons(cursor > 0, frame / 8 % 2 == 0, false, false);
     }
 
-    public void Update() => frame++;
+    public void Update()
+    {
+        frame++;
+        // A rocket now and then while the initials go in, and for a while over the table.
+        var showing = entering || clock.ElapsedMilliseconds - tableShownAt < 6000;
+        if (showing && frame % 40 == 20) fireworks.Launch(8 + random.Next(48), 6 + random.Next(22), 0.6f);
+        fireworks.Advance(clock.Elapsed.TotalMilliseconds);
+    }
 
     public void Draw(IDisplay display)
     {
         if (table == null) return;
+        // Behind the text, and dimmer over the table so the rows stay readable.
+        fireworks.Brightness = entering ? 0.8f : 0.5f;
+        fireworks.Draw(display);
         if (entering) DrawEntry(display);
         else DrawTable(display);
     }
@@ -104,6 +126,9 @@ public class Leaderboard : IPlayableGameElement
         lastInitials = new string(initials);
         newRank = table!.Add(lastInitials, score);
         entering = false;
+        // Saved: a bigger volley, and a gold flash for a new top score.
+        fireworks.Celebrate(newRank == 0 ? 10 : 5, overTicks: 70, size: newRank == 0 ? 0.85f : 0.7f);
+        if (newRank == 0) fireworks.Flash(Fireworks.Gold, 0.25f);
         tableShownAt = clock.ElapsedMilliseconds;
     }
 

@@ -24,6 +24,7 @@ using Jaywalker;
 using Lanternfall;
 using Loosestone;
 using Skyspring;
+using Skyburst;
 using Brinkrun;
 using LunarLander;
 using Minesweeper;
@@ -58,6 +59,7 @@ using Tinmarch;
 using TicTacToe;
 using Undercut;
 using Stormhold;
+using Sunstrike;
 
 namespace All;
 
@@ -117,6 +119,7 @@ public static class Catalog
         Game("Swarmfall", Shelf.Shooters, M("1P", () => new SwarmfallGame()), M("CO-OP", () => new SwarmfallGame(SwarmfallMode.Coop)), M("2P", () => new SwarmfallGame(SwarmfallMode.Versus))),
         Game("Geometry Wars", Shelf.Shooters, M("1P", () => new GeometryWarsGame())),
         Game("Pacific Wings", Shelf.Shooters, M("1P", () => new PacificWingsGame(fonts))),
+        Game("Sunstrike", Shelf.Shooters, M("1P", () => new SunstrikeGame())),
         Game("Buck Rogers", Shelf.Shooters, M("1P", () => new BuckRogersGame())),
         Game("Round 42", Shelf.Shooters, M("1P", () => new Round42Game())),
         Game("Blindside", Shelf.Shooters, M("2P", () => new BlindsideGame())),
@@ -133,6 +136,7 @@ public static class Catalog
         Game("Snake", Shelf.Action, M("1P", () => new SnakePlayableGame()), M("2P", () => new SnakeGame2P())),
         Game("Threadlight", Shelf.Action, M("1P", () => new ThreadlightGame()), M("RACE", () => new ThreadlightGame(ThreadlightMode.Race)), M("TAG", () => new ThreadlightGame(ThreadlightMode.Hunt), play: PlayStyle.Versus)),
         Game("Emberhold", Shelf.Action, M("1P", () => new EmberholdGame()), M("CO-OP", () => new EmberholdGame(EmberholdMode.Coop))),
+        Game("Skyburst", Shelf.Action, M("1P", () => new SkyburstGame()), M("2P", () => new SkyburstGame(SkyburstMode.Duel))),
         Game("Jaywalker", Shelf.Action, M("1P", () => new JaywalkerGame()), M("2P", () => new JaywalkerGame(JaywalkerMode.Crossfire))),
 
         Game("Spike Rush", Shelf.Platform, M("1P", () => new SpikeRushGame()), M("2P", () => new SpikeRushGame(SpikeRushMode.Duel))),
