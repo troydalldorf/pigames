@@ -18,6 +18,8 @@ public class Caver
     public float FallTop;
     public bool Climbing, Grounded, Down;
     public int Face = 1, Walk, DownTicks;
+    /// <summary>Ticks left of the grace after coming back: beetles and embers can't hurt yet.</summary>
+    public int Safe;
 
     public int Lives = StartLives, Score, Oil = FullOil, Flares = StartFlares, Blaze;
 

@@ -27,8 +27,11 @@ public partial class LanternfallGame
     private static readonly Color HudDim = Color2(0x2a2236), Dust1 = Color2(0xcfc3b0);
     private const float Unlit = 0.14f, LitAll = 0.92f;
 
-    private static Color KeyColor(char k) => k == 'r' ? Color2(0xff5a4f) : Color2(0x5a8dff);
-    private static Color DoorColor(char d) => d == 'R' ? Color2(0xe8453c) : Color2(0x3c7be8);
+    private static readonly Color Steel = Color2(0xc8d0dc), SteelDark = Color2(0x6a7480), Haft = Color2(0xa0703c), Cable = Color2(0x5a6068);
+    private static readonly Color Rust = Color2(0x9a5a34), RustLight = Color2(0xc8804a), Cage = Color2(0xd0a040);
+
+    private static Color KeyColor(char k) => k switch { 'r' => Color2(0xff5a4f), 'b' => Color2(0x5a8dff), _ => Color2(0xffe14a) };
+    private static Color DoorColor(char d) => d switch { 'R' => Color2(0xe8453c), 'B' => Color2(0x3c7be8), _ => Color2(0xd8b830) };
 
     private readonly Motes glow = new(0.04f), debris = new(0.1f);
     private readonly FloatingText pops = new();
@@ -71,7 +74,7 @@ public partial class LanternfallGame
         for (var ty = 0; ty < Mine.Rows; ty++)
         {
             var c = room[tx, ty];
-            if (c is not ('R' or 'B') || !opened.Contains(room.Key + c)) continue;
+            if (c is not ('R' or 'B' or 'Y') || !opened.Contains(room.Key + c)) continue;
             var k = 0;
             while (room[tx, ty - k - 1] == c) k++;
             yield return (tx, ty, k);
@@ -133,19 +136,22 @@ public partial class LanternfallGame
         DrawTiles(dim, bright);
         DrawItems(dim, bright);
         DrawCreatures(dim, bright);
+        DrawBuckets(dim);
         foreach (var f in room.Flares)
         {
             Put(bright, f.X, f.Y, tick % 8 < 4 ? Color.White : FlareRed);
             Put(bright, f.X, f.Y - 1, FlareRed);
         }
         var c = cavers[active];
-        if (!c.Down && !(ended && Won)) DrawCaver(dim, bright, c);
+        if (!c.Down && !(ended && Won) && !(c.Safe > 0 && tick % 8 < 3)) DrawCaver(dim, bright, c);
+        if (lift > 0 && !ended) DrawCageFront(dim, c);
         debris.Draw(dim, Mine.Top);
         glow.Draw(bright, Mine.Top);
         foreach (var r in rings) r.Draw(bright);
         pops.Draw(bright);
         DrawHud(display);
         DrawBanners(display);
+        if (MapOpen) DrawMap(display);
     }
 
     private void BuildLight()
@@ -162,6 +168,7 @@ public partial class LanternfallGame
             if (o.Gone) continue;
             if (o.Kind == '*') lights.Add((o.X + 2, o.Y + 2, 11 + MathF.Sin(tick * 0.04f) * 2, 1));
             else if (o.Kind == 'g') lights.Add((o.X + 2, o.Y + 2, 3.5f, 0.7f));
+            else if (o.Kind == 'v') lights.Add((o.X + 2, o.Y, 9 + MathF.Sin(tick * 0.06f), 0.8f));
         }
         var ambient = lit.Contains(room.Key) ? Unlit + (LitAll - Unlit) * Math.Min(1, litFade / 30f) : Unlit;
         if (ended && Won) ambient = 0.6f;
@@ -224,6 +231,14 @@ public partial class LanternfallGame
                 var off = (ty & 1) == 1 ? 0 : 2;
                 if (ly == 0 || lx == off) return d.Dark;
                 return Hash(tx * 4 + lx, ty * 4 + ly) % 7 == 0 ? FxView.Scale(d.High, 0.8f) : d.Stone;
+            case '%':
+                // Cracked rock: the same stone, split by pale cracks that catch the lantern light.
+                if (room[tx, ty - 1] is not ('#' or '%') && ly == 0) return d.High;
+                if ((lx + ly) == 2 + (Hash(tx, ty) & 1) || (lx == 3 && ly == 1) || (lx == 0 && ly == 3)) return d.High;
+                if (lx == ly) return d.Dark;
+                return d.Stone;
+            case '=':
+                return ly == 1 ? Cable : null;
             case '~':
                 if (room.Crumbled.Contains((tx, ty))) return null;
                 var shaking = room.Crumbling.GetValueOrDefault((tx, ty)) > 0 && tick % 8 < 4;
@@ -245,7 +260,7 @@ public partial class LanternfallGame
                 if (ly == 3) return SpikeBase;
                 if (lx == 1 || lx == 3) return ly == 1 ? SpikeTip : ly > 1 ? SpikeSide : null;
                 return ly == 2 && lx == 2 ? SpikeSide : null;
-            case 'R' or 'B':
+            case 'R' or 'B' or 'Y':
                 if (opened.Contains(room.Key + c))
                 {
                     // Bars still falling away after the door opened.
@@ -297,7 +312,15 @@ public partial class LanternfallGame
                     Put(dim, x + 2, y, Spout);
                     Put(dim, x + 1, y + 2, Gold);
                     break;
-                case 'r' or 'b':
+                case 'p':
+                    foreach (var (i, j) in new[] { (0, 1), (1, 0), (2, 0), (3, 1) }) Put(dim, x + i, y + j, i is 1 or 2 ? Steel : SteelDark);
+                    foreach (var (i, j) in new[] { (2, 1), (1, 2), (0, 3) }) Put(dim, x + i, y + j, Haft);
+                    if ((tick >> 4) % 4 == 1) Put(bright, x + 2, y, Color.White);
+                    break;
+                case 'v':
+                    DrawCage(dim, bright, o.X, o.Y + 3);
+                    break;
+                case 'r' or 'b' or 'y':
                     var kc = KeyColor(o.Kind);
                     foreach (var (i, j) in new[] { (0, 1), (1, 1), (0, 2), (1, 2), (2, 1), (3, 1), (3, 2) }) Put(dim, x + i, y + j, kc);
                     if ((tick >> 4) % 4 == 0) Put(bright, x, y + 1, Color.White);
@@ -341,6 +364,54 @@ public partial class LanternfallGame
                 Put(bright, e.X + 2, e.Y + 1, Flame);
                 Put(bright, e.X + 1, e.Y + 2, Ember);
             }
+        }
+    }
+
+    /// <summary>The lift cage, its floor at <paramref name="floorY"/>: a gold frame two blocks tall on a cable from the roof.</summary>
+    private void DrawCage(IDisplay dim, IDisplay bright, float x, float floorY)
+    {
+        for (var y = 0f; y < floorY - 7; y++) Put(dim, x + 2, y, Cable);
+        for (var j = 0; j <= 7; j++)
+        {
+            Put(dim, x, floorY - j, Cage);
+            Put(dim, x + 4, floorY - j, Cage);
+        }
+        for (var i = 1; i < 4; i++)
+        {
+            Put(dim, x + i, floorY, Cage);
+            Put(dim, x + i, floorY - 7, Cage);
+        }
+        if (tick % 30 < 15) Put(bright, x + 2, floorY - 8, Gold);
+    }
+
+    /// <summary>While the lift goes down: the cage drawn round the caver, sinking with them.</summary>
+    private void DrawCageFront(IDisplay dim, Caver c)
+    {
+        var floorY = c.Y + H;
+        for (var j = 0; j <= 7; j++)
+        {
+            Put(dim, c.X - 0.5f, floorY - j, Cage);
+            Put(dim, c.X + 3.5f, floorY - j, Cage);
+        }
+        for (var i = 0; i < 3; i++) Put(dim, c.X + i + 0.5f, floorY, Cage);
+        for (var y = 0f; y < floorY - 7; y++) Put(dim, c.X + 1.5f, y, Cable);
+    }
+
+    private void DrawBuckets(IDisplay dim)
+    {
+        foreach (var k in room.Buckets)
+        {
+            // Trolley wheels on the cable, two hangers, and the bucket: a rim you can stand on and a rusty body.
+            Put(dim, k.X + 1, k.CableY - 1, SteelDark);
+            Put(dim, k.X + 4, k.CableY - 1, SteelDark);
+            for (var y = k.CableY; y < k.Y; y++)
+            {
+                Put(dim, k.X, y, Cable);
+                Put(dim, k.X + Bucket.Wide - 1, y, Cable);
+            }
+            for (var i = 0; i < Bucket.Wide; i++) Put(dim, k.X + i, k.Y, RustLight);
+            for (var i = 0; i < Bucket.Wide; i++) Put(dim, k.X + i, k.Y + 1, i is 0 or Bucket.Wide - 1 ? RustLight : Rust);
+            for (var i = 1; i < Bucket.Wide - 1; i++) Put(dim, k.X + i, k.Y + 2, Rust);
         }
     }
 
@@ -393,9 +464,9 @@ public partial class LanternfallGame
         }
         d.SetPixel(18, 2, LampHot);
         d.SetPixel(18, 3, Flame);
-        var width = (int)MathF.Ceiling(c.Oil / (float)Caver.FullOil * 16);
+        var width = (int)MathF.Ceiling(c.Oil / (float)Caver.FullOil * 13);
         var oilColor = c.Oil > 30 ? Color2(0xff9a3c) : tick % 40 < 20 ? Color2(0xff3b30) : Color2(0x7a1a10);
-        for (var i = 0; i < 16; i++)
+        for (var i = 0; i < 13; i++)
         {
             d.SetPixel(20 + i, 2, i < width ? oilColor : Color2(0x2a1d14));
             d.SetPixel(20 + i, 3, i < width ? FxView.Scale(oilColor, 0.7f) : Color2(0x2a1d14));
@@ -403,20 +474,95 @@ public partial class LanternfallGame
         for (var i = 0; i < Caver.StartFlares; i++)
         {
             var on = i < c.Flares;
-            d.SetPixel(39 + i * 2, 1, on ? Color.White : Color2(0x2a1414));
-            for (var j = 2; j < 5; j++) d.SetPixel(39 + i * 2, j, on ? Color2(0xff3b30) : Color2(0x2a1414));
+            d.SetPixel(35 + i * 2, 1, on ? Color.White : Color2(0x2a1414));
+            for (var j = 2; j < 5; j++) d.SetPixel(35 + i * 2, j, on ? Color2(0xff3b30) : Color2(0x2a1414));
         }
         var n = 0;
-        foreach (var k in new[] { 'r', 'b' })
+        foreach (var k in new[] { 'r', 'b', 'y' })
         {
             var on = keys[k] > 0;
             for (var j = 0; j < 2; j++)
             for (var m = 0; m < 2; m++)
-                d.SetPixel(47 + n * 4 + m, 2 + j, on ? KeyColor(k) : Color2(0x1e1a26));
+                d.SetPixel(41 + n * 3 + m, 2 + j, on ? KeyColor(k) : Color2(0x1e1a26));
             n++;
         }
-        TinyFont.Draw(d, 56, 1, Crystal, Gems.ToString());
+        // The pick, once found.
+        var pick = hasPick ? Steel : Color2(0x1e1a26);
+        d.SetPixel(51, 2, pick);
+        d.SetPixel(52, 1, pick);
+        d.SetPixel(53, 2, pick);
+        d.SetPixel(52, 2, hasPick ? Haft : pick);
+        d.SetPixel(52, 3, hasPick ? Haft : pick);
+        d.SetPixel(52, 4, hasPick ? Haft : pick);
+        TinyFont.Draw(d, Gems < 10 ? 60 : 56, 1, Crystal, Gems.ToString());
         for (var x = 0; x < 64; x += 2) d.SetPixel(x, 6, HudDim);
+    }
+
+    /// <summary>The mine map: every room seen so far at one pixel a block, with what's still in it.</summary>
+    private void DrawMap(IDisplay d)
+    {
+        for (var y = 0; y < 64; y++)
+        for (var x = 0; x < 64; x++)
+            d.SetPixel(x, y, Color.Black);
+        TinyFont.DrawCentered(d, 32, 1, Bone, Mine.DepthName);
+        int cols = Mine.GridCols, rows = Mine.GridRows;
+        var left = (64 - cols * Mine.Cols) / 2;
+        const int top = 9;
+        foreach (var def in Mine.Rooms)
+        {
+            var ox = left + def.Col * Mine.Cols;
+            var oy = top + def.Row * Mine.Rows;
+            if (!seen.Contains(def.Key))
+            {
+                // Unknown: a faint dot in the middle, so the shape of the grid shows.
+                d.SetPixel(ox + Mine.Cols / 2, oy + Mine.Rows / 2, Color2(0x181420));
+                continue;
+            }
+            var bright = lit.Contains(def.Key);
+            for (var ty = 0; ty < Mine.Rows; ty++)
+            for (var tx = 0; tx < Mine.Cols; tx++)
+                if (MapPixel(def, tx, ty, bright) is { } color) d.SetPixel(ox + tx, oy + ty, color);
+        }
+        var c = cavers[active];
+        if (tick % 30 < 20)
+        {
+            var px = left + room.Def.Col * Mine.Cols + (int)Math.Clamp((c.X + 1.5f) / T, 0, Mine.Cols - 1);
+            var py = top + room.Def.Row * Mine.Rows + (int)Math.Clamp((c.Y + 2) / T, 0, Mine.Rows - 1);
+            d.SetPixel(px, py, Color.White);
+            d.SetPixel(px, py - 1, Helmet);
+        }
+        var y0 = top + rows * Mine.Rows + 2;
+        TinyFont.Draw(d, 1, y0, Crystal, $"{Gems}/{Mine.TotalGems}");
+        TinyFont.Draw(d, 63 - TinyFont.Width($"{lit.Count}/{Mine.Rooms.Length}"), y0, Flame, $"{lit.Count}/{Mine.Rooms.Length}");
+    }
+
+    private Color? MapPixel(RoomDef def, int tx, int ty, bool bright)
+    {
+        var t = def.Map[ty][tx];
+        var id = $"{def.Key}:{tx},{ty}";
+        var stone = FxView.Scale(def.Stone, bright ? 0.75f : 0.4f);
+        switch (t)
+        {
+            case '#' or '>' or '<' or '%':
+                return t == '%' && broken.Contains(id) ? null : stone;
+            case 'H' or '|':
+                return FxView.Scale(Rung, bright ? 0.7f : 0.45f);
+            case '~':
+                return FxView.Scale(Sand, 0.6f);
+            case '^':
+                return SpikeSide;
+            case 'R' or 'B' or 'Y':
+                return opened.Contains(def.Key + t) ? null : DoorColor(t);
+            case 'L':
+                return lit.Contains(def.Key) ? Gold : Ash;
+            case 'g' or 'r' or 'b' or 'y' or 'o' or 'p':
+                if (taken.Contains(id)) return null;
+                return t switch { 'g' => Crystal, 'o' => Oil1, 'p' => Color.White, _ => KeyColor(t) };
+            case 'v':
+                return tick % 20 < 10 ? Gold : Cage;
+            default:
+                return null;
+        }
     }
 
     private static void Strip(IDisplay d, int y, string text, Color color)
@@ -437,7 +583,7 @@ public partial class LanternfallGame
         var blink = tick % 80 < 56;
         if (Relay)
         {
-            Strip(d, 14, Won ? "HEARTSTONE" : "LANTERNS OUT", Won ? (tick % 20 < 12 ? Heart : Color.White) : Flame);
+            Strip(d, 14, Won ? Mine.DepthName : "LANTERNS OUT", Won ? (tick % 20 < 12 ? Gold : Color.White) : Flame);
             Strip(d, 26, "P1 " + cavers[0].Score, Suit);
             Strip(d, 36, "P2 " + cavers[1].Score, Seat2);
             var (a, b) = (cavers[0].Score, cavers[1].Score);
@@ -445,9 +591,11 @@ public partial class LanternfallGame
         }
         else if (Won)
         {
-            Strip(d, 14, "HEARTSTONE", tick % 20 < 12 ? Heart : Color.White);
-            Strip(d, 26, "SCORE " + c.Score, Color.White);
-            Strip(d, 36, $"GEMS {Gems} OF {Mine.TotalGems}", Crystal);
+            Strip(d, 10, Mine.DepthName, tick % 20 < 12 ? Gold : Color.White);
+            Strip(d, 18, "CLEAR", tick % 20 < 12 ? Gold : Color.White);
+            Strip(d, 30, "SCORE " + c.Score, Color.White);
+            Strip(d, 40, $"GEMS {Gems} OF {Mine.TotalGems}", Crystal);
+            Strip(d, 50, $"LIT {lit.Count} OF {Mine.Rooms.Length}", Flame);
         }
         else
         {
