@@ -1,5 +1,4 @@
 using System.Drawing;
-using Asteroids;
 using Emberhold;
 using Blackjack;
 using Blindside;
@@ -26,6 +25,7 @@ using Jaywalker;
 using Lanternfall;
 using Loosestone;
 using Skyspring;
+using Shatterbelt;
 using Tidecoil;
 using Skyburst;
 using Brinkrun;
@@ -136,11 +136,11 @@ public static class Catalog
 
     // steps: games that move a fixed amount per Update run that many Updates a second (GameRunner.Run).
     // Each was measured on the cabinet from its frame log (2026-12-11), so it plays at the speed it always
-    // has; raise one to speed that game up. Asteroids, Flappy Bird and Root Beer Tapper aren't measured yet.
+    // has; raise one to speed that game up. Flappy Bird and Root Beer Tapper aren't measured yet.
     /// <summary>Every game in the arcade, in the order they appear on their shelves.</summary>
     public static IReadOnlyList<GameEntry> Build(IFontFactory fonts) => new[]
     {
-        Game("Asteroid", Shelf.Shooters, M("1P", () => new AsteroidsGame(fonts))),
+        Game("Shatterbelt", Shelf.Shooters, M("1P", () => new ShatterbeltGame()), M("CO-OP", () => new ShatterbeltGame(ShatterbeltMode.Coop)), M("2P", () => new ShatterbeltGame(ShatterbeltMode.Duel))),
         Game("Swarmfall", Shelf.Shooters, M("1P", () => new SwarmfallGame()), M("CO-OP", () => new SwarmfallGame(SwarmfallMode.Coop)), M("2P", () => new SwarmfallGame(SwarmfallMode.Versus))),
         Game("Geometry Wars", Shelf.Shooters, M("1P", () => new GeometryWarsGame(), steps: 12.5)),
         Game("Pacific Wings", Shelf.Shooters, M("1P", () => new PacificWingsGame(fonts), steps: 20.2)),
