@@ -8,6 +8,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using Core;
+using Core.Sounds;
 using Core.Display;
 using Fingerboard;
 using static Fingerboard.Table;
@@ -364,6 +365,8 @@ if (snapDir != null)
     p.Draw(pd);
     pd.Save(Path.Combine(snapDir, "pick.ppm"));
 }
+
+Check(Audio.PlayCount("fingerboard flick") > 0 && Audio.PlayCount("fingerboard pocket") > 0, "fingerboard plays flick and pocket sounds");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

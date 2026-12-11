@@ -3,6 +3,7 @@ using Checkers.Bits;
 using Core;
 using Core.Fonts;
 using Core.Inputs;
+using Core.Sounds;
 
 namespace Checkers;
 
@@ -104,6 +105,13 @@ public partial class CheckersGame : IDuoPlayableGameElement, IOwnButtonLights, I
         repeatAt = now + (changed ? 320 : 130);
         var dx = stick.IsLeft() ? -1 : stick.IsRight() ? 1 : 0;
         var dy = stick.IsUp() ? -1 : stick.IsDown() ? 1 : 0;
+        var before = cursor;
+        MoveCursor(dx, dy);
+        if (cursor != before) Sfx.Play(Sfx.Tick, 0.6f);
+    }
+
+    private void MoveCursor(int dx, int dy)
+    {
         if (selected is not Point from)
         {
             cursor = new(Math.Clamp(cursor.X + dx, 0, 7), Math.Clamp(cursor.Y + dy, 0, 7));
@@ -117,6 +125,8 @@ public partial class CheckersGame : IDuoPlayableGameElement, IOwnButtonLights, I
         cursor = destinations.OrderBy(m => Math.Abs(m.To.X - cursor.X) + Math.Abs(m.To.Y - cursor.Y))
             .Select(m => m.To).FirstOrDefault(cursor);
     }
+
+    private bool ComputerTurnFor(int player) => mode == CheckersMode.VsComputer && player == 2;
 
     private bool CanPick(Point p) => board.MustContinue == null && board.Moves.Any(m => m.From == p);
 
@@ -132,8 +142,13 @@ public partial class CheckersGame : IDuoPlayableGameElement, IOwnButtonLights, I
         {
             selected = cursor;
             cursor = board.Moves.First(m => m.From == selected).To;
+            Sfx.Play(Sfx.Click);
         }
-        else bumpUntil = clock() + 200;
+        else
+        {
+            bumpUntil = clock() + 200;
+            Sfx.Play(Sfx.Error, 0.7f);
+        }
     }
 
     private void Blue()
@@ -142,12 +157,14 @@ public partial class CheckersGame : IDuoPlayableGameElement, IOwnButtonLights, I
         {
             cursor = from;
             selected = null;
+            Sfx.Play(Sfx.Back);
             return;
         }
         var targets = board.MustContinue != null
             ? board.Moves.Select(m => m.To).ToList()
             : board.Moves.Select(m => m.From).Distinct().ToList();
         cursor = targets[(targets.IndexOf(cursor) + 1) % targets.Count];
+        Sfx.Play(Sfx.Tick, 0.6f);
     }
 
     private void Play(Move move)
@@ -157,6 +174,9 @@ public partial class CheckersGame : IDuoPlayableGameElement, IOwnButtonLights, I
         slide = new(move, piece, move.IsJump ? board[move.Middle] : default, now);
         board = board.After(move);
         selected = board.MustContinue;
+        Sfx.Play(Sfx.Place, pitch: ComputerTurnFor(piece.Player) ? 0.85f : 1);
+        if (move.IsJump) Sfx.Play(Sfx.Hit, 0.8f);
+        if (!piece.IsKing && board[move.To].IsKing) Sfx.Play(Sfx.PowerUp);
         heldStick = JoystickDirection.None;
         bumpUntil = 0;
 

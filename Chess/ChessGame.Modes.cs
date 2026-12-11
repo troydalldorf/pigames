@@ -2,6 +2,7 @@ using System.Drawing;
 using Chess.Rules;
 using Core;
 using Core.Effects;
+using Core.Sounds;
 
 namespace Chess;
 
@@ -32,6 +33,7 @@ public partial class ChessGame
         if (seat.Held == c)
         {
             seat.Held = null;
+            Sfx.Play(Sfx.Back, 0.8f);
             return;
         }
         if (seat.Held != null)
@@ -62,6 +64,7 @@ public partial class ChessGame
         if (legal.Any(m => m.From == c))
         {
             seat.Held = c;
+            Sfx.Play(Sfx.Click);
             return;
         }
         Bump(seat);
@@ -136,7 +139,11 @@ public partial class ChessGame
         {
             seat.PendingRed = false;
             if (Mode == ChessMode.Classic1P) Undo(seat);
-            else seat.Held = null;
+            else
+            {
+                if (seat.Held != null) Sfx.Play(Sfx.Back, 0.8f);
+                seat.Held = null;
+            }
         }
         if (seat.PendingGreen)
         {
@@ -165,6 +172,7 @@ public partial class ChessGame
         pos.Unmake();
         foreach (var s in seats.Skip(1)) s.Captured.RemoveAll(c => c.Ply > pos.Ply);
         seat.Held = null;
+        Sfx.Play(Sfx.Back);
         Sparkle(from, Ice, 6);
         Pop(1, seat.Cursor, "UNDO", Gold);
     }
@@ -279,6 +287,7 @@ public partial class ChessGame
         if (seat.PendingRed)
         {
             seat.PendingRed = false;
+            if (seat.Held != null) Sfx.Play(Sfx.Back, 0.8f);
             seat.Held = null;
         }
         if (seat.PendingBlue)
@@ -293,6 +302,7 @@ public partial class ChessGame
         if (seat.Held == c)
         {
             seat.Held = null;
+            Sfx.Play(Sfx.Back, 0.8f);
             return;
         }
         if (seat.Held is { } held)
@@ -309,6 +319,7 @@ public partial class ChessGame
         if (piece != 0 && P.ColourOf(piece) == colour && Ready(c) && RushMoves(colour, c).Count > 0)
         {
             seat.Held = c;
+            Sfx.Play(Sfx.Click);
             return;
         }
         Bump(seat);
@@ -559,12 +570,14 @@ public partial class ChessGame
         if (seat.PendingRed)
         {
             seat.PendingRed = false;
+            if (seat.Held != null) Sfx.Play(Sfx.Back, 0.8f);
             seat.Held = null;
         }
         if (seat.PendingBlue)
         {
             seat.PendingBlue = false;
             Skipped++;
+            Sfx.Play(Sfx.Swish);
             timeLeft = Math.Max(1, timeLeft - MateSkipSteps);
             Pop(1, seat.Cursor, "-5", Red);
             NextPuzzle();
@@ -591,6 +604,7 @@ public partial class ChessGame
                 Solved++;
                 timeLeft += MateBonusSteps;
                 Pop(1, m.To, "+" + points, Lime);
+                Sfx.Play(Sfx.Score);
                 Banner(mate ? "MATE" : "SOLVED", Lime, 36, "+8 SEC", both: false);
                 flash.Start(3, Color.FromArgb(10, 40, 14));
                 var king = pos.KingSq[P.Black];
@@ -609,6 +623,7 @@ public partial class ChessGame
         Missed++;
         timeLeft = Math.Max(1, timeLeft - MatePenaltySteps);
         Pop(1, m.To, "-10", Red);
+        Sfx.Play(Sfx.Miss);
         Bump(seats[1]);
         flash.Start(3, Color.FromArgb(40, 6, 4));
         mateStage = MateStage.Wrong;
