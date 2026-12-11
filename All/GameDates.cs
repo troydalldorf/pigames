@@ -85,5 +85,6 @@ public static class GameDates
         ["Slingwake"] = DateTimeOffset.Parse("2026-12-11T12:45:00-06:00"),
         ["Topple"] = DateTimeOffset.Parse("2026-12-11T12:43:00-06:00"),
         ["Breachline"] = DateTimeOffset.Parse("2026-12-11T12:38:00-06:00"),
+        ["Delvebound"] = DateTimeOffset.Parse("2026-12-11T17:10:00-06:00"),
     };
 }
