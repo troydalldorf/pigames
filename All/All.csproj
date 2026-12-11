@@ -31,6 +31,7 @@
       <ProjectReference Include="..\Runback\Runback.csproj" />
       <ProjectReference Include="..\Morris\Morris.csproj" />
       <ProjectReference Include="..\Skyspring\Skyspring.csproj" />
+      <ProjectReference Include="..\Tidecoil\Tidecoil.csproj" />
       <ProjectReference Include="..\Skyburst\Skyburst.csproj" />
       <ProjectReference Include="..\Sunstrike\Sunstrike.csproj" />
       <ProjectReference Include="..\Emberhold\Emberhold.csproj" />
