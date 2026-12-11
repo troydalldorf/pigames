@@ -106,6 +106,32 @@ public static class Icons
             g.R(8, 18, 9, 1, "#636a80"); g.S(10, 19, F(t * 8) % 2 == 0 ? "#ff9628" : "#ffdc5a"); g.S(14, 19, F(t * 8) % 2 == 0 ? "#ff9628" : "#ffdc5a");
             g.S(11, 13, "#ffe9a0"); g.S(13, 11, "#ffe9a0");
         },
+        ["Lifeline"] = (g, t) =>
+        {
+            // Night: a helicopter hovering over dark hills, its searchlight sweeping the ground, a prisoner's torch blinking.
+            g.R(0, 0, 24, 24, "#0a0f26");
+            g.S(19, 3, "#c8ccdc"); g.S(20, 3, "#c8ccdc"); g.S(19, 4, "#a0a5be"); g.S(20, 4, "#c8ccdc");
+            g.S(4, 2, "#5a5f82"); g.S(13, 5, "#5a5f82");
+            var sweep = Sin(t * 1.4) * 0.35;
+            var hx = 9;
+            for (var y = 9; y < 24; y++)
+            for (var x = 0; x < 24; x++)
+            {
+                var ground = y >= 19 + (int)Round(Sin(x / 3.0) * 1.2);
+                var a = Atan2(x - hx, y - 8) - sweep;
+                var lit = Abs(a) < 0.32;
+                if (ground) g.S(x, y, lit ? (y == 19 + (int)Round(Sin(x / 3.0) * 1.2) ? "#5ab45e" : "#9a7a52") : "#1b1a2a");
+                else if (lit) g.S(x, y, "#3a3a46");
+            }
+            g.S(17, 18 + (int)Round(Sin(17 / 3.0) * 1.2), "#ffffff");
+            if (F(t * 3) % 2 == 0) g.S(18, 17 + (int)Round(Sin(17 / 3.0) * 1.2), "#fff08c");
+            var spin = F(t * 12) % 2 == 0;
+            for (var i = -5; i <= 5; i++) if ((i % 2 == 0) == spin) g.S(hx + i, 4, "#c8cdd8");
+            g.S(hx, 5, "#787d8c");
+            g.R(hx - 2, 6, 5, 2, "#5abe6e"); g.S(hx + 2, 6, "#96dcff"); g.S(hx + 3, 7, "#96dcff");
+            g.R(hx - 6, 6, 4, 1, "#46a05a"); g.S(hx - 6, 5, F(t * 2) % 2 == 0 ? "#ff5a4a" : "#782824");
+            g.R(hx - 2, 8, 6, 1, "#82879a");
+        },
         ["Pacific Wings"] = (g, t) =>
         {
             g.R(0, 0, 24, 24, "#0b3157");
@@ -750,6 +776,28 @@ public static class Icons
                 g.S(x - 1, y - 1, "#c9a227");
                 if (k == 0) { g.S(x, y - 4, "#ffffff"); g.S(x - 1, y - 5, "#ffffff"); g.S(x + 1, y - 5, "#ffffff"); }
             }
+        },
+        ["Tidecoil"] = (g, t) =>
+        {
+            // Sea pearls drift along a winding channel toward the Maw; the bell below fires one up.
+            g.R(0, 0, 24, 24, "#03191d");
+            string[] cs = { "#ff2a24", "#ffc400", "#1eff50", "#14c8ff", "#ff32c8" };
+            g.O(6, 14, 2, Sin(t * 5) > 0 ? "#ff5a3c" : "#28c8b4");
+            const double top = 4, row = 14, r = 5, arc = PI * r;
+            var offset = t * 2 % 30 + 18;
+            for (var k = F((offset - 50) / 3); k <= F(offset / 3); k++)
+            {
+                var s = offset - k * 3;
+                if (s < 0 || s > 20 + arc + 11) continue;
+                double x, y;
+                if (s < 20) { x = s; y = top; }
+                else if (s < 20 + arc) { var a = (s - 20) / r - PI / 2; x = 20 + r * Cos(a); y = top + r + r * Sin(a); }
+                else { x = 20 - (s - 20 - arc); y = row; }
+                g.C(x, y, 1, cs[((k * 7 + 3) % 5 + 5) % 5]);
+            }
+            g.R(10, 22, 5, 1, "#28787f"); g.R(11, 21, 3, 1, "#5ac8c8");
+            var shot = t * 18 % 8;
+            g.S(12, 19 - shot, cs[F(t * 18 / 8) % 5]);
         },
         ["Patchbay"] = (g, t) =>
         {

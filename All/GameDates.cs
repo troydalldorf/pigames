@@ -77,5 +77,7 @@ public static class GameDates
         ["Blackjack"] = DateTimeOffset.Parse("2026-12-10T10:44:51-06:00"),
         ["Poker"] = DateTimeOffset.Parse("2026-12-10T10:55:10-06:00"),
         ["Speed"] = DateTimeOffset.Parse("2026-12-10T09:55:26-06:00"),
+        ["Tidecoil"] = DateTimeOffset.Parse("2026-12-11T09:31:19-06:00"),
+        ["Lifeline"] = DateTimeOffset.Parse("2026-12-11T09:31:53-06:00"),
     };
 }
