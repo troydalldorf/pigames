@@ -2,6 +2,7 @@ using System.Drawing;
 using Core;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 
 namespace PacMan;
 
@@ -17,7 +18,8 @@ public sealed partial class PacManGame : IDuoPlayableGameElement, IHighScoreGame
     internal int Power { get; private set; }
     internal int Lives { get; private set; } = 3;
     internal int Round { get; private set; }
-    private int tick, ready, combo, hitFlash;
+    private int tick, ready, combo, hitFlash, nextWaka;
+    private bool wakaFlip;
     public int FinalScore { get; private set; }
     public string HighScoreKey => "pac-man-2p";
     public string HighScoreTitle => "PAC-MAN 2P";
@@ -85,7 +87,8 @@ public sealed partial class PacManGame : IDuoPlayableGameElement, IHighScoreGame
             if (tick % 4 != 0) player.Walk();
             if (player.Progress == 0) Collect(player.Cell);
         }
-        if (Remaining == 0) { LoadRound(); return; }
+        if (Remaining == 0) { Sfx.Play(Sfx.LevelUp); LoadRound(); return; }
+        if (Power == 20) Sfx.Play(Sfx.Alarm, 0.7f);
 
         for (var i = 0; i < Ghosts.Length; i++)
         {
@@ -100,6 +103,7 @@ public sealed partial class PacManGame : IDuoPlayableGameElement, IHighScoreGame
             if (!Players.Any(player => Touching(player.Pixel, ghost.Pixel))) continue;
             if (Power > 0)
             {
+                Sfx.Play(PacManSounds.Gobble, 1, 1 + 0.15f * Math.Min(combo, 3));
                 FinalScore += 200 << Math.Min(combo++, 3);
                 ghost.Reset(Nest);
                 ghost.Rest = 60;
@@ -107,6 +111,7 @@ public sealed partial class PacManGame : IDuoPlayableGameElement, IHighScoreGame
             else
             {
                 Lives--;
+                Sfx.Play(Sfx.Die);
                 hitFlash = 25;
                 return;
             }
@@ -120,6 +125,12 @@ public sealed partial class PacManGame : IDuoPlayableGameElement, IHighScoreGame
         Food[p.X, p.Y] = ' ';
         Remaining--;
         FinalScore += pellet == 'o' ? 50 : 10;
+        if (pellet == 'o') Sfx.Play(Sfx.PowerUp);
+        else if (tick >= nextWaka)
+        {
+            nextWaka = tick + 4;
+            Sfx.Play((wakaFlip = !wakaFlip) ? PacManSounds.WakaUp : PacManSounds.WakaDown, 0.7f);
+        }
         if (pellet == 'o') { Power = Math.Max(100, 210 - 15 * (Round - 1)); combo = 0; }
     }
 

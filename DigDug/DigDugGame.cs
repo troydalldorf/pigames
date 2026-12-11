@@ -3,6 +3,7 @@ using Core;
 using Core.Fonts;
 using Core.Effects;
 using Core.Scores;
+using Core.Sounds;
 using DigDug.Bits;
 
 public sealed partial class DigDugGame : IPlayableGameElement, IHighScoreGame
@@ -18,6 +19,7 @@ public sealed partial class DigDugGame : IPlayableGameElement, IHighScoreGame
     private int sceneTicks, frame, round, lives = 3, grace;
     private JoystickDirection stick;
     private bool pumping;
+    private int nextDigSound;
     private Point hoseEnd;
     private int hoseLength;
     private Enemy? hooked;
@@ -101,7 +103,13 @@ public sealed partial class DigDugGame : IPlayableGameElement, IHighScoreGame
         {
             hooked = null;
             hoseLength = 0;
+            var before = miner.Position;
             miner.Move(stick, tunnel, rocks);
+            if (miner.Position != before && frame >= nextDigSound)
+            {
+                nextDigSound = frame + 7;
+                Sfx.PlayVaried(Sfx.Scrape, 0.6f);
+            }
         }
         bool hit = UpdateRocks();
         foreach (var e in enemies)
@@ -119,9 +127,10 @@ public sealed partial class DigDugGame : IPlayableGameElement, IHighScoreGame
         if (hit && grace == 0)
         {
             lives--;
+            Sfx.Play(Sfx.Die);
             ChangeScene(Scene.Hit, 36);
         }
-        else if (enemies.Count == 0) ChangeScene(Scene.Cleared, 48);
+        else if (enemies.Count == 0) { Sfx.Play(Sfx.LevelUp); ChangeScene(Scene.Cleared, 48); }
     }
 
     private static bool Close(Point a, Point b, int radius) =>
@@ -150,7 +159,12 @@ public sealed partial class DigDugGame : IPlayableGameElement, IHighScoreGame
         if (target == null) return;
         target.FireTimer = 0;
         target.FireCooldown = 50;
-        if (++target.Inflation < PumpBurst) return;
+        if (++target.Inflation < PumpBurst)
+        {
+            if (target.Inflation % 5 == 1) Sfx.Play(Sfx.Tick, 0.9f, 0.8f + target.Inflation * 0.02f);
+            return;
+        }
+        Sfx.Play(Sfx.Pop);
         debris.Burst(target.Position.X - 2, target.Position.Y - 2, 4, 4, target.Fygar ? Color.LimeGreen : Color.OrangeRed, 14);
         FinalScore += 100 + 50 * SoilBand(target.Position.Y);
         enemies.Remove(target);
@@ -186,6 +200,7 @@ public sealed partial class DigDugGame : IPlayableGameElement, IHighScoreGame
         if (Math.Abs(e.Position.Y - miner.Position.Y) > 3) return false;
         e.Left = miner.Position.X < e.Position.X;
         if (!InFire(e, miner.Position)) return false;
+        Sfx.Play(Sfx.Alarm, 0.7f);
         e.FireTimer = 36; // 24 frames of warning, then 12 frames of flame.
         e.FireCooldown = 95;
         return true;
@@ -205,6 +220,7 @@ public sealed partial class DigDugGame : IPlayableGameElement, IHighScoreGame
                     if (rock.Falling)
                     {
                         debris.Shatter(rock.Position.X - 2, rock.Position.Y - 2, 5, 4, Color.Silver);
+                        Sfx.Play(Sfx.Thud);
                         rocks.RemoveAt(i);
                     }
                     break;
@@ -218,6 +234,7 @@ public sealed partial class DigDugGame : IPlayableGameElement, IHighScoreGame
                     if (!Close(rock.Position, enemies[j].Position, 5)) continue;
                     if (hooked == enemies[j]) hooked = null;
                     enemies.RemoveAt(j);
+                    Sfx.Play(Sfx.Pop, 1, 0.8f);
                     FinalScore += rock.Crushed++ == 0 ? 200 : 400;
                 }
             }

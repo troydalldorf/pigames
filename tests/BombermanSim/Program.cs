@@ -1,5 +1,6 @@
 using BomberMan;
 using Core;
+using Core.Sounds;
 using static Core.JoystickDirection;
 
 static void Check(bool ok, string message)
@@ -22,6 +23,7 @@ c.Milliseconds += 30_000;
 c.Frames(1);
 Check(!c.P1.Ready, "Pausing the cabinet preserves the fuse");
 c.Frames(48);
+Check(Audio.PlayCount("place") > 0 && Audio.PlayCount("explosion") + Audio.PlayCount("big explosion") > 0, "Planting and blasting make sounds");
 Check(c.P1.Ready, "Shelter around the corner survives and held Green does not replant");
 c.P1.Green = false;
 c.Frames(4, Down);

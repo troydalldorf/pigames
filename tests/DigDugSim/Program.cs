@@ -1,4 +1,5 @@
 using Core;
+using Core.Sounds;
 using Core.Display;
 using System.Drawing;
 using static Core.JoystickDirection;
@@ -15,6 +16,7 @@ cab.Frames(35);
 cab.Frames(8, Down);
 cab.Frames(270, pump: true);
 Check(cab.Game.FinalScore == 350, "Two Pookas follow the dug shaft and award depth-based pump scores.");
+Check(Audio.PlayCount("pop") > 0 && Audio.PlayCount("scrape") > 0, "Digging and popping an enemy make sounds");
 cab.Frames(56, Down);
 cab.Frames(11, Right);
 cab.Frames(35, pump: true);
