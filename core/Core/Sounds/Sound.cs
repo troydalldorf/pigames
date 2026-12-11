@@ -13,28 +13,60 @@ public enum Wave
     Noise,
 }
 
+/// <summary>How sounds are rendered: by the clean synth, or through a model of a 1982 arcade sound chip.</summary>
+public enum SoundStyle
+{
+    Clean,
+    /// <summary>Through <see cref="Ay8910"/>: stepped volume, divider pitch, shift-register noise, 60 Hz driver.</summary>
+    Chip,
+}
+
 /// <summary>
-/// A short sound, synthesized in code the way old arcade sound chips made them, and rendered once to
-/// samples at <see cref="Rate"/>. Build one from <see cref="Tone"/>, <see cref="Noise"/> and
-/// <see cref="Notes"/>, then chain with <see cref="Then"/> (one after the other) and <see cref="With"/>
-/// (at the same time). Sounds are immutable, so make them once (as static fields) and play them
-/// with <see cref="Audio.Play"/> as often as you like.
+/// A short sound, synthesized in code the way old arcade sound chips made them. Build one from
+/// <see cref="Tone"/>, <see cref="Noise"/> and <see cref="Notes"/>, then chain with <see cref="Then"/>
+/// (one after the other) and <see cref="With"/> (at the same time). Sounds are immutable, so make them
+/// once (as static fields) and play them with <see cref="Audio.Play"/> as often as you like.
+/// A sound keeps its recipe and is rendered to samples at <see cref="Rate"/> the first time it's
+/// needed in each <see cref="SoundStyle"/>, so the cabinet's style setting changes every game's sounds.
 /// </summary>
 public sealed class Sound
 {
     public const int Rate = 22050;
 
+    /// <summary>The style sounds render in; the cabinet's settings set it.</summary>
+    public static SoundStyle Style { get; set; } = SoundStyle.Chip;
+
     public string Name { get; }
-    public float[] Samples { get; }
+    private readonly Recipe recipe;
+
+    /// <summary>The sound in the current <see cref="Style"/>.</summary>
+    public float[] Samples => recipe.Get(Style);
+    /// <summary>The sound in a given style.</summary>
+    public float[] Render(SoundStyle style) => recipe.Get(style);
     public double Seconds => Samples.Length / (double)Rate;
 
-    private Sound(string name, float[] samples)
+    private Sound(string name, Func<SoundStyle, float[]> render) : this(name, new Recipe(render))
     {
-        Name = name;
-        Samples = samples;
     }
 
-    public static Sound FromSamples(string name, float[] samples) => new(name, samples);
+    private Sound(string name, Recipe recipe)
+    {
+        Name = name;
+        this.recipe = recipe;
+    }
+
+    /// <summary>Rendered once per style, on first use; a race at worst renders twice.</summary>
+    private sealed class Recipe(Func<SoundStyle, float[]> render)
+    {
+        private float[]? clean, chip;
+
+        public float[] Get(SoundStyle style) => style == SoundStyle.Chip
+            ? chip ??= render(SoundStyle.Chip)
+            : clean ??= render(SoundStyle.Clean);
+    }
+
+    /// <summary>A sound from samples made some other way; it plays the same in every style.</summary>
+    public static Sound FromSamples(string name, float[] samples) => new(name, _ => samples);
 
     /// <summary>
     /// A tone sliding from <paramref name="from"/> to <paramref name="to"/> Hz over <paramref name="seconds"/>.
@@ -46,6 +78,14 @@ public sealed class Sound
     /// <param name="vibratoHz">How fast the wobble goes.</param>
     public static Sound Tone(Wave wave, double from, double to, double seconds, float volume = 0.3f,
         double attack = 0.003, double fade = 1, double vibrato = 0, double vibratoHz = 8)
+    {
+        return new Sound($"tone {from:0}-{to:0}", style => style == SoundStyle.Chip
+            ? Ay8910.Tone(wave, from, to, seconds, volume, attack, fade, vibrato, vibratoHz)
+            : CleanTone(wave, from, to, seconds, volume, attack, fade, vibrato, vibratoHz));
+    }
+
+    private static float[] CleanTone(Wave wave, double from, double to, double seconds, float volume,
+        double attack, double fade, double vibrato, double vibratoHz)
     {
         var n = Math.Max(1, (int)(seconds * Rate));
         var samples = new float[n];
@@ -74,7 +114,7 @@ public sealed class Sound
             };
             samples[i] = v * volume * Envelope(i, n, attack, fade);
         }
-        return new Sound($"tone {from:0}-{to:0}", samples);
+        return samples;
     }
 
     /// <summary>
@@ -85,7 +125,11 @@ public sealed class Sound
         double attack = 0.002, double fade = 1.5) =>
         Tone(Wave.Noise, from, to, seconds, volume, attack, fade).Named($"noise {from:0}-{to:0}");
 
-    public static Sound Silence(double seconds) => new("silence", new float[Math.Max(1, (int)(seconds * Rate))]);
+    public static Sound Silence(double seconds)
+    {
+        var n = Math.Max(1, (int)(seconds * Rate));
+        return new("silence", _ => new float[n]);
+    }
 
     /// <summary>
     /// A tune from note names, one per beat: "C5 E5 G5 C6". Add ":2" to hold a note two beats
@@ -94,20 +138,20 @@ public sealed class Sound
     public static Sound Notes(string notes, double beat, Wave wave = Wave.Square, float volume = 0.22f,
         double fade = 0.7, double vibrato = 0)
     {
-        var parts = new List<float[]>();
+        var parts = new List<Sound>();
         foreach (var token in notes.Split(' ', StringSplitOptions.RemoveEmptyEntries))
         {
             var bits = token.Split(':');
             var beats = bits.Length > 1 ? double.Parse(bits[1], System.Globalization.CultureInfo.InvariantCulture) : 1;
             var seconds = beat * beats;
-            if (bits[0] == "-") parts.Add(new float[(int)(seconds * Rate)]);
+            if (bits[0] == "-") parts.Add(Silence(seconds));
             else
             {
                 var f = Frequency(bits[0]);
-                parts.Add(Tone(wave, f, f, seconds, volume, 0.004, fade, vibrato, 6).Samples);
+                parts.Add(Tone(wave, f, f, seconds, volume, 0.004, fade, vibrato, 6));
             }
         }
-        return new Sound($"notes {notes}", parts.SelectMany(p => p).ToArray());
+        return new Sound($"notes {notes}", style => parts.SelectMany(p => p.Render(style)).ToArray());
     }
 
     /// <summary>The frequency of a note such as "A4" (440 Hz), "C#5" or "Eb3".</summary>
@@ -124,16 +168,21 @@ public sealed class Sound
     }
 
     /// <summary>This sound, then <paramref name="next"/>.</summary>
-    public Sound Then(Sound next) => new(Name, Samples.Concat(next.Samples).ToArray());
+    public Sound Then(Sound next) => new(Name, style => Render(style).Concat(next.Render(style)).ToArray());
 
     /// <summary>This sound and <paramref name="other"/> together, starting <paramref name="delay"/> seconds apart.</summary>
     public Sound With(Sound other, double delay = 0)
     {
         var offset = (int)(delay * Rate);
-        var mixed = new float[Math.Max(Samples.Length, offset + other.Samples.Length)];
-        Samples.CopyTo(mixed, 0);
-        for (var i = 0; i < other.Samples.Length; i++) mixed[offset + i] += other.Samples[i];
-        return new Sound(Name, mixed);
+        return new Sound(Name, style =>
+        {
+            var a = Render(style);
+            var b = other.Render(style);
+            var mixed = new float[Math.Max(a.Length, offset + b.Length)];
+            a.CopyTo(mixed, 0);
+            for (var i = 0; i < b.Length; i++) mixed[offset + i] += b[i];
+            return mixed;
+        });
     }
 
     /// <summary>Repeats of this sound, each <paramref name="delay"/> later and <paramref name="feedback"/> as loud.</summary>
@@ -150,7 +199,7 @@ public sealed class Sound
     }
 
     /// <summary>The same sound at <paramref name="gain"/> times the volume.</summary>
-    public Sound Louder(float gain) => new(Name, Samples.Select(s => s * gain).ToArray());
+    public Sound Louder(float gain) => new(Name, style => Render(style).Select(s => s * gain).ToArray());
 
     /// <summary>The same sound played <paramref name="times"/> times in a row.</summary>
     public Sound Repeat(int times, double gap = 0)
@@ -161,7 +210,7 @@ public sealed class Sound
     }
 
     /// <summary>The same sound under a name, which is what the log and the mixer's repeat guard go by.</summary>
-    public Sound Named(string name) => new(name, Samples);
+    public Sound Named(string name) => new(name, recipe);
 
     private static float Envelope(int i, int n, double attack, double fade)
     {

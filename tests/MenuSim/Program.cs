@@ -328,6 +328,12 @@ Check(!menu.IsAttract && !menu.IsArmed && launches.Count == before, "the first p
     Check(settings.DimAfterMinutes == 2, $"dim time steps through its choices ({settings.DimAfterMinutes})");
     Stick(JoystickDirection.Right);
     Stick(JoystickDirection.Down);
+    Check(screen.Selected == SettingsScreen.Row.Chip && settings.ChipSound && Sound.Style == SoundStyle.Chip, "the sound chip row starts on the 1982 chip");
+    Stick(JoystickDirection.Right);
+    Check(!settings.ChipSound && Sound.Style == SoundStyle.Clean, "right switches every sound to the clean synth");
+    Stick(JoystickDirection.Left);
+    Check(settings.ChipSound && Sound.Style == SoundStyle.Chip, "and back to the chip");
+    Stick(JoystickDirection.Down);
     var played = Audio.PlayCounts.Values.Sum();
     Stick(JoystickDirection.Right);
     Check(Audio.PlayCounts.Values.Sum() == played + 1, "the sound test plays the next sound");
@@ -370,7 +376,7 @@ Check(!menu.IsAttract && !menu.IsArmed && launches.Count == before, "the first p
     for (var i = 0; i < 12 && menu.CurrentShelf != Shelf.System; i++) Stick(JoystickDirection.Up);
     Press(Buttons.Green);
     Frames(2);
-    for (var i = 0; i < 5; i++) Stick(JoystickDirection.Down);
+    Stick(JoystickDirection.Up); // The rows wrap: up from the first is the last, POWER.
     console.Held = Buttons.Green;
     Frames(30);
     console.Held = Buttons.None;

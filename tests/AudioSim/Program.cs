@@ -72,6 +72,23 @@ var cut = (Read().Length - before) / (double)Sound.Rate;
 Check(cut < 0.7, $"StopAll cuts a {Sfx.Arcade.HighScore.Seconds:0.0}s jingle short ({cut:0.00}s streamed)");
 
 Check(Audio.PlayCount("coin") == 1 && Audio.PlayCount("bounce") == 20, "plays are counted by name");
+
+// The 1982 chip style (the default): every sound renders again through the AY-3-8910 model, at the same length.
+var cleanCoin = Sfx.Coin.Render(SoundStyle.Clean);
+Sound.Style = SoundStyle.Chip;
+var chipCoin = Sfx.Coin.Samples;
+Check(chipCoin.Length == cleanCoin.Length && !chipCoin.SequenceEqual(cleanCoin), "the chip style re-renders a sound at the same length");
+Check(Math.Abs(Ay8910.TonePlayed(1319) - 1316.0) < 0.5 && Math.Abs(Ay8910.TonePlayed(4186) - 4143) < 1,
+    $"pitch comes from the chip's clock divider, so high notes land off true ({Ay8910.TonePlayed(4186):0} Hz for C8)");
+Check(Ay8910.Level(1) == 15 && Ay8910.Level(0.001) == 0 && Enumerable.Range(1, 100).Select(i => Ay8910.Level(i / 100.0)).Distinct().Count() <= 16,
+    "volume only has the chip's 16 steps");
+before = Read().Length;
+Sfx.Play(Sfx.Coin);
+Thread.Sleep(900);
+var chipped = Read()[before..];
+var chipPeak = chipped.Length == 0 ? 0 : chipped.Max(s => Math.Abs((int)s)) / 32767.0;
+Check(chipPeak > 0.1 && chipPeak < 0.3, $"and plays through the mixer at about the same level ({chipPeak:0.00})");
+Sound.Style = SoundStyle.Chip;
 Directory.Delete(dir, true);
 Console.WriteLine(failed == 0 ? "All audio checks passed." : $"{failed} audio check(s) FAILED.");
 return failed == 0 ? 0 : 1;
