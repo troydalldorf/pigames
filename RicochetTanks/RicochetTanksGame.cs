@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using Core;
+using Core.Sounds;
 
 namespace RicochetTanks;
 
@@ -121,15 +122,19 @@ public sealed partial class RicochetTanksGame : IDuoPlayableGameElement, IOwnBut
         foreach (var tank in tanks)
         {
             if (tank.Fire && tank.Shot == null)
+            {
                 tank.Shot = new Shell { Position = tank.Center, Direction = tank.Aim };
+                Sfx.Play(Sfx.HeavyShot, 0.6f);
+            }
             tank.Fire = false;
             if (tank.Shot != null) AdvanceShot(tank, ref broken);
         }
         // Resolve both shots against the same walls and tanks, including simultaneous hits.
         arena.Broken |= broken;
         if (!tanks[0].Hit && !tanks[1].Hit) return;
-        if (!tanks[0].Hit) tanks[0].Score++;
-        if (!tanks[1].Hit) tanks[1].Score++;
+        Sfx.Play(Sfx.BigExplosion, 0.8f);
+        if (!tanks[0].Hit) { tanks[0].Score++; Sfx.Play(Sfx.Score, 0.7f); }
+        if (!tanks[1].Hit) { tanks[1].Score++; Sfx.Play(Sfx.Score, 0.7f); }
         breakLeft = RoundBreak;
     }
 
@@ -196,12 +201,14 @@ public sealed partial class RicochetTanksGame : IDuoPlayableGameElement, IOwnBut
             if (brick != 0 || shot.Bounced)
             {
                 broken |= brick;
+                Sfx.Play(brick != 0 ? Sfx.Break : Sfx.Thud, brick != 0 ? 1 : 0.5f);
                 owner.Shot = null;
                 return;
             }
             bool corner = across == 0 && along == 0;
             shot.Direction = new Point(across != 0 || corner ? -dx : dx, along != 0 || corner ? -dy : dy);
             shot.Bounced = true;
+            Sfx.Play(Sfx.Bounce, 0.9f);
             return;
         }
         shot.Position = new Point(x + dx, y + dy);

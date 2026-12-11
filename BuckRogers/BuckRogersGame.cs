@@ -1,6 +1,7 @@
 using System.Drawing;
 using Core;
 using Core.Scores;
+using Core.Sounds;
 
 public sealed partial class BuckRogersGame : IPlayableGameElement, IHighScoreGame, IOwnButtonLights
 {
@@ -90,6 +91,7 @@ public sealed partial class BuckRogersGame : IPlayableGameElement, IHighScoreGam
         if (remaining != 0) return;
 
         FinalScore += fuel / 5;
+        Sfx.Play(Sfx.LevelUp);
         Enter(stage switch { Stage.Pylons => Stage.Saucers, Stage.Saucers => Stage.MotherShip, _ => Stage.Victory });
     }
 
@@ -151,6 +153,7 @@ public sealed partial class BuckRogersGame : IPlayableGameElement, IHighScoreGam
             {
                 remaining--;
                 FinalScore += 100;
+                Sfx.Play(Sfx.Coin, 0.6f);
                 if (remaining == 0) return;
             }
             else if (gate ? Math.Abs(gap - GateHalfWidth) <= 2 :
@@ -167,6 +170,7 @@ public sealed partial class BuckRogersGame : IPlayableGameElement, IHighScoreGam
         if (!force && shield > 0) return;
         burst = Project(shipX, altitude, 1);
         burstTime = 14;
+        Sfx.Play(Sfx.Hurt);
         if (--lives == 0) Enter(Stage.Lost);
         else shield = 60;
     }
@@ -179,6 +183,7 @@ public sealed partial class BuckRogersGame : IPlayableGameElement, IHighScoreGam
         reload = 6;
         beamTime = 3;
         beamEnd = Project(shipX, altitude, 0.13f);
+        Sfx.PlayVaried(Sfx.Laser, 0.5f);
         if (stage != Stage.MotherShip)
         {
             // Contacts are nearest first. A bolt stops at the first aligned enemy.
@@ -188,6 +193,7 @@ public sealed partial class BuckRogersGame : IPlayableGameElement, IHighScoreGam
             beamEnd = Project(c.X, c.Altitude, Scale(c));
             contacts.RemoveAt(index);
             FinalScore += c.Hopper ? 75 : 200;
+            Sfx.PlayVaried(Sfx.Explosion, 0.6f);
             if (!c.Hopper) remaining--;
         }
         else
@@ -201,7 +207,8 @@ public sealed partial class BuckRogersGame : IPlayableGameElement, IHighScoreGam
             }
             if (engine < 0) return;
             beamEnd = Project(EngineX(engine), EngineAltitude(engine), BossScale);
-            if (--engineArmor[engine] == 0) remaining--;
+            if (--engineArmor[engine] == 0) { remaining--; Sfx.Play(Sfx.BigExplosion, 0.8f); }
+            else Sfx.PlayVaried(Sfx.Clang, 0.6f);
             FinalScore += 75;
         }
         burst = beamEnd;

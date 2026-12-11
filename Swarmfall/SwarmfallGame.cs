@@ -6,6 +6,7 @@ using Core.Effects;
 using Core.Fonts;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 using Swarmfall.Bits;
 
 namespace Swarmfall;
@@ -173,6 +174,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         {
             boss = new Boss(wave, middle: TwoPlayer);
             ShowBanner("HIVE MOTHER", 60);
+            Sfx.Play(Sfx.Warning);
             return;
         }
         boss = null;
@@ -372,6 +374,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         var limit = (ship.Spread > 0 ? 6 : 3) + (ship.HasTwin ? 3 : 0);
         if (shots.Count(s => s.Owner == ship.Id) >= limit) return;
         ship.FireCool = 6;
+        Sfx.PlayVaried(Sfx.Shoot, 0.5f);
         var y = ship.Facing < 0 ? ship.Y - 1 : ship.Y + 3;
         var vy = ShotSpeedFine * ship.Facing;
         var angles = ship.Spread > 0 ? new[] { -0.5f, 0f, 0.5f } : new[] { 0f };
@@ -386,6 +389,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
     private void Nova(Ship ship)
     {
         ship.Nova = 0;
+        Sfx.Play(Sfx.BigExplosion, 0.8f);
         ring = new Ring(ship.CentreX, ship.CentreY, 1.6f, 30) { Color = Color.White, AltColor = NovaBlue };
         ringOwner = ship.Id;
         ringHitSegments.Clear();
@@ -460,6 +464,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         var target = RandomTarget();
         if (target == null) return;
         e.State = EnemyState.Diving;
+        Sfx.PlayVaried(Sfx.Whoosh, 0.35f, 1.3f);
         e.DiveSteps = 0;
         e.DiveDirection = target.Y > e.Y ? 1 : -1;
         e.TargetX = target.X;
@@ -471,6 +476,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         var speed = Math.Min(1.6f, 1.0f + Wave * 0.05f);
         var aim = Math.Clamp((target.CentreX - x) / Math.Max(8, Math.Abs(target.CentreY - y)) * speed, -0.25f, 0.25f);
         shots.Add(new Shot { X = x, Y = y, Vx = aim, Vy = speed * direction, Owner = -1 });
+        Sfx.PlayVaried(Sfx.EnemyShot, 0.3f);
     }
 
     // Divers, returning divers and loose minis.
@@ -525,6 +531,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
             if (since % 5 == 0 && since < 40)
             {
                 var (x, y) = (b.Left + Rand(4, Boss.Width - 4), b.Top + Rand(2, b.Height - 2));
+                Sfx.PlayVaried(Sfx.Explosion, 0.6f);
                 blasts.Add(new Ring(x, y, 0.8f, 6) { Color = Color.White, AltColor = Color.FromArgb(255, 120, 40) });
                 for (var i = 0; i < 14; i++)
                     particles.Add(x, y, Rand(-1.2f, 1.2f), Rand(-1.2f, 1.2f), i % 2 == 0 ? Color.FromArgb(255, 120, 40) : Gold, (int)Rand(10, 22));
@@ -608,14 +615,17 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         {
             case Boss.HitResult.Armour:
                 particles.Add(shot.X, shot.Y, Rand(-0.5f, 0.5f), -shot.Vy * 0.2f, Color.FromArgb(150, 80, 200), 5);
+                Sfx.PlayVaried(Sfx.Clang, 0.4f);
                 break;
             case Boss.HitResult.Segment:
             case Boss.HitResult.Core:
                 particles.Add(shot.X, shot.Y, Rand(-0.6f, 0.6f), -shot.Vy * 0.3f, Color.White, 6);
+                Sfx.PlayVaried(Sfx.Hit, 0.5f);
                 if (result == Boss.HitResult.Core) AddScore(owner, 20, shot.X, shot.Y, Color.White, quiet: true);
                 break;
             case Boss.HitResult.SegmentBroken:
                 particles.Shatter((int)shot.X - 2, (int)shot.Y - 2, 5, 4, Color.FromArgb(120, 220, 140));
+                Sfx.Play(Sfx.SmallExplosion);
                 shake.Start(4);
                 hitStop.Trigger(3);
                 AddScore(owner, 200 * Math.Max(1, Wave / 5), shot.X, shot.Y, Color.White);
@@ -686,6 +696,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
                 break;
         }
         Pop(ship.Id, name, ship.CentreX, ship.CentreY + 6 * ship.Facing, Gold);
+        Sfx.Play(kind == PowerKind.Life ? Sfx.ExtraLife : kind == PowerKind.Patch ? Sfx.Pickup : Sfx.PowerUp);
         for (var i = 0; i < 12; i++)
             particles.Add(ship.CentreX, ship.CentreY, Rand(-1, 1), Rand(-1, 1), i % 2 == 0 ? Gold : Color.White, 12);
     }
@@ -739,6 +750,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
             if (--e.Hp <= 0) Kill(e, s.Owner);
             else
             {
+                Sfx.PlayVaried(Sfx.Clang, 0.4f);
                 e.Flash = 4;
                 for (var i = 0; i < 4; i++) particles.Add(s.X, s.Y, Rand(-0.6f, 0.6f), -s.Vy * 0.3f, Color.White, 6);
             }
@@ -750,6 +762,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
             var c = courier;
             courier = null;
             particles.Shatter((int)c.X, (int)c.Y, 5, 3, Color.White);
+            Sfx.Play(Sfx.Bonus, 0.8f);
             var kind = random.NextDouble() < 0.1 ? PowerKind.Life : (PowerKind)random.Next(4);
             capsules.Add(new Capsule { X = c.X + 2, Y = c.Y + 2, Owner = s.Owner, Kind = kind });
             AddScore(ships[s.Owner], c.Points, c.X + 2, c.Y, Gold);
@@ -770,6 +783,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         {
             s.Dead = true;
             particles.Add(s.X, s.Y, Rand(-0.4f, 0.4f), Rand(-0.4f, 0.4f), Color.FromArgb(106, 143, 78), 10);
+            Sfx.PlayVaried(Sfx.Break, 0.4f);
             return;
         }
         foreach (var ship in ships)
@@ -778,7 +792,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
             var hitbox = ship.ShieldSteps > 0 ? (5f, 4f) : (2.6f, 2f);
             if (Math.Abs(s.X - ship.CentreX) >= hitbox.Item1 || Math.Abs(s.Y - ship.CentreY) >= hitbox.Item2) continue;
             s.Dead = true;
-            if (ship.ShieldSteps > 0) particles.Add(s.X, s.Y, 0, 0, Shield, 6);
+            if (ship.ShieldSteps > 0) { particles.Add(s.X, s.Y, 0, 0, Shield, 6); Sfx.Play(Sfx.Clang, 0.6f); }
             else HitShip(ship);
             return;
         }
@@ -886,6 +900,8 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         var text = ship.Combo > before && ship.Combo >= 3 ? "X" + ship.Combo : "+" + points;
         AddScore(ship, points, e.CentreX, e.Y, ship.Combo >= 3 ? Gold : Color.White, label: text);
         Shatter(e);
+        Sfx.PlayVaried(e.State == EnemyState.Diving ? Sfx.SmallExplosion : Sfx.Pop, 0.7f, 1 + ship.Combo * 0.05f);
+        if (ship.Combo >= 3 && ship.Combo > before) Sfx.Play(Sfx.Combo, 0.7f, 0.8f + ship.Combo * 0.1f);
         if (e.State == EnemyState.Diving) shake.Start(4);
 
         if (e.Kind == EnemyKind.Splitter)
@@ -907,6 +923,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         ship.Out = false;
         ship.ReviveKills = 0;
         ship.DeadSteps = 1;
+        Sfx.Play(Sfx.PowerUp);
         Pop(ship.Id, "REVIVED", 32, ship.CentreY + 6 * ship.Facing, Gold);
     }
 
@@ -931,6 +948,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
     {
         if (!ship.Alive || (!force && (ship.Invulnerable > 0 || ship.ShieldSteps > 0))) return;
         ship.HitThisWave = true;
+        Sfx.Play(Sfx.Die);
         ship.Combo = 0;
         ship.ComboSteps = 0;
         ship.Spread = ship.Pierce = ship.Twin = 0;
@@ -962,6 +980,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
 
     private void WaveCleared()
     {
+        Sfx.Play(Sfx.Clear);
         foreach (var ship in TwoPlayer && mode == SwarmfallMode.Coop ? new[] { ships[0] } : ships)
         {
             if (mode == SwarmfallMode.Versus) break;

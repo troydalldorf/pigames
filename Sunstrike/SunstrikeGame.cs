@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Core;
 using Core.Display;
 using Core.Scores;
+using Core.Sounds;
 using Sunstrike.Bits;
 
 namespace Sunstrike;
@@ -27,7 +28,7 @@ public sealed class SunstrikeGame : IPlayableGameElement, IHighScoreGame, IOwnBu
     private readonly List<FlightEvent> events = new();
     private readonly View view;
     private double lastMs = double.NaN, accumulatedMs;
-    private int endIn = -1;
+    private int endIn = -1, gunSoundAt = -100, lockSoundAt = -100;
 
     // Input, latched between frames and used on the next tick.
     private int dx, dy;
@@ -103,9 +104,37 @@ public sealed class SunstrikeGame : IPlayableGameElement, IHighScoreGame, IOwnBu
         missileTap = rollTap = false;
         if (!Flight.Over) Flight.Step(input, events);
         else Flight.Tick++;
+        foreach (var e in events) PlaySound(e);
         view.Tick(Flight, events);
         if (Flight.Over && endIn < 0) endIn = Flight.Stage == Stage.Lost ? EndTicks : 120;
         if (endIn > 0 && --endIn == 0 && State == GameOverState.None) State = GameOverState.EndOfGame;
+    }
+
+    private void PlaySound(FlightEvent e)
+    {
+        var tick = Flight.Tick;
+        switch (e.Kind)
+        {
+            case Ev.Gun when tick - gunSoundAt >= 6: gunSoundAt = tick; Sfx.PlayVaried(Sfx.Shoot, 0.4f); break;
+            case Ev.PlayerMissile: Sfx.Play(Sfx.Launch, 0.6f); break;
+            case Ev.Locked when tick - lockSoundAt >= 20: lockSoundAt = tick; Sfx.Play(Sfx.Tick, 0.8f, 1.4f); break;
+            case Ev.Kill: Sfx.PlayVaried(Sfx.Explosion, 0.6f); break;
+            case Ev.BoatKill: Sfx.PlayVaried(Sfx.SmallExplosion, 0.8f); break;
+            case Ev.Damage: Sfx.PlayVaried(Sfx.Hit, 0.4f); break;
+            case Ev.ShotDown: Sfx.Play(Sfx.Pop, 0.6f); break;
+            case Ev.BossBlast: Sfx.PlayVaried(Sfx.SmallExplosion, 0.6f); break;
+            case Ev.BossDown: Sfx.Play(Sfx.BigExplosion); break;
+            case Ev.BossEscaped: Sfx.Play(Sfx.PowerDown); break;
+            case Ev.PlayerHit: Sfx.Play(Sfx.Die); break;
+            case Ev.Respawn: Sfx.Play(Sfx.Spawn, 0.7f); break;
+            case Ev.EnemyMissile: Sfx.Play(Sfx.Warning, 0.6f); break;
+            case Ev.Flak: Sfx.Play(Sfx.EnemyShot, 0.5f); break;
+            case Ev.Refuel: Sfx.Play(Sfx.Pickup); break;
+            case Ev.Roll: Sfx.Play(Sfx.Whoosh, 0.7f); break;
+            case Ev.Touchdown: Sfx.Play(Sfx.BigClear); break;
+            case Ev.WaveOff: Sfx.Play(Sfx.Error); break;
+            case Ev.HookSpark when tick % 9 == 0: Sfx.Play(Sfx.Scrape, 0.8f); break;
+        }
     }
 
     public void Draw(IDisplay display) => view.Draw(display, Flight);

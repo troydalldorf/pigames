@@ -3,6 +3,7 @@ using System.Drawing;
 using Core;
 using Core.Display;
 using Core.Effects;
+using Core.Sounds;
 
 namespace Blindside;
 
@@ -223,6 +224,7 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
             Life = 16, Forks = 3, Roughness = 0.3f, GlowColor = Color.FromArgb(120, 150, 255),
         };
         StormLight = 0.9;
+        Sfx.Play(BlindsideSounds.Thunder, 0.8f);
         foreach (var p in Players) p.Shake = Math.Max(p.Shake, 0.2);
     }
 
@@ -274,6 +276,7 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
             if (!pad.Ready || p.Gadget != Gadget.None || Distance(p.X, p.Y, pad.X, pad.Y) > 0.55) continue;
             p.Gadget = pad.Kind;
             p.NewGadget = 2;
+            Sfx.Play(Sfx.Pickup);
             pad.Wait = 12;
             Burst(pad.X, pad.Y, 0.35, GadgetColor(pad.Kind), 14, 1.2);
         }
@@ -296,6 +299,7 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
         if (torch)
         {
             p.TorchOn = !p.TorchOn;
+            Sfx.Play(Sfx.Click);
             Burst(p.X + Math.Cos(p.Angle) * 0.3, p.Y + Math.Sin(p.Angle) * 0.3, 0.5, Color.FromArgb(255, 236, 150), 4, 0.4);
         }
         if (gadget && p.Gadget != Gadget.None) UseGadget(p);
@@ -318,6 +322,7 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
     {
         p.Cooldown = Reload;
         p.Flash = 0.12;
+        Sfx.PlayVaried(BlindsideSounds.Tag, 0.7f);
         var other = Other(p);
         var color = PlayerColor(p.Index);
 
@@ -357,6 +362,7 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
         if (hitDecoy != null)
         {
             Decoys.Remove(hitDecoy);
+            Sfx.Play(Sfx.Break, 0.8f);
             Burst(hitDecoy.X, hitDecoy.Y, 0.45, Color.FromArgb(150, 150, 170), 18, 1.4);
             return;
         }
@@ -364,6 +370,8 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
         // Tagged.
         var victim = hitPlayer!;
         victim.Dead = true;
+        Sfx.Play(Sfx.Explosion, 0.8f);
+        Sfx.Play(Sfx.Score, 0.6f);
         victim.RespawnIn = RespawnDelay;
         victim.TorchOn = true;
         victim.Gadget = Gadget.None;
@@ -407,9 +415,11 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
             case Gadget.Sonar:
                 p.SonarSees = 3;
                 p.SonarRing = 0.6;
+                Sfx.Play(BlindsideSounds.Sonar);
                 other.Warned = 1.5;
                 break;
             case Gadget.Flare:
+                Sfx.Play(Sfx.Launch, 0.7f);
                 Flares.Add(new Flare
                 {
                     X = p.X + Math.Cos(p.Angle) * 0.3, Y = p.Y + Math.Sin(p.Angle) * 0.3,
@@ -417,10 +427,12 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
                 });
                 break;
             case Gadget.Decoy:
+                Sfx.Play(Sfx.Spawn, 0.7f);
                 Decoys.Add(new Decoy { X = p.X, Y = p.Y, Angle = p.Angle, Life = 8, Owner = p.Index });
                 break;
             case Gadget.Static:
                 p.Charge = StaticTime;
+                Sfx.Play(Sfx.Zap, 0.8f);
                 p.Shake = Math.Max(p.Shake, 0.12);
                 Burst(p.X, p.Y, 0.5, GadgetColor(Gadget.Static), 12, 1.6);
                 break;
@@ -452,6 +464,7 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
             if (zap && !p.Zapping)
             {
                 o.Shake = Math.Max(o.Shake, 0.15);
+                Sfx.Play(Sfx.Zap, 0.7f, 1.2f);
                 o.Warned = Math.Max(o.Warned, 1);
                 Burst(o.X, o.Y, 0.5, GadgetColor(Gadget.Static), 10, 1.2);
             }
@@ -478,6 +491,7 @@ public sealed class BlindsideGame : IDuoPlayableGameElement, IOwnButtonLights, I
         p.Place(best.X + 0.5, best.Y + 0.5, Maze.OpenFacing(best.X, best.Y));
         p.Protected = SpawnShield;
         p.Reboot = 0.5;
+        Sfx.Play(Sfx.Teleport, 0.6f);
         // Catch-up: two tags behind, you come back carrying something.
         if (p.Tags + 2 <= other.Tags && p.Gadget == Gadget.None)
         {

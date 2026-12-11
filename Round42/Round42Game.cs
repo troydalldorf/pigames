@@ -3,6 +3,7 @@ using System.Numerics;
 using Core;
 using Core.Effects;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Round42;
 
@@ -110,6 +111,7 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
                 {
                     shots.Add(new Shot(ship - new Vector2(0, 4), new(0, -2.5f), true));
                     reload = 5;
+                    Sfx.PlayVaried(Sfx.Shoot, 0.5f);
                 }
                 MoveShots();
                 if (phase == Phase.Combat && fleet.Count == 0) ClearRound();
@@ -140,6 +142,7 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
     {
         shots.Clear();
         Award(100 + round * 10);
+        Sfx.Play(round == LastRound ? Sfx.BigClear : Sfx.Clear);
         Enter(round == LastRound ? Phase.Won : Phase.Cleared);
     }
 
@@ -151,6 +154,7 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
             nextExtraLife += 7500;
             lives++;
             charges++;
+            Sfx.Play(Sfx.ExtraLife);
         }
     }
 
@@ -159,6 +163,7 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
         if (invulnerable > 0 || lives == 0) return;
         debris.Shatter((int)ship.X - 2, (int)ship.Y - 2, 5, 4, Ice);
         lives--;
+        Sfx.Play(lives == 0 ? Sfx.Die : Sfx.Hurt);
         if (lives == 0)
         {
             Enter(Phase.Lost);
@@ -176,6 +181,7 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
         beamStart = ship;
         beamEnd = target.Pos;
         beamTime = 8;
+        Sfx.Play(Sfx.Zap);
         Damage(target, IsBoss ? 5 : target.Hp);
     }
 
@@ -226,7 +232,8 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
     {
         alien.Flash = 4;
         alien.Hp -= amount;
-        if (alien.Hp > 0) return;
+        if (alien.Hp > 0) { Sfx.PlayVaried(Sfx.Hit, 0.5f); return; }
+        Sfx.PlayVaried(IsBoss ? Sfx.BigExplosion : Sfx.Pop, 0.7f);
         debris.Shatter((int)alien.Pos.X - 2, (int)alien.Pos.Y - 2,
             IsBoss ? 9 : 5, IsBoss ? 6 : 4, AlienColor(alien));
         if (gunner == alien) gunner = null;

@@ -1,4 +1,5 @@
 using System.Numerics;
+using Core.Sounds;
 
 namespace Round42;
 
@@ -100,6 +101,7 @@ public sealed partial class Round42Game
             var aim = ship - gunner.Pos;
             if (aim.LengthSquared() < 1) aim = Vector2.UnitY;
             shots.Add(new Shot(gunner.Pos, Vector2.Normalize(aim) * (0.68f + round * 0.011f)));
+            Sfx.PlayVaried(Sfx.EnemyShot, 0.35f);
             gunner = null;
         }
     }
@@ -122,6 +124,7 @@ public sealed partial class Round42Game
         int interval = enraged ? 24 : 35;
         if (age % interval != 0) return;
         int width = round == LastRound ? 2 : 1;
+        Sfx.PlayVaried(Sfx.HeavyShot, 0.4f);
         for (int lane = -width; lane <= width; lane++)
         {
             float drift = round == 27 ? 0.45f * MathF.Sin(orbit) : 0;
@@ -162,6 +165,7 @@ public sealed partial class Round42Game
             if (Math.Abs(ship.X - gate.Center) <= gate.HalfWidth - 2)
             {
                 Award(gate.Exit ? 300 : 65);
+                Sfx.Play(Sfx.Coin, 0.5f);
                 if (gate.Exit) ClearRound();
             }
             else

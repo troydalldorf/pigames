@@ -4,6 +4,7 @@ using Core;
 using Core.Display;
 using Core.Display.Fonts;
 using Core.Effects;
+using Core.Sounds;
 using Core.Fonts;
 
 namespace Asteroids;
@@ -16,6 +17,8 @@ public class AsteroidsGame : IDuoPlayableGameElement
     private readonly List<Bullet> bullets;
     private readonly IFont scoreFont;
     private readonly List<PixelBomb> pixelBombs = new();
+    private int fireSoundCooldown;
+    private int thrustSoundCooldown;
     private const int DisplayWidth = 64;
     private const int DisplayHeight = 64;
     private const int MaxBullets = 250;
@@ -86,7 +89,11 @@ public class AsteroidsGame : IDuoPlayableGameElement
         if (stick.IsLeft()) ship.RotationSpeed = -ShipRotationSpeed;
         if (stick.IsRight()) ship.RotationSpeed = ShipRotationSpeed;
 
-        if (stick.IsUp() || buttons.IsBluePushed()) ship.Thrusting = true;
+        if (stick.IsUp() || buttons.IsBluePushed())
+        {
+            ship.Thrusting = true;
+            if (thrustSoundCooldown <= 0) { Sfx.Play(Sfx.Thrust, 0.5f); thrustSoundCooldown = 4; }
+        }
 
         // Fire bullet
         if (buttons.IsGreenPushed() && bullets.Count < MaxBullets)
@@ -96,11 +103,14 @@ public class AsteroidsGame : IDuoPlayableGameElement
                 new PointF(ship.Location.X, ship.Location.Y),
                 new PointF((float)Math.Cos(radians) * BulletSpeed, (float)Math.Sin(radians) * BulletSpeed),
                 BulletLife, ship));
+            if (fireSoundCooldown <= 0) { Sfx.PlayVaried(Sfx.Shoot, 0.6f); fireSoundCooldown = 3; }
         }
     }
 
     public void Update()
     {
+        if (fireSoundCooldown > 0) fireSoundCooldown--;
+        if (thrustSoundCooldown > 0) thrustSoundCooldown--;
         p1Ship.Update();
         p2Ship.Update();
 
@@ -125,6 +135,7 @@ public class AsteroidsGame : IDuoPlayableGameElement
                 {
                     asteroids.AddRange(asteroids[j].SpawnSmallerAsteroids());
                 }
+                if (asteroid.Size > 2) Sfx.PlayVaried(Sfx.Explosion, 0.6f); else Sfx.PlayVaried(Sfx.SmallExplosion, 0.7f);
                 bullets[i].Owner.AddScore(asteroids[j].Size);
                 bullets.RemoveAt(i);
                 asteroids.RemoveAt(j);
@@ -140,6 +151,7 @@ public class AsteroidsGame : IDuoPlayableGameElement
             // Check for ship-asteroid collisions
             if (!p1Ship.IsImmune && p1Ship.IsCollidingWith(asteroids[i]))
             {
+                Sfx.Play(Sfx.Die);
                 SpawnP1Ship(p1Ship.Lives-1);
                 pixelBombs.Add(new PixelBomb((int)p1Ship.Location.X, (int)p1Ship.Location.Y, 20, p1Ship.Color, 3));
                 break;
@@ -147,6 +159,7 @@ public class AsteroidsGame : IDuoPlayableGameElement
             // Check for ship-asteroid collisions
             if (!p2Ship.IsImmune && p2Ship.IsCollidingWith(asteroids[i]))
             {
+                Sfx.Play(Sfx.Die);
                 SpawnP2Ship(p1Ship.Lives-1);
                 pixelBombs.Add(new PixelBomb((int)p2Ship.Location.X, (int)p2Ship.Location.Y, 20, p2Ship.Color, 3));
                 break;
@@ -178,6 +191,7 @@ public class AsteroidsGame : IDuoPlayableGameElement
         // Check if all asteroids have been destroyed and spawn a new wave
         if (asteroids.Count == 0)
         {
+            Sfx.Play(Sfx.Clear);
             InitializeAsteroids();
         }
     }
