@@ -132,6 +132,42 @@ public static class Icons
             g.R(hx - 6, 6, 4, 1, "#46a05a"); g.S(hx - 6, 5, F(t * 2) % 2 == 0 ? "#ff5a4a" : "#782824");
             g.R(hx - 2, 8, 6, 1, "#82879a");
         },
+        ["Counterfire"] = (g, t) =>
+        {
+            // Two skylines face each other. An amber strike falls on the green city, a green
+            // interceptor climbs to meet it, and the burst blooms, flashes and fades.
+            for (var y = 0; y < 24; y++) g.R(0, y, 24, 1, y < 12 ? (y < 3 ? "#2a1606" : "#000000") : (y > 20 ? "#0c2b22" : "#000000"));
+            int[] hs = { 2, 3, 2, 1, 3, 2 };
+            for (var i = 0; i < 6; i++)
+            {
+                var x = 1 + i * 4;
+                for (var k = 0; k < hs[i]; k++) { g.R(x, 22 - k, 3, 1, k == hs[i] - 1 ? "#a8ffbe" : "#1f8a3c"); g.R(x, 1 + k, 3, 1, k == hs[i] - 1 ? "#ffe0a0" : "#8a5a10"); }
+            }
+            g.R(0, 23, 24, 1, "#0b3417"); g.R(0, 0, 24, 1, "#3f2700");
+            for (var x = 0; x < 24; x += 4) { g.S(x, 11, "#2c3226"); g.S(x + 1, 12, "#2c3226"); }
+            var k2 = t * 0.6 % 1;
+            if (k2 < 0.6)
+            {
+                var p = k2 / 0.6;
+                double sx = 17 - p * 6, sy = 4 + p * 12;
+                g.L(17, 4, sx, sy, "#7a4a14");
+                g.S(sx, sy, "#ffffff");
+                if (p > 0.55)
+                {
+                    var q = (p - 0.55) / 0.45;
+                    g.L(6, 19, 6 + (sx - 6) * q, 19 + (sy + 1.5 - 19) * q, "#2fbf5a");
+                    g.S(6 + (sx - 6) * q, 19 + (sy + 1.5 - 19) * q, "#c8ffd6");
+                }
+            }
+            else
+            {
+                var q = (k2 - 0.6) / 0.4;
+                var r = 1 + q * 5;
+                g.C(11, 16, r, q < 0.12 ? "#ffffff" : q < 0.5 ? "#ffb030" : "#a02a14");
+                if (q < 0.6) g.C(11, 16, r * 0.45, "#ffe9a0");
+                g.O(11, 16, (int)Round(r + q * 3), "#3a6a48");
+            }
+        },
         ["Pacific Wings"] = (g, t) =>
         {
             g.R(0, 0, 24, 24, "#0b3157");

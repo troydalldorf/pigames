@@ -15,6 +15,7 @@ using ConnectFour;
 using DragonEgg;
 using Core;
 using Core.Fonts;
+using Counterfire;
 using Fingerboard;
 using FireBrigade;
 using FlappyBird;
@@ -122,6 +123,7 @@ public static class Catalog
         Game("Geometry Wars", Shelf.Shooters, M("1P", () => new GeometryWarsGame())),
         Game("Pacific Wings", Shelf.Shooters, M("1P", () => new PacificWingsGame(fonts))),
         Game("Sunstrike", Shelf.Shooters, M("1P", () => new SunstrikeGame())),
+        Game("Counterfire", Shelf.Shooters, M("1P", () => new CounterfireGame()), M("CPU", () => new CounterfireGame(CounterfireMode.Cpu)), M("2P", () => new CounterfireGame(CounterfireMode.Versus))),
         Game("Buck Rogers", Shelf.Shooters, M("1P", () => new BuckRogersGame())),
         Game("Round 42", Shelf.Shooters, M("1P", () => new Round42Game())),
         Game("Blindside", Shelf.Shooters, M("2P", () => new BlindsideGame())),
