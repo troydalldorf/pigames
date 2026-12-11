@@ -15,12 +15,16 @@ namespace All;
 /// again starts it (Red backs out). Starting zooms the icon up to fill the panel and dissolves it;
 /// coming back plays the zoom in reverse. After a long idle the menu tours the games on its own.
 /// All motion runs off a clock, so it plays the same however long a frame takes.
+/// When a new build is staged (see <see cref="StagedUpdates"/>) the menu offers it: Green installs
+/// it and restarts the arcade, Red puts it off until the next game ends. Left untouched for ten
+/// minutes, with nobody at the cabinet, the menu installs it by itself.
 /// </summary>
 public class Menu : IPlayableGameElement, IOwnButtonLights
 {
     // Seconds.
     public const double LaunchZoom = 0.35, LaunchHold = 0.9, LaunchEnd = 1.4, ReturnTime = 0.3;
     public const double AttractAfter = 45, AttractStep = 2.4;
+    public const double InstallDelay = 0.8, AutoInstallAfter = 600, FailedShown = 4;
     private const double RepeatDelay = 0.35, RepeatInterval = 0.12;
     // Green must read pressed this many frames in a row, so one glitched read can't start a game.
     private const int GreenConfirmReads = 2;
@@ -30,13 +34,15 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
     private static readonly Color TileGround = Color.FromArgb(8, 7, 13);
     private static readonly Color ChipIdle = Color.FromArgb(61, 58, 74), ChipIdleText = Color.FromArgb(138, 134, 160);
 
-    private enum Phase { Browse, Armed, Launching, Returning }
+    private enum Phase { Browse, Armed, Launching, Returning, Offer, Installing }
+    private static readonly Color Yes = Color.FromArgb(70, 220, 110), Later = Color.FromArgb(235, 80, 80);
 
     private readonly List<GameEntry>[] shelves;
     private readonly int[] cursor;
     private readonly Action<GameEntry, GameMode> launch;
     private readonly Func<double> clock;
     private readonly MenuMemory memory;
+    private readonly IUpdateSource? updates;
     private readonly PixelCanvas frame = new(64, 64);
     private readonly PixelCanvas icon = new(24, 24);
     private readonly List<Spark> sparks = new();
@@ -60,20 +66,30 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
     private bool greenArmed; // Set once Green has been seen released, so a held Green never launches.
     private bool redDown = true;
     private (bool Red, bool Green)? lights;
+    private PendingUpdate? offer;
+    private string? putOff; // The update Red put off; it's offered again once a game has been played.
+    private bool installTried;
+    private double failedUntil = double.MinValue;
 
-    public Menu(GameRunner runner, IFontFactory fontFactory)
-        : this(Catalog.Build(fontFactory),
-            (game, mode) => runner.Run(mode.Create, mode.DisplayInterval, name: $"{game.Name} {mode.Label}",
-                play: mode.Play, title: game.Name),
-            StopwatchClock(), new MenuMemory(MenuMemory.DefaultPath))
+    public Menu(GameRunner runner, IFontFactory fontFactory) : this(runner, Catalog.Build(fontFactory))
     {
     }
 
-    public Menu(IReadOnlyList<GameEntry> games, Action<GameEntry, GameMode> launch, Func<double> clock, MenuMemory memory)
+    private Menu(GameRunner runner, IReadOnlyList<GameEntry> games)
+        : this(games,
+            (game, mode) => runner.Run(mode.Create, mode.DisplayInterval, name: $"{game.Name} {mode.Label}",
+                play: mode.Play, title: game.Name),
+            StopwatchClock(), new MenuMemory(MenuMemory.DefaultPath), new StagedUpdates(games.Select(g => g.Name).ToList()))
+    {
+    }
+
+    public Menu(IReadOnlyList<GameEntry> games, Action<GameEntry, GameMode> launch, Func<double> clock, MenuMemory memory,
+        IUpdateSource? updates = null)
     {
         this.launch = launch;
         this.clock = clock;
         this.memory = memory;
+        this.updates = updates;
         shelves = Catalog.Shelves.Select(s => games.Where(g => g.Shelf == s.Id).ToList()).ToArray();
         cursor = new int[shelves.Length];
         RebuildRecent(games);
@@ -96,6 +112,9 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
     public bool IsArmed => phase == Phase.Armed;
     public bool IsBusy => phase is Phase.Launching or Phase.Returning;
     public bool IsAttract => attract;
+    public bool IsOffering => phase == Phase.Offer;
+    public bool IsInstalling => phase == Phase.Installing;
+    public bool ShowsUpdateFailed => clock() < failedUntil;
     public IReadOnlyList<GameEntry> ShelfGames(Shelf s) => shelves[(int)s];
     public PixelCanvas Frame => frame;
 
@@ -122,6 +141,12 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
             Light(console, false, false);
             return;
         }
+        if (phase == Phase.Installing)
+        {
+            Light(console, false, false);
+            if (!installTried && now - phaseStart >= InstallDelay) Install(now);
+            return;
+        }
 
         var buttons = console.ReadButtons();
         if (buttons.IsGreenPushed())
@@ -140,7 +165,8 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
         if (red && !redDown && Woke(now)) Red();
         redDown = red;
 
-        if (phase == Phase.Browse) Light(console, red: false, green: !attract || (int)(now * 2) % 2 == 0);
+        if (phase == Phase.Offer) Light(console, red: true, green: (int)(now * 3) % 3 != 0);
+        else if (phase == Phase.Browse) Light(console, red: false, green: !attract || (int)(now * 2) % 2 == 0);
         else Light(console, red: phase == Phase.Armed, green: phase == Phase.Armed);
     }
 
@@ -170,6 +196,11 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
             return;
         }
         if (stickNeedsRelease) return;
+        if (phase == Phase.Offer)
+        {
+            lastInput = now; // Only the buttons answer the prompt, but someone's there.
+            return;
+        }
 
         if (direction != heldDirection)
         {
@@ -214,6 +245,12 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
 
     private void Green(double now)
     {
+        if (phase == Phase.Offer)
+        {
+            phase = Phase.Installing;
+            phaseStart = now;
+            return;
+        }
         var g = Selected;
         if (phase == Phase.Browse && g.Modes.Count > 1)
         {
@@ -230,6 +267,23 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
     private void Red()
     {
         if (phase == Phase.Armed) phase = Phase.Browse;
+        if (phase == Phase.Offer)
+        {
+            putOff = offer?.Id;
+            phase = Phase.Browse;
+        }
+    }
+
+    private void Install(double now)
+    {
+        installTried = true;
+        if (offer != null && updates != null && updates.Install(offer)) return; // On the cabinet, the arcade restarts.
+        // It didn't take: say so, and don't offer this one again until it's staged afresh.
+        putOff = offer?.Id;
+        failedUntil = now + FailedShown;
+        phase = Phase.Browse;
+        installTried = false;
+        lastInput = now;
     }
 
     private void Move(int d)
@@ -271,6 +325,7 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
         heldDirection = JoystickDirection.None;
         stickNeedsRelease = true;
         lights = null; // The game set the lights its own way.
+        putOff = null; // A game's over, so ask again about an update that was put off.
     }
 
     private void Light(IPlayerConsole console, bool red, bool green)
@@ -315,6 +370,28 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
             carX = 0.1;
         }
 
+        var pending = updates?.Pending(now);
+        if (phase == Phase.Offer && pending?.Id != offer?.Id) phase = Phase.Browse; // Withdrawn or replaced.
+        if (pending != null && phase is Phase.Browse or Phase.Offer)
+        {
+            if (now - lastInput >= AutoInstallAfter)
+            {
+                offer = pending;
+                attract = false;
+                phase = Phase.Installing;
+                phaseStart = now;
+            }
+            else if (phase == Phase.Browse && pending.Id != putOff)
+            {
+                offer = pending;
+                attract = false;
+                phase = Phase.Offer;
+                phaseStart = now;
+                greenArmed = false; // A Green already on its way down to start a game doesn't install.
+                greenReads = 0;
+            }
+        }
+
         if (phase == Phase.Browse && !attract && now - lastInput >= AttractAfter)
         {
             attract = true;
@@ -349,6 +426,12 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
                 break;
             case Phase.Returning:
                 DrawZoom(1 - Math.Min(1, (t - phaseStart) / ReturnTime), t);
+                break;
+            case Phase.Offer:
+                DrawOffer(t);
+                break;
+            case Phase.Installing:
+                DrawInstalling(t - phaseStart);
                 break;
         }
         frame.CopyTo(display);
@@ -385,7 +468,11 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
             BigFont.Draw(frame, 2 - o + w + 24, ny, Color.White, name);
         }
 
-        if (attract)
+        if (t < failedUntil)
+        {
+            if ((int)(t * 3) % 3 != 0) TinyFont.Draw(frame, (64 - TinyFont.Width("UPDATE FAILED")) / 2, ChipY + 1, Later, "UPDATE FAILED");
+        }
+        else if (attract)
         {
             if ((int)(t * 2) % 2 == 1) TinyFont.Draw(frame, 11, ChipY + 1, col, "PRESS GREEN");
         }
@@ -482,6 +569,75 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
         if (phase == Phase.Returning) game = Selected;
         Icons.Draw(icon, game.Name, t, Info.Colour);
         frame.Blit(icon, (int)Math.Round(32 - n / 2), (int)Math.Round(cy - n / 2), s, 0.85f);
+    }
+
+    /// <summary>The update prompt: what's new in a box over the shelf's backdrop, and the two buttons.</summary>
+    private void DrawOffer(double t)
+    {
+        var col = Info.Colour;
+        var u = offer!;
+        Backdrops.Draw(frame, Info.Id, t);
+        frame.ResetState();
+        frame.R(0, 0, 64, BarHeight, PixelCanvas.Scale(col, 0.18f));
+        TinyFont.Draw(frame, 2, 1, col, "UPDATE");
+
+        frame.B(3, 10, 58, 40, col);
+        frame.R(4, 11, 56, 38, TileGround);
+        var n = u.NewGames.Count;
+        int y;
+        if (n > 0)
+        {
+            Centre(BigFont.Width, BigFont.Draw, 14, Color.White, $"{n} NEW");
+            Centre(BigFont.Width, BigFont.Draw, 23, Color.White, n == 1 ? "GAME" : "GAMES");
+            // The new games' names, scrolling if they don't fit the box.
+            var names = string.Join("  ", u.NewGames.Select(g => g.ToUpperInvariant()));
+            var w = TinyFont.Width(names);
+            frame.Clip = new Rectangle(5, 32, 54, 6);
+            if (w <= 54) TinyFont.Draw(frame, (64 - w) / 2, 33, col, names);
+            else
+            {
+                var o = (int)(t * 14 % (w + 16));
+                TinyFont.Draw(frame, 5 - o, 33, col, names);
+                TinyFont.Draw(frame, 5 - o + w + 16, 33, col, names);
+            }
+            frame.ResetState();
+            y = 41;
+        }
+        else
+        {
+            Centre(BigFont.Width, BigFont.Draw, 16, Color.White, "UPDATE");
+            var what = u.Changes switch { 1 => "1 CHANGE", > 1 => $"{u.Changes} CHANGES", _ => "NEW VERSION" };
+            Centre(w => TinyFont.Width(w), (d, x, yy, c, s) => TinyFont.Draw(d, x, yy, c, s), 27, col, what);
+            y = 36;
+        }
+        if (u.GoneGames.Count > 0)
+        {
+            var gone = u.GoneGames.Count == 1 ? "1 GAME GONE" : $"{u.GoneGames.Count} GAMES GONE";
+            Centre(w => TinyFont.Width(w), (d, x, yy, c, s) => TinyFont.Draw(d, x, yy, c, s), y, Later, gone);
+        }
+
+        // GREEN: YES  RED: LATER, as chips in the buttons' colours; YES pulses.
+        const int yesW = 15, laterW = 23, gap = 4;
+        var cx = (64 - yesW - gap - laterW) / 2;
+        frame.Dim = 0.55f + 0.45f * (float)(0.5 + 0.5 * Math.Sin(t * 5));
+        frame.B(cx, ChipY, yesW, 7, Yes);
+        TinyFont.Draw(frame, cx + 2, ChipY + 1, Yes, "YES");
+        frame.Dim = 1;
+        frame.B(cx + yesW + gap, ChipY, laterW, 7, PixelCanvas.Scale(Later, 0.7f));
+        TinyFont.Draw(frame, cx + yesW + gap + 2, ChipY + 1, PixelCanvas.Scale(Later, 0.8f), "LATER");
+    }
+
+    private void Centre(Func<string, int> width, Action<IDisplay, int, int, Color, string> draw, int y, Color c, string text) =>
+        draw(frame, (64 - width(text)) / 2, y, c, text);
+
+    private void DrawInstalling(double p)
+    {
+        var col = Info.Colour;
+        BigFont.Draw(frame, (64 - BigFont.Width("UPDATING")) / 2, 22, Color.White, "UPDATING");
+        // A row of dots filling in, then "BACK SOON" while the arcade restarts.
+        for (var i = 0; i < 8; i++)
+            frame.R(13 + i * 5, 33, 3, 3, i < p / InstallDelay * 8 ? col : PixelCanvas.Scale(col, 0.2f));
+        if (p >= InstallDelay) TinyFont.Draw(frame, (64 - TinyFont.Width("BACK SOON")) / 2, 41, PixelCanvas.Scale(col, 0.8f), "BACK SOON");
     }
 
     public GameOverState State => GameOverState.None;

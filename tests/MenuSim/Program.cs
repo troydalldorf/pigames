@@ -225,6 +225,118 @@ Press(Buttons.Green);
 Frames(30);
 Check(!menu.IsAttract && !menu.IsArmed && launches.Count == before, "the first press only wakes it");
 
+// ---- Updates: the prompt.
+{
+    var updates = new FakeUpdates();
+    menu = new Menu(catalog, (g, m) => { launches.Add($"{g.Name} {m.Label}"); now += 5; }, () => now, new MenuMemory(temp), updates);
+    Frames(10);
+    Check(!menu.IsOffering, "with no update staged there's no prompt");
+
+    var two = new PendingUpdate("b1", "abc1234", 7, new[] { "Sunstrike", "Tinmarch Deluxe" }, Array.Empty<string>());
+    console.Held = Buttons.Green; // Someone mid-press to start a game when the update arrives.
+    updates.Waiting = two;
+    Frames(6);
+    Check(menu.IsOffering && updates.Installed.Count == 0, "an update staged while Green is held prompts, but the held Green doesn't install it");
+    console.Held = Buttons.None;
+    Frames(2);
+    Check(console.Red && console.Green, "the prompt lights Red and Green");
+    Snap("8-update-new-games");
+    var at = menu.Selected.Name;
+    Stick(JoystickDirection.Right);
+    Check(menu.IsOffering && menu.Selected.Name == at, "the stick doesn't move the shelf behind the prompt");
+    Press(Buttons.Red);
+    Frames(20);
+    Check(!menu.IsOffering && updates.Installed.Count == 0, "Red puts it off");
+    Stick(JoystickDirection.Right);
+    Check(menu.Selected.Name != at, "and the menu works again");
+
+    Press(Buttons.Green);
+    while (menu.IsArmed) Press(Buttons.Green);
+    Frames(30);
+    Check(launches.Count > 0 && menu.IsOffering, "after a game the put-off update is offered again");
+
+    updates.Waiting = new PendingUpdate("b2", "def5678", 3, Array.Empty<string>(), new[] { "Blitz" });
+    Frames(40);
+    Check(menu.IsOffering, "a newer build replaces the prompt");
+    Snap("9-update-changes");
+    updates.Waiting = null;
+    Frames(40);
+    Check(!menu.IsOffering, "a withdrawn update takes the prompt away");
+
+    updates.Waiting = two;
+    Frames(30);
+    Press(Buttons.Green);
+    Check(menu.IsInstalling && updates.Installed.Count == 0, "Green shows UPDATING before installing");
+    Snap("10-updating");
+    Frames(15);
+    Check(updates.Installed.SequenceEqual(new[] { "b1" }), $"then installs it, once ({string.Join(", ", updates.Installed)})");
+
+    updates.Installed.Clear();
+    updates.Works = false;
+    updates.Waiting = new PendingUpdate("b3", "0000000", 1, Array.Empty<string>(), Array.Empty<string>());
+    menu = new Menu(catalog, (g, m) => { launches.Add($"{g.Name} {m.Label}"); now += 5; }, () => now, new MenuMemory(temp), updates);
+    Frames(5);
+    Press(Buttons.Green);
+    Frames(15);
+    Check(updates.Installed.Count == 1 && !menu.IsOffering && !menu.IsInstalling && menu.ShowsUpdateFailed, "a failed install says so and goes back to the shelves");
+    Frames(80);
+    Check(!menu.IsOffering, "and doesn't nag about the same build");
+
+    updates.Installed.Clear();
+    updates.Works = true;
+    menu = new Menu(catalog, (g, m) => { launches.Add($"{g.Name} {m.Label}"); now += 5; }, () => now, new MenuMemory(temp), updates);
+    Frames(5);
+    Press(Buttons.Red);
+    var steps = 0;
+    while (updates.Installed.Count == 0 && steps++ < 12 * 13 * 60) Frame();
+    Check(updates.Installed.Count == 1 && steps * 0.078 > Menu.AutoInstallAfter - 5, $"left untouched, it installs by itself after {steps * 0.078 / 60:0.0} minutes");
+    menu = MakeMenu(); // No updates, for the checks below.
+    Frames(5);
+}
+
+// ---- Updates: staging and installing for real, in temporary folders.
+{
+    var root = Path.Combine(Path.GetTempPath(), $"menusim-update-{Guid.NewGuid():N}");
+    var stage = Path.Combine(root, "stage");
+    var install = Path.Combine(root, "bin");
+    Directory.CreateDirectory(Path.Combine(stage, "files"));
+    Directory.CreateDirectory(install);
+    File.WriteAllText(Path.Combine(install, "All.dll"), "old all");
+    File.WriteAllText(Path.Combine(install, "Tetris.dll"), "old tetris");
+    File.WriteAllText(Path.Combine(stage, "files", "All.dll"), "new all");
+    File.WriteAllText(Path.Combine(stage, "files", "Sunstrike.dll"), "new game");
+    var restarts = 0;
+    var current = new[] { "Tetris", "Blitz", "Snake" };
+    StagedUpdates Store() => new(current, stage, install, Path.Combine(root, "backup"), () => restarts++);
+
+    var store = Store();
+    Check(store.Pending(0) == null, "no manifest, no update");
+    File.WriteAllText(Path.Combine(stage, StagedUpdates.ManifestName),
+        """{"id":"abc1234-20261211","commit":"abc1234","changes":5,"games":["Tetris","Snake","Sunstrike"]}""");
+    Check(store.Pending(1) == null, "it only looks every couple of seconds");
+    var u = store.Pending(3);
+    Check(u != null && u.NewGames.SequenceEqual(new[] { "Sunstrike" }) && u.GoneGames.SequenceEqual(new[] { "Blitz" }) && u.Changes == 5,
+        $"the manifest gives new and dropped games ({(u == null ? "none" : $"new {string.Join(",", u.NewGames)}, gone {string.Join(",", u.GoneGames)}")})");
+    Check(store.Install(u!) && restarts == 1, "installing restarts the arcade");
+    Check(File.ReadAllText(Path.Combine(install, "All.dll")) == "new all" && File.ReadAllText(Path.Combine(install, "Sunstrike.dll")) == "new game"
+          && File.ReadAllText(Path.Combine(install, "Tetris.dll")) == "old tetris" && !File.Exists(Path.Combine(install, "All.dll.new")),
+        "the new files replace the old, the rest stay");
+    Check(File.ReadAllText(Path.Combine(root, "backup", "All.dll")) == "old all", "the old dlls are backed up");
+    Check(!Directory.Exists(stage) && File.Exists(Path.Combine(install, StagedUpdates.LiveManifestName)), "the staged copy is cleared and the build recorded");
+
+    // The same build staged again (say the clear-out failed) isn't offered.
+    Directory.CreateDirectory(Path.Combine(stage, "files"));
+    File.Copy(Path.Combine(install, StagedUpdates.LiveManifestName), Path.Combine(stage, StagedUpdates.ManifestName));
+    Check(Store().Pending(0) == null, "a build that's already installed isn't offered");
+
+    File.WriteAllText(Path.Combine(stage, StagedUpdates.ManifestName), """{"id":"x","games":["Tetris"]}""");
+    var broken = Store();
+    var bu = broken.Pending(0);
+    Check(bu != null && !broken.Install(bu) && restarts == 1 && File.ReadAllText(Path.Combine(install, "All.dll")) == "new all",
+        "a staged build without All.dll isn't installed");
+    Directory.Delete(root, true);
+}
+
 // Draw cost, the heaviest shelf (Action's stripes) at its busiest.
 {
     while (menu.CurrentShelf != Shelf.Action) Stick(JoystickDirection.Down);
@@ -267,6 +379,19 @@ sealed class FakeConsole : IPlayerConsole
         Red = red;
         Green = green;
         LightWrites++;
+    }
+}
+
+sealed class FakeUpdates : IUpdateSource
+{
+    public PendingUpdate? Waiting;
+    public bool Works = true;
+    public readonly List<string> Installed = new();
+    public PendingUpdate? Pending(double now) => Waiting;
+    public bool Install(PendingUpdate update)
+    {
+        Installed.Add(update.Id);
+        return Works;
     }
 }
 
