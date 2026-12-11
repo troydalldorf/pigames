@@ -1,6 +1,7 @@
 using System.Drawing;
 using Core;
 using Core.Effects;
+using Core.Sounds;
 
 namespace ConnectFour;
 
@@ -62,7 +63,9 @@ public partial class ConnectFourGame : IDuoPlayableGameElement, IOwnButtonLights
     {
         if (direction != 0 && (direction != heldDirection || frame >= nextRepeat))
         {
+            var before = column;
             column = Math.Clamp(column + direction, 0, Board.Columns - 1);
+            if (column != before) Sfx.Play(Sfx.Tick);
             nextRepeat = frame + (direction == heldDirection ? 3 : 8);
             blockedUntil = 0;
         }
@@ -75,6 +78,7 @@ public partial class ConnectFourGame : IDuoPlayableGameElement, IOwnButtonLights
         if (row < 0)
         {
             blockedUntil = frame + 15;
+            Sfx.Play(Sfx.Error);
             return;
         }
         lastDrop = new Point(column, row);
@@ -82,6 +86,7 @@ public partial class ConnectFourGame : IDuoPlayableGameElement, IOwnButtonLights
         speed = 0;
         phase = Phase.Drop;
         phaseFrame = 0;
+        Sfx.Play(ConnectFourSounds.Drop, pitch: 1 - 0.04f * row);
     }
 
     public void Update()
@@ -108,6 +113,7 @@ public partial class ConnectFourGame : IDuoPlayableGameElement, IOwnButtonLights
                     int x = BoardLeft + column * CellSize + 3;
                     sparks.Add(x - 2, floor + 5, -0.8f, -0.9f, Ink(turn), 6);
                     sparks.Add(x + 3, floor + 5, 0.8f, -0.9f, Ink(turn), 6);
+                    Sfx.Play(ConnectFourSounds.Thunk);
                     phase = Phase.Bounce;
                     phaseFrame = 0;
                 }

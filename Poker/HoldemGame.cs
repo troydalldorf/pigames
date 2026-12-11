@@ -6,6 +6,7 @@ using Core.Display;
 using Core.Effects;
 using Core.Fonts;
 using Core.Inputs;
+using Core.Sounds;
 
 namespace Poker;
 
@@ -226,6 +227,7 @@ public class HoldemGame : IPlayableGameElement, IOwnButtonLights, IClockTimed
         result = "";
         shownPot = 0;
         // Blinds go in.
+        Sfx.Play(Sfx.Coin, 0.6f);
         for (var s = 0; s < 2; s++)
         {
             var seat = s;
@@ -247,6 +249,7 @@ public class HoldemGame : IPlayableGameElement, IOwnButtonLights, IClockTimed
     {
         var card = new TableCard(Table.Hole[seat][index], DeckX, DeckY);
         card.Move(HoleX[index], seat == 0 ? YouY : CpuY);
+        Sfx.PlayVaried(Sfx.Card, seat == 0 ? 1 : 0.8f);
         if (seat == 0) card.FlipAt = step + 5;
         holeViews[seat].Add(card);
     }
@@ -297,7 +300,11 @@ public class HoldemGame : IPlayableGameElement, IOwnButtonLights, IClockTimed
         else if (greenPress) Act(HoldemMove.Call);
         else if (bluePress && CanRaise) Act(HoldemMove.Raise, raiseTo);
         else if (yellowPress && CanRaise) Act(HoldemMove.AllIn);
-        else if (redPress || bluePress || yellowPress) shake.Start(3, 1, sidewaysOnly: true);
+        else if (redPress || bluePress || yellowPress)
+        {
+            shake.Start(3, 1, sidewaysOnly: true);
+            Sfx.Play(Sfx.Error);
+        }
     }
 
     private void AdjustRaise(int dir)
@@ -314,7 +321,12 @@ public class HoldemGame : IPlayableGameElement, IOwnButtonLights, IClockTimed
             _ => min,
         };
         raiseTo = Math.Clamp(raiseTo, min, max);
-        if (raiseTo == was) shake.Start(2, 1, sidewaysOnly: true);
+        if (raiseTo == was)
+        {
+            shake.Start(2, 1, sidewaysOnly: true);
+            Sfx.Play(Sfx.Error, 0.6f);
+        }
+        else Sfx.Play(Sfx.Tick, pitch: raiseTo > was ? 1.1f : 0.9f);
     }
 
     /// <summary>You act (for tests and tools, as if the button were pressed).</summary>
@@ -346,6 +358,9 @@ public class HoldemGame : IPlayableGameElement, IOwnButtonLights, IClockTimed
         var seat = a.Seat;
         var (bx, by) = BetSpot(seat);
         var moved = Table.Bet[seat] - shownBet[seat];
+        if (moved > 0) Sfx.Play(Sfx.Coin, seat == 0 ? 1 : 0.8f, seat == 0 ? 1 : 0.85f);
+        else if (a.Move == HoldemMove.Check) Sfx.Play(Sfx.Click, 0.8f, seat == 0 ? 1 : 0.85f);
+        else if (a.Move == HoldemMove.Fold) Sfx.Play(Sfx.Back, 0.6f, seat == 0 ? 1 : 0.85f);
         if (moved > 0)
             particles.Fling(StackX(seat), StackY(seat), bx, by, Chips.Top(moved), Math.Min(10, 3 + moved / 25),
                 () => shownBet[seat] = Table.Bet[seat], 2);
@@ -370,6 +385,7 @@ public class HoldemGame : IPlayableGameElement, IOwnButtonLights, IClockTimed
         if (a.Move == HoldemMove.AllIn)
         {
             shake.Start(8, 1);
+            Sfx.Play(Sfx.Alarm, 0.7f);
             rings.Add(new Ring(bx, by, 1.1f, 16) { Color = PokerStyle.RedText, AltColor = Color.FromArgb(120, 20, 20) });
         }
         if (a.Move == HoldemMove.Fold)
@@ -405,6 +421,7 @@ public class HoldemGame : IPlayableGameElement, IOwnButtonLights, IClockTimed
             {
                 // All in: both hands go face up before the rest is dealt.
                 foreach (var c in holeViews[1]) c.FlipAt = step;
+                Sfx.Play(Sfx.Click);
                 pops.Add("ALL IN", 32, 17, PokerStyle.RedText, 30);
             }
             if (Table.Street == Street.Showdown)
@@ -423,6 +440,7 @@ public class HoldemGame : IPlayableGameElement, IOwnButtonLights, IClockTimed
                     view.Move(BoardX(index), BoardY);
                     view.FlipAt = step + 5;
                     boardViews.Add(view);
+                    Sfx.PlayVaried(Sfx.Card);
                 });
             }
             Then(Table.RunningOut ? 26 : 14, NextTurn);
@@ -437,7 +455,11 @@ public class HoldemGame : IPlayableGameElement, IOwnButtonLights, IClockTimed
     {
         showdown = true;
         foreach (var c in holeViews[1])
-            if (c.FlipAt < 0) c.FlipAt = step;
+            if (c.FlipAt < 0)
+            {
+                c.FlipAt = step;
+                Sfx.Play(Sfx.Click);
+            }
         Then(14, () =>
         {
             var winner = Table.Winner;
@@ -488,6 +510,9 @@ public class HoldemGame : IPlayableGameElement, IOwnButtonLights, IClockTimed
             particles.Fling(16, 18, StackX(s), StackY(s), Chips.Top(Table.Won[s]), Math.Min(14, 4 + Table.Won[s] / 25), null, 3,
                 PokerStyle.Gold);
         }
+        if (winner == 0) Sfx.Play(folded ? Sfx.Score : Sfx.Bonus);
+        else if (winner == 1) Sfx.Play(Sfx.Miss);
+        else Sfx.Play(Sfx.Click);
         if (winner == 0 && !folded)
         {
             rings.Add(new Ring(32, YouY + 6, 1.3f, 24) { Color = PokerStyle.Gold, AltColor = Color.FromArgb(120, 90, 0) });

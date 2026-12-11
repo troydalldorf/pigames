@@ -5,6 +5,7 @@ using Core.Display;
 using Core.Effects;
 using Core.Fonts;
 using Core.Inputs;
+using Core.Sounds;
 
 namespace TicTacToe;
 
@@ -298,6 +299,7 @@ public class TicTacToeGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTi
                 if (dx != 0)
                 {
                     pick = (pick + dx + 3) % 3;
+                    Sfx.Play(Sfx.Tick);
                     var (cx, cy) = TileCentre(pick);
                     Puff(cx, cy, Color.White, 8, 0.6f);
                 }
@@ -305,6 +307,7 @@ public class TicTacToeGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTi
             if (seat.PendingPlace)
             {
                 seat.PendingPlace = false;
+                Sfx.Play(Sfx.Select);
                 var (cx, cy) = TileCentre(pick);
                 rings.Add(new Ring(cx, cy, 1.3f, 26) { Color = PlayerColors[1], AltColor = PlayerColors[2] });
                 flash.Start(2, Color.FromArgb(30, 30, 40));
@@ -401,6 +404,7 @@ public class TicTacToeGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTi
         {
             seat.BumpUntil = step + 8;
             shake.Start(3, 1, sidewaysOnly: true);
+            Sfx.Play(Sfx.Error);
         }
     }
 
@@ -433,8 +437,10 @@ public class TicTacToeGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTi
             maxX = minX + 2;
             maxY = minY + 2;
         }
+        var (ox, oy) = (seat.X, seat.Y);
         seat.X = Math.Clamp(seat.X + dx, minX, maxX);
         seat.Y = Math.Clamp(seat.Y + dy, minY, maxY);
+        if (ox != seat.X || oy != seat.Y) Sfx.Play(Sfx.Tick);
     }
 
     private int CursorCell(Seat seat) => seat.Y * board.Size + seat.X;
@@ -482,6 +488,7 @@ public class TicTacToeGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTi
             // Fade: the oldest mark goes as the new one is drawn.
             placedAt[move.Vanished] = -1;
             ShatterMark(move.Vanished, move.Player, ColorFx.Dim(PlayerColors[move.Player], 0.7f));
+            Sfx.Play(Sfx.Break, 0.5f);
         }
         landing = new Landing(move, step + DrawSteps, blocked);
         busyUntil = step + DrawSteps + 3;
@@ -496,12 +503,14 @@ public class TicTacToeGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTi
         var color = PlayerColors[player];
         var (cx, cy) = CellCentre(move.Cell);
         InkSparks(move.Cell, player, Ultimate ? 3 : 6);
+        Sfx.Play(TicTacToeSounds.Mark, pitch: player == 2 ? 0.9f : 1.1f);
 
         if (l.Blocked && !board.IsOver) PopAt(player, cx, cy, "BLOCK", Color.White);
         else if (!Ultimate && !board.IsOver && board.WinningCells(player).Count >= 2)
         {
             // Two ways to win next turn: they can only stop one.
             PopAt(player, cx, cy, "FORK", Gold);
+            Sfx.Play(Sfx.Combo);
             shake.Start(4);
         }
 
@@ -509,6 +518,7 @@ public class TicTacToeGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTi
         {
             var (bx, by) = BoardCentre(move.SmallWon);
             smallAt[move.SmallWon] = step;
+            Sfx.Play(Sfx.Match);
             rings.Add(new Ring(bx, by, 1.2f, 13) { Color = color, AltColor = ColorFx.Dim(color, 0.5f) });
             shake.Start(5);
             busyUntil = Math.Max(busyUntil, step + 13);
@@ -611,6 +621,7 @@ public class TicTacToeGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTi
         var winner = roundWinner;
         var color = PlayerColors[winner];
         hitStop.Trigger(4);
+        Sfx.Play(Sfx.Score);
         flash.Start(3, ColorFx.Dim(color, 0.12f));
         shake.Start(8, 1);
         var (mx, my) = StrikeMiddle();
