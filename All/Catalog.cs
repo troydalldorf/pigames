@@ -16,6 +16,7 @@ using DragonEgg;
 using Core;
 using Core.Fonts;
 using Counterfire;
+using Crossdeck;
 using Fingerboard;
 using FireBrigade;
 using FlappyBird;
@@ -205,6 +206,7 @@ public static class Catalog
         Game("Echo", Shelf.Puzzle, M("1P", () => new EchoGame()), M("2P", () => new EchoGame(EchoMode.Chain))),
         Game("Glimpse", Shelf.Puzzle, M("1P", () => new GlimpseGame()), M("2P", () => new GlimpseGame(GlimpseMode.Race))),
 
+        Game("Crossdeck", Shelf.Tabletop, M("CO-OP", () => new CrossdeckGame()), M("1P", () => new CrossdeckGame(CrossdeckMode.Solo), play: PlayStyle.Solo)),
         Game("Boomtown", Shelf.Tabletop, M("1P", () => new BoomtownGame(BoomtownMode.VsComputer)), M("2P", () => new BoomtownGame())),
         Game("Runback", Shelf.Tabletop, M("1P", () => new RunbackGame(RunbackMode.VsComputer)), M("2P", () => new RunbackGame())),
         Game("Chess", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Classic1P)), M("2P", () => new ChessGame(ChessMode.Classic2P)),
