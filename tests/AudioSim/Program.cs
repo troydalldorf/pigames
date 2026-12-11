@@ -73,8 +73,8 @@ Check(cut < 0.7, $"StopAll cuts a {Sfx.Arcade.HighScore.Seconds:0.0}s jingle sho
 
 Check(Audio.PlayCount("coin") == 1 && Audio.PlayCount("bounce") == 20, "plays are counted by name");
 
-// The 1982 chip style: every sound renders again through the AY-3-8910 model, at the same length.
-var cleanCoin = Sfx.Coin.Samples;
+// The 1982 chip style (the default): every sound renders again through the AY-3-8910 model, at the same length.
+var cleanCoin = Sfx.Coin.Render(SoundStyle.Clean);
 Sound.Style = SoundStyle.Chip;
 var chipCoin = Sfx.Coin.Samples;
 Check(chipCoin.Length == cleanCoin.Length && !chipCoin.SequenceEqual(cleanCoin), "the chip style re-renders a sound at the same length");
@@ -88,7 +88,7 @@ Thread.Sleep(900);
 var chipped = Read()[before..];
 var chipPeak = chipped.Length == 0 ? 0 : chipped.Max(s => Math.Abs((int)s)) / 32767.0;
 Check(chipPeak > 0.1 && chipPeak < 0.3, $"and plays through the mixer at about the same level ({chipPeak:0.00})");
-Sound.Style = SoundStyle.Clean;
+Sound.Style = SoundStyle.Chip;
 Directory.Delete(dir, true);
 Console.WriteLine(failed == 0 ? "All audio checks passed." : $"{failed} audio check(s) FAILED.");
 return failed == 0 ? 0 : 1;

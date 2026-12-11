@@ -34,7 +34,7 @@ public sealed class Sound
     public const int Rate = 22050;
 
     /// <summary>The style sounds render in; the cabinet's settings set it.</summary>
-    public static SoundStyle Style { get; set; } = SoundStyle.Clean;
+    public static SoundStyle Style { get; set; } = SoundStyle.Chip;
 
     public string Name { get; }
     private readonly Recipe recipe;

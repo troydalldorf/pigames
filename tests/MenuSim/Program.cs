@@ -328,11 +328,11 @@ Check(!menu.IsAttract && !menu.IsArmed && launches.Count == before, "the first p
     Check(settings.DimAfterMinutes == 2, $"dim time steps through its choices ({settings.DimAfterMinutes})");
     Stick(JoystickDirection.Right);
     Stick(JoystickDirection.Down);
-    Check(screen.Selected == SettingsScreen.Row.Chip && !settings.ChipSound && Sound.Style == SoundStyle.Clean, "the sound chip row starts on the clean synth");
+    Check(screen.Selected == SettingsScreen.Row.Chip && settings.ChipSound && Sound.Style == SoundStyle.Chip, "the sound chip row starts on the 1982 chip");
     Stick(JoystickDirection.Right);
-    Check(settings.ChipSound && Sound.Style == SoundStyle.Chip, "right switches every sound to the 1982 chip");
+    Check(!settings.ChipSound && Sound.Style == SoundStyle.Clean, "right switches every sound to the clean synth");
     Stick(JoystickDirection.Left);
-    Check(!settings.ChipSound && Sound.Style == SoundStyle.Clean, "and back to clean");
+    Check(settings.ChipSound && Sound.Style == SoundStyle.Chip, "and back to the chip");
     Stick(JoystickDirection.Down);
     var played = Audio.PlayCounts.Values.Sum();
     Stick(JoystickDirection.Right);

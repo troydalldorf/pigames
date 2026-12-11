@@ -24,8 +24,8 @@ public sealed class ArcadeSettings
     /// <summary>Volume, 0 (off) to <see cref="MaxVolume"/>.</summary>
     public int Volume { get; set; } = 7;
 
-    /// <summary>Sounds through the model of the 1982 GI AY-3-8910 sound chip instead of the clean synth.</summary>
-    public bool ChipSound { get; set; }
+    /// <summary>Sounds through the model of the 1982 GI AY-3-8910 sound chip (the default) instead of the clean synth.</summary>
+    public bool ChipSound { get; set; } = true;
 
     /// <summary>Panel brightness in percent, <see cref="MinBrightness"/> to <see cref="MaxBrightness"/>.</summary>
     public int Brightness { get; set; } = MaxBrightness;
