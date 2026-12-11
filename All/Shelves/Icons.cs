@@ -14,6 +14,38 @@ public static class Icons
     private static readonly Dictionary<string, Action<PixelCanvas, double>> All = new()
     {
         // ---- Shooters
+        ["Breachline"] = (g, t) =>
+        {
+            // A soldier pushes right along a jungle track, shoots a rifleman and lobs a grenade into a bunker.
+            for (var x = 0; x < 24; x++) for (var y = 0; y < 24; y++) if ((x * 7 + y * 13) % 11 == 0) g.S(x, y, "#0d2a12");
+            for (var x = 0; x < 24; x++) { var py = 16 - x / 4.0; g.S(x, py, "#3a2c16"); g.S(x, py + 1, "#2e2311"); }
+            g.C(3, 5, 2, "#1d5a22"); g.C(20, 21, 2, "#1d5a22"); g.S(2, 4, "#3f9a36"); g.S(19, 20, "#3f9a36");
+            g.R(16, 3, 6, 4, "#6e747e"); g.R(17, 4, 4, 2, "#2a2d33");
+            var p = t % 2.6;
+            double sx = 3 + Math.Min(p, 1.2) * 3, sy = 16;
+            g.S(sx - 1, sy, "#2896b8"); g.S(sx + 1, sy, "#2896b8"); g.S(sx, sy - 1, "#2896b8"); g.S(sx, sy + 1, "#2896b8");
+            g.S(sx, sy, "#d8faff"); g.S(sx + 2, sy, "#c8c8c8");
+            double ex = 18, ey = 13;
+            if (p < 1.0)
+            {
+                g.S(ex - 1, ey, "#645f39"); g.S(ex + 1, ey, "#645f39"); g.S(ex, ey - 1, "#645f39"); g.S(ex, ey + 1, "#645f39"); g.S(ex, ey, "#e0442c");
+                var b = p * 4 % 1;
+                g.S(sx + 3 + b * (ex - sx - 4), sy + b * (ey - sy), "#ffffff");
+            }
+            else if (p < 1.3) g.C(ex, ey, (p - 1.0) * 8, "#ff8a1e");
+            if (p > 1.2 && p < 2.0)
+            {
+                var k = (p - 1.2) / 0.8;
+                double gx = sx + (19 - sx) * k, gy = sy + (5 - sy) * k - Math.Sin(k * Math.PI) * 4;
+                g.S(gx, gy, "#ffe04a");
+            }
+            else if (p >= 2.0)
+            {
+                var k = (p - 2.0) / 0.6;
+                g.O(19, 5, (int)(1 + k * 4), k < 0.5 ? "#ffe04a" : "#ff8a1e");
+                if (k < 0.4) g.C(19, 5, 2, "#ffffff");
+            }
+        },
         ["Shatterbelt"] = (g, t) =>
         {
             // A ship fires at a stone rock; it shatters into two halves and a spray of gold ore.
