@@ -5,6 +5,7 @@ using Blindside;
 using Blitz;
 using BomberMan;
 using Boomtown;
+using Breachline;
 using Breakout;
 using Brinepop;
 using Checkers;
@@ -150,6 +151,7 @@ public static class Catalog
         Game("Round 42", Shelf.Shooters, M("1P", () => new Round42Game())),
         Game("Blindside", Shelf.Shooters, M("2P", () => new BlindsideGame())),
         Game("Ricochet Tanks", Shelf.Shooters, M("2P", () => new RicochetTanksGame())),
+        Game("Breachline", Shelf.Shooters, M("1P", () => new BreachlineGame()), M("CO-OP", () => new BreachlineGame(BreachlineMode.Coop)), M("2P", () => new BreachlineGame(BreachlineMode.Firefight))),
 
         Game("Bomber Man", Shelf.Action, M("1P", () => new BombermanGame(solo: true), play: PlayStyle.VsComputer), M("2P", () => new BombermanGame(fonts))),
         Game("Dig Dug", Shelf.Action, M("1P", () => new DigDugGame(), steps: 12.0)),
