@@ -185,6 +185,12 @@ Stick(JoystickDirection.Down);
 Check(menu.CurrentShelf == Shelf.Action, $"down goes to the next shelf ({menu.CurrentShelf})");
 Stick(JoystickDirection.Up);
 Stick(JoystickDirection.Up);
+Check(menu.CurrentShelf == Shelf.New, $"above the genres is NEW ({menu.CurrentShelf})");
+var fresh = menu.ShelfGames(Shelf.New).Select(g => g.Name).ToList();
+var newest = GameDates.Added.OrderByDescending(p => p.Value).ThenBy(p => p.Key).Take(Catalog.NewCount).Select(p => p.Key).ToList();
+Check(fresh.Count == Catalog.NewCount && fresh.SequenceEqual(newest),
+    $"NEW shows the {Catalog.NewCount} games that joined last, newest first ({string.Join(", ", fresh)})");
+Stick(JoystickDirection.Up);
 Check(menu.CurrentShelf == Shelf.Recent && menu.ShelfGames(Shelf.Recent).Select(g => g.Name).SequenceEqual(new[] { "Asteroid", "Swarmfall" }),
     $"Recent lists what was played, newest first ({string.Join(", ", menu.ShelfGames(Shelf.Recent).Select(g => g.Name))})");
 Frames(10);
@@ -252,6 +258,16 @@ Check(!menu.IsAttract && !menu.IsArmed && launches.Count == before, "the first p
     Press(Buttons.Green);
     Frames(2);
     Check(!menu.IsDimmed && menu.BrightnessShown == settings.Brightness, "a touch brings the brightness back");
+
+    // A game added in a later deploy (no date in GameDates) is new from the first time the menu sees it.
+    var newTemp = Path.Combine(Path.GetTempPath(), $"menusim-new-{Guid.NewGuid():N}.json");
+    new Menu(catalog, (_, _) => { }, () => now, new MenuMemory(newTemp));
+    var brandNew = new GameEntry("Brand New", Shelf.Puzzle, catalog.Single(g => g.Name == "Tetris").Modes);
+    var later = new Menu(catalog.Append(brandNew).ToList(), (_, _) => { }, () => now, new MenuMemory(newTemp));
+    Check(later.ShelfGames(Shelf.New)[0].Name == "Brand New" && later.ShelfGames(Shelf.New).Count == Catalog.NewCount,
+        $"a game the menu sees for the first time leads NEW ({later.ShelfGames(Shelf.New)[0].Name})");
+    Check(new MenuMemory(newTemp).FirstSeen.ContainsKey("Brand New"), "and when it was first seen is remembered");
+    File.Delete(newTemp);
 
     // Top Plays: games started at least twice, most first.
     var topTemp = Path.Combine(Path.GetTempPath(), $"menusim-top-{Guid.NewGuid():N}.json");

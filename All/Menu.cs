@@ -20,7 +20,8 @@ namespace All;
 /// When a new build is staged (see <see cref="StagedUpdates"/>) the menu offers it: Green installs
 /// it and restarts the arcade, Red puts it off until the next game ends. Left untouched for ten
 /// minutes, with nobody at the cabinet, the menu installs it by itself.
-/// Two shelves fill themselves: TOP PLAYS (the most-started games) and SYSTEM, whose one tile opens
+/// Shelves the menu fills itself: NEW (the seven games that joined the arcade most recently), TOP
+/// PLAYS (the most-started games) and SYSTEM, whose one tile opens
 /// the <see cref="SettingsScreen"/>. Left alone long enough, the panel dims until someone comes
 /// back. Every move makes a sound.
 /// </summary>
@@ -109,6 +110,7 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
         shelves[(int)Shelf.System].Add(new GameEntry(Catalog.SettingsName, Shelf.System,
             new[] { new GameMode("OPEN", () => throw new InvalidOperationException("Settings isn't a game")) }));
         cursor = new int[shelves.Length];
+        memory.NoteGames(games.Select(g => g.Name), GameDates.Added, DateTimeOffset.Now);
         RebuildRecent(games);
         shelf = shelves[(int)Shelf.Recent].Count > 0 ? (int)Shelf.Recent : (int)Shelf.Shooters;
         lastTime = lastInput = clock();
@@ -151,6 +153,10 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
         var recent = shelves[(int)Shelf.Recent];
         recent.Clear();
         recent.AddRange(memory.Recent.Where(known.ContainsKey).Select(n => known[n]));
+        var fresh = shelves[(int)Shelf.New];
+        fresh.Clear();
+        // Newest of the games still in the catalog (a removed game's date stays in the file, unused).
+        fresh.AddRange(memory.Newest(int.MaxValue).Where(known.ContainsKey).Take(Catalog.NewCount).Select(n => known[n]));
         var top = shelves[(int)Shelf.MostPlayed];
         top.Clear();
         top.AddRange(memory.MostPlayed.Where(known.ContainsKey).Select(n => known[n]));
