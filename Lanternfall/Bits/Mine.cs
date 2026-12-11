@@ -4,9 +4,10 @@ namespace Lanternfall.Bits;
 
 /// <summary>One room of the mine as built: its name, stone colours and 16x14 tile map.</summary>
 /// <remarks>
-/// Tiles: # rock, H ladder, | rope, &gt; &lt; conveyor belts, ~ crumbling floor, ^ spikes, R B doors (need the
-/// red or blue key), L brazier. Things placed in a room: S start, c beetle, e ember, o oil can, g gem,
-/// r b keys, * the Heartstone. Rooms meet edge to edge: an opening on one side lines up with the
+/// Tiles: # rock, % cracked rock (the pick breaks it), H ladder, | rope, &gt; &lt; conveyor belts, ~ crumbling
+/// floor, ^ spikes, R B Y doors (need the red, blue or yellow key), L brazier, = an overhead cable. Things
+/// placed in a room: S start, c beetle, e ember, o oil can, g gem, r b y keys, p the pick, u an ore bucket
+/// on its cable, v the lift down (the end of the depth), * the Heartstone. Rooms meet edge to edge: an opening on one side lines up with the
 /// neighbour's, and a ladder through a floor carries on down from the top of the room below.
 /// </remarks>
 public record RoomDef(string Name, int Col, int Row, Color Stone, Color High, Color Dark, Color Back, string[] Map)
@@ -56,11 +57,11 @@ public static class Mine
             "..|.L..c.....|..",
             "########H#######",
         }),
-        new("HEART VAULT", 2, 0, Rgb(0x7a3b4a), Rgb(0xc27286), Rgb(0x3a1922), Rgb(0x24101a), new[]
+        new("STRONGROOM", 2, 0, Rgb(0x7a3b4a), Rgb(0xc27286), Rgb(0x3a1922), Rgb(0x24101a), new[]
         {
             "################",
-            "#.......B......#",
-            "#.*.....B......#",
+            "#.......B.....%.",
+            "#.p.....B.....%.",
             "#########H######",
             "#........H.....#",
             "#........H.....#",
@@ -72,6 +73,23 @@ public static class Mine
             ".........H.....#",
             "....L.c..H.....#",
             "#############H##",
+        }),
+        new("TIMBER LOFT", 3, 0, Rgb(0x6e5236), Rgb(0xb08a5c), Rgb(0x35261a), Rgb(0x1e1610), new[]
+        {
+            "################",
+            "...............#",
+            "..........o....#",
+            "####..######H###",
+            "#...........H..#",
+            "#...........H..#",
+            "#.g.........H..#",
+            "######~~####H..#",
+            "#...........H..#",
+            "#...........H..#",
+            "#...........H..#",
+            "#...........H..#",
+            "#..L..c...e.H..#",
+            "######%%########",
         }),
         new("BELT WORKS", 0, 1, Rgb(0x6b5a3c), Rgb(0xb39a68), Rgb(0x33291a), Rgb(0x1f1912), new[]
         {
@@ -105,7 +123,7 @@ public static class Mine
             "........H......R",
             "........H......R",
             ".....c..H......R",
-            "####~~~###^^^###",
+            "##H#~~~###^^^###",
         }),
         new("EMBER SHAFT", 2, 1, Rgb(0x7a4a2a), Rgb(0xc98a5a), Rgb(0x3a2214), Rgb(0x22140c), new[]
         {
@@ -119,12 +137,104 @@ public static class Mine
             "#.......|....H.#",
             "#.......|....H.#",
             "........|....H.#",
-            "........|....H.#",
-            "........|....H.#",
-            ".g.L.c..|....H.#",
+            "........|....H%.",
+            "........|....H%.",
+            ".g.L.c..|....H%.",
             "################",
         }),
+        new("BUCKET RUN", 3, 1, Rgb(0x55606a), Rgb(0x95a4b0), Rgb(0x262c32), Rgb(0x15191d), new[]
+        {
+            "######..########",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#.....o......L.#",
+            "#...##########H#",
+            "#.............H#",
+            "#.............H#",
+            "#.............H#",
+            "#..u========..H#",
+            "...............#",
+            "...............#",
+            "..y............#",
+            "####^^^^^^^#H###",
+        }),
+        new("LIFT HEAD", 0, 2, Rgb(0x4d5a3a), Rgb(0x8fa06a), Rgb(0x232a1a), Rgb(0x141810), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#......g..e....#",
+            "#...........Y...",
+            "#...........Y...",
+            "#.v.L.......Y...",
+            "#######^^#######",
+        }),
+        new("SUMP", 1, 2, Rgb(0x2f5a5a), Rgb(0x6aa6a0), Rgb(0x163030), Rgb(0x0e1c1c), new[]
+        {
+            "##H#...#########",
+            "#.H............#",
+            "#.H............#",
+            "#.H..g.........#",
+            "#.H.######H....#",
+            "#.H.......H....#",
+            "#.H.......H....#",
+            "#.H.......H....#",
+            "#.H.......H....#",
+            "#.H.......H....#",
+            "..H.......H.....",
+            "..H.......H.....",
+            "..H..L..c.H..o..",
+            "################",
+        }),
+        new("COLLAPSED DRIFT", 2, 2, Rgb(0x5e4a52), Rgb(0xa08690), Rgb(0x2c2026), Rgb(0x1a1216), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#...g..........#",
+            "#..###...###.|.#",
+            "#............|.#",
+            "#......e.....|.#",
+            "#............|.#",
+            "#............|.#",
+            "#............|.#",
+            ".%...........|..",
+            ".%...........|..",
+            ".%.c.......#.|L.",
+            "###~~~~~~~~#####",
+        }),
+        new("PUMP ROOM", 3, 2, Rgb(0x3a4a6a), Rgb(0x7a8cb0), Rgb(0x1a2234), Rgb(0x10141e), new[]
+        {
+            "############H###",
+            "#...........H..#",
+            "#...........H..#",
+            "#...........H..#",
+            "#...........H..#",
+            "#.o...c.....H.g#",
+            "####<<<<<<<#H###",
+            "#...........H###",
+            "#...........H###",
+            "#...........H###",
+            "............H###",
+            "............H%.#",
+            ".........L..H%g#",
+            "#####^^#########",
+        }),
     };
+
+    /// <summary>The depth these rooms make up; the lift at its foot ends the game until the next depth is dug.</summary>
+    public const string DepthName = "OLD WORKS";
+
+    /// <summary>The size of the mine in rooms, for the map.</summary>
+    public static int GridCols => Rooms.Max(r => r.Col) + 1;
+    public static int GridRows => Rooms.Max(r => r.Row) + 1;
 
     public static RoomDef Start => Rooms[0];
 

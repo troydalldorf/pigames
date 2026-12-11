@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Drawing;
 using Core;
 using Core.Inputs;
 using Core.Scores;
@@ -18,10 +19,13 @@ public enum LanternfallMode
 /// <summary>
 /// Lanternfall: Wick goes down into a buried mine, one screen-sized room at a time, where every room is
 /// dark. The helmet lantern lights a small circle while its oil lasts; touching a room's brazier lights
-/// that room for good. Climb ladders and ropes, ride the belts, find the red and blue keys for their doors,
-/// and reach the Heartstone. Spikes, beetles, embers and any fall of more than six blocks cost a life.
-/// Green jumps (and jumps off ladders and ropes), Blue blazes (burns oil to light everything for a few
-/// seconds), Red throws a flare that lights where it lands and stuns beetles. Yellow pauses, as everywhere.
+/// that room for good and tops up the lantern. Climb ladders and ropes, ride belts and ore buckets, find
+/// the red, blue and yellow keys for their doors, find the pick (it breaks cracked rock: walk into a cracked
+/// wall, or hold down on a cracked floor), and ride the lift at the foot of the Old Works. Spikes, beetles,
+/// embers and any fall of more than six blocks cost a life. Holding down while standing still opens the
+/// mine map (the game waits). Green jumps (and jumps off ladders and ropes), Blue blazes (burns oil to light
+/// everything for a few seconds), Red throws a flare that lights where it lands and stuns beetles. Yellow
+/// pauses, as everywhere.
 ///
 /// Runs in fixed 60-per-second ticks timed by a clock, so its speed doesn't depend on the frame rate.
 /// </summary>
@@ -32,20 +36,22 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     public const float WalkSpeed = 0.6f, BeltSpeed = 0.4f, Gravity = 0.16f, MaxFall = 2.6f;
     public const float JumpSpeed = -2.0f, LeapSpeed = -1.8f, ClimbSpeed = 0.55f, DeadlyFall = 26;
     private const int DeathTicks = 100, HitStopTicks = 8, CrumbleTicks = 26, OilEvery = 50, BlazeTicks = 170, BlazeOil = 10;
-    private const int FlareTicks = 420, OverTicks = 300;
+    private const int FlareTicks = 420, OverTicks = 300, DigTicks = 24, MapTicks = 24, SafeTicks = 100, LiftTicks = 120, BrazierOil = 30;
     private const int T = Mine.Tile, W = Caver.Wide, H = Caver.Tall;
 
     private readonly LanternfallMode mode;
     private readonly Func<double> clockMs;
     private readonly Caver[] cavers;
-    private readonly HashSet<string> taken = new(), opened = new(), lit = new(), seen = new();
-    private readonly Dictionary<char, int> keys = new() { ['r'] = 0, ['b'] = 0 };
+    private readonly HashSet<string> taken = new(), opened = new(), lit = new(), seen = new(), broken = new();
+    private readonly Dictionary<char, int> keys = new() { ['r'] = 0, ['b'] = 0, ['y'] = 0 };
     private readonly Dictionary<string, int> events = new();
     private double lastMs = double.NaN, accumulatedMs;
     private int tick, active, overTicks;
     private Room room = null!;
     private (float X, float Y, int Face) entry;
-    private bool ended;
+    private bool ended, hasPick, dugThisTick;
+    private int digTicks, mapHold, lift, needPickShown = -1000;
+    private (int X, int Y)? crackHit;
 
     public LanternfallGame(LanternfallMode mode = LanternfallMode.Solo, Func<double>? clockMs = null)
     {
@@ -84,11 +90,16 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     public bool IsOpened(string roomKey, char door) => opened.Contains(roomKey + door);
     public bool IsLit(string roomKey) => lit.Contains(roomKey);
     public int RoomsSeen => seen.Count;
+    public int RoomsLit => lit.Count;
+    public bool HasPick => hasPick;
+    /// <summary>The mine map is up (Down held while standing still); the game waits.</summary>
+    public bool MapOpen { get; private set; }
+    public bool IsBroken(string roomKey, int tx, int ty) => broken.Contains($"{roomKey}:{tx},{ty}");
     public int Gems { get; private set; }
     public bool Won { get; private set; }
     public bool Ended => ended;
     /// <summary>How often something happened: a death (SPLAT, OUCH, BITTEN, BURNT, LOST), KEY, DOOR, GEM, OIL,
-    /// FLARE, STUN, BLAZE, BRAZIER, CRUMBLE, ROOM, TURN, WIN.</summary>
+    /// FLARE, STUN, BLAZE, BRAZIER, CRUMBLE, ROOM, TURN, PICK, DIG, MAP, LIFT, WIN.</summary>
     public int Count(string what) => events.GetValueOrDefault(what);
     private void Note(string what)
     {
@@ -103,6 +114,10 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
             case "BLAZE": Sfx.Play(LanternfallSounds.Blaze); break;
             case "BRAZIER": Sfx.Play(LanternfallSounds.Ignite); break;
             case "CRUMBLE": Sfx.PlayVaried(Sfx.Break, 0.5f); break;
+            case "PICK": Sfx.Play(LanternfallSounds.Key); Sfx.Play(Sfx.Pickup, 0.7f); break;
+            case "DIG": Sfx.PlayVaried(Sfx.Break); Sfx.Play(Sfx.Thud, 0.5f); break;
+            case "MAP": Sfx.Play(Sfx.Select, 0.6f); break;
+            case "LIFT": Sfx.Play(Sfx.Match); break;
             case "STUN": Sfx.Play(Sfx.Zap, 0.6f); break;
             case "ROOM": Sfx.Play(Sfx.Swish, 0.5f); break;
             case "TURN": Sfx.Play(Sfx.Select); break;
@@ -184,7 +199,15 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
             hitStop--;
             return;
         }
+        if (lift > 0)
+        {
+            ClearPresses(c);
+            RideLift(c);
+            return;
+        }
+        if (Map(c)) return;
         MoveCreatures();
+        MoveBuckets(c);
         MoveFlares();
         if (c.Down)
         {
@@ -194,8 +217,11 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         }
         if (tick % OilEvery == 0 && c.Oil > 0) c.Oil--;
         if (c.Blaze > 0) c.Blaze--;
+        if (c.Safe > 0) c.Safe--;
         Act(c);
+        dugThisTick = false;
         if (!Climb(c)) Walk(c);
+        if (!dugThisTick) digTicks = 0;
         ClearPresses(c);
         if (c.Down) return;
         if (!Flip(c)) return;
@@ -300,12 +326,25 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         if (vx != 0)
         {
             doorHit = null;
+            crackHit = null;
             c.X += vx;
             if (BoxSolid(c.X, c.Y, W, H))
             {
                 if (doorHit is { } door && keys[char.ToLowerInvariant(door)] > 0) OpenDoor(door);
+                if (crackHit is { } crack && dir != 0) Dig(c, crack.X, crack.Y, down: false);
                 c.X = vx > 0 ? MathF.Floor((c.X + W) / T) * T - W : (MathF.Floor(c.X / T) + 1) * T;
             }
+        }
+        if (c.Grounded && c.DownHeld && dir == 0)
+        {
+            var (a, b) = FeetTiles(c);
+            var ty = Row(c.Y + H + 0.5f);
+            for (var tx = a; tx <= b; tx++)
+                if (room[tx, ty] == '%')
+                {
+                    Dig(c, tx, ty, down: true);
+                    break;
+                }
         }
         if (c.JumpPressed && c.Grounded)
         {
@@ -326,9 +365,16 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
             if (Row(oldFeet) < ty || MathF.Abs(oldFeet - ty * T) < 0.01f)
                 for (var tx = a; tx <= b; tx++)
                     if (Solid(tx, ty) || (LadderTop(tx, ty) && !c.DownHeld)) land = true;
+            float floor = ty * T;
+            foreach (var k in room.Buckets)
+                if (oldFeet <= k.Y + 0.01f && ny + H >= k.Y && Over(c, k) && (!land || k.Y < floor))
+                {
+                    land = true;
+                    floor = k.Y;
+                }
             if (land)
             {
-                c.Y = ty * T - H;
+                c.Y = floor - H;
                 var fell = c.Y - c.FallTop;
                 c.Vy = 0;
                 if (fell > DeadlyFall)
@@ -424,7 +470,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
             }
         foreach (var e in room.Creatures)
         {
-            if (e.Kind == 'c' && e.Stun > 0) continue;
+            if (c.Safe > 0 || (e.Kind == 'c' && e.Stun > 0)) continue;
             if (c.X + W - 0.6f > e.X && c.X + 0.6f < e.X + e.Width && c.Y + H - 0.5f > e.Y && c.Y + 0.5f < e.Y + Creature.Height)
             {
                 Die(c, e.Kind == 'c' ? "BITTEN" : "BURNT");
@@ -456,7 +502,26 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
                     Pop("OIL", x, y - 4, Lamp);
                     Note("OIL");
                     break;
-                case 'r' or 'b':
+                case 'p':
+                    hasPick = true;
+                    c.Score += 100;
+                    Burst(x, y, 14, Color.White, 1.8f);
+                    Pop("PICK", x, y - 4, Color.White);
+                    BannerShow("DIG CRACKED ROCK", Bone, 150);
+                    Note("PICK");
+                    break;
+                case 'v':
+                    o.Gone = false;
+                    taken.Remove(o.Id);
+                    if (!c.Grounded || lift > 0) break;
+                    lift = 1;
+                    c.X = o.X + 0.5f;
+                    c.Face = 1;
+                    c.Walk = 0;
+                    Note("LIFT");
+                    BannerShow("GOING DOWN", Gold, LiftTicks);
+                    return;
+                case 'r' or 'b' or 'y':
                     keys[o.Kind]++;
                     c.Score += 50;
                     Burst(x, y, 14, KeyColor(o.Kind), 1.8f);
@@ -480,6 +545,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
             lit.Add(room.Key);
             litFade = 0;
             c.Score += 50;
+            c.Oil = Math.Min(Caver.FullOil, c.Oil + BrazierOil);
             Note("BRAZIER");
             Flash(Flame, 6);
             AddRing(tx * T + 2, ty * T + 1, Lamp, Flame, 30, 0.9f);
@@ -559,11 +625,116 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         room.Flares.RemoveAll(f => f.Life <= 0);
     }
 
+    /// <summary>Breaking cracked rock with the pick: keep pushing into it (or hold down on it) and the whole
+    /// run of cracked blocks gives way. Without the pick it just says so.</summary>
+    private void Dig(Caver c, int tx, int ty, bool down)
+    {
+        if (!hasPick)
+        {
+            if (tick - needPickShown > 120)
+            {
+                needPickShown = tick;
+                Pop("NEED PICK", c.X + 1, c.Y - 3, Bone);
+            }
+            return;
+        }
+        dugThisTick = true;
+        digTicks++;
+        if (digTicks % 6 == 1)
+        {
+            Sfx.PlayVaried(Sfx.Break, 0.35f);
+            for (var k = 0; k < 3; k++) debris.Add(tx * T + Rand(0, 4), ty * T + Rand(0, 4), Rand(-0.6f, 0.6f), Rand(-0.8f, 0), room.Def.High, 20);
+            Shake(2);
+        }
+        if (digTicks < DigTicks) return;
+        digTicks = 0;
+        // The whole run: up and down for a wall, along for a floor.
+        var (dx, dy) = down ? (1, 0) : (0, 1);
+        var (x0, y0) = (tx, ty);
+        while (room[x0 - dx, y0 - dy] == '%') (x0, y0) = (x0 - dx, y0 - dy);
+        for (var (x, y) = (x0, y0); room[x, y] == '%'; (x, y) = (x + dx, y + dy))
+        {
+            room.Set(x, y, '.');
+            broken.Add($"{room.Key}:{x},{y}");
+            for (var k = 0; k < 12; k++)
+                debris.Add(x * T + Rand(0, 4), y * T + Rand(0, 4), Rand(-0.5f, 0.5f), Rand(-0.6f, 0.4f), k % 3 == 0 ? room.Def.High : room.Def.Stone, 30 + (int)Rand(0, 20));
+        }
+        c.Score += 20;
+        Shake(8);
+        Note("DIG");
+    }
+
+    /// <summary>Holding down while standing still brings up the map, and the mine waits while it's up.</summary>
+    private bool Map(Caver c)
+    {
+        var still = !c.Down && c.Grounded && !c.Climbing && c.DownHeld && !c.Left && !c.Right && !c.Up
+                    && !(hasPick && UnderFeet(c, '%')) && !UnderFeetLadder(c);
+        mapHold = still ? mapHold + 1 : 0;
+        if (MapOpen && !c.DownHeld)
+        {
+            MapOpen = false;
+            mapHold = 0;
+        }
+        else if (!MapOpen && mapHold >= MapTicks)
+        {
+            MapOpen = true;
+            Note("MAP");
+        }
+        if (MapOpen) ClearPresses(c);
+        return MapOpen;
+    }
+
+    private bool UnderFeet(Caver c, char tile)
+    {
+        var (a, b) = FeetTiles(c);
+        var ty = Row(c.Y + H + 0.5f);
+        for (var tx = a; tx <= b; tx++)
+            if (room[tx, ty] == tile) return true;
+        return false;
+    }
+
+    private bool UnderFeetLadder(Caver c) => Climbable((int)MathF.Floor((c.X + 1.5f) / T), Row(c.Y + H + 0.5f));
+
+    /// <summary>Ore buckets run along their cables, carrying whoever stands on the rim.</summary>
+    private void MoveBuckets(Caver c)
+    {
+        foreach (var k in room.Buckets)
+        {
+            var rider = !c.Down && !c.Climbing && c.Vy >= 0 && MathF.Abs(c.Y + H - k.Y) < 0.06f && Over(c, k);
+            k.Dx = 0;
+            if (k.Wait > 0)
+            {
+                k.Wait--;
+                continue;
+            }
+            var nx = Math.Clamp(k.X + k.Dir * Bucket.Pace, k.MinX, k.MaxX);
+            k.Dx = nx - k.X;
+            k.X = nx;
+            if (nx <= k.MinX || nx >= k.MaxX)
+            {
+                k.Dir = -k.Dir;
+                k.Wait = Bucket.WaitTicks;
+            }
+            if (!rider) continue;
+            c.X += k.Dx;
+            if (BoxSolid(c.X, c.Y, W, H)) c.X -= k.Dx;
+        }
+    }
+
+    /// <summary>Into the lift cage and down out of the Old Works.</summary>
+    private void RideLift(Caver c)
+    {
+        lift++;
+        if (lift > 30) c.Y += 0.5f;
+        if (lift % 10 == 0) Sfx.Play(Sfx.Tick, 0.4f);
+        if (lift == LiftTicks) Win(c, c.X + 1.5f, c.Y);
+    }
+
     // ---------- Rooms, deaths, turns and the end ----------
 
     private void Enter(RoomDef def)
     {
-        room = new Room(def, taken);
+        room = new Room(def, taken, broken);
         var c = cavers[active];
         entry = (c.X, c.Y, c.Face);
         if (seen.Add(def.Key) && seen.Count > 1) Note("ROOM");
@@ -618,6 +789,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         p.FallTop = p.Y;
         p.Down = false;
         p.Walk = 0;
+        p.Safe = SafeTicks;
         var cx = (int)MathF.Floor((p.X + 1.5f) / T);
         p.Grounded = Standing(p);
         p.Climbing = Climbable(cx, Row(p.Y + 5)) && !p.Grounded;
@@ -627,7 +799,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     private void Win(Caver c, float x, float y)
     {
         Won = true;
-        c.Score += 1000 + Math.Max(0, 3000 - tick / 6);
+        c.Score += 1000 + Math.Max(0, 6000 - tick / 6) + lit.Count * 100;
         Note("WIN");
         for (var k = 0; k < 40; k++) glow.Add(x, y, Rand(-1.5f, 1.5f), Rand(-1.5f, 1.5f), k % 2 == 0 ? Heart : Color2(0xffffff), 60, 0.03f);
         Flash(Heart, 8);
@@ -661,9 +833,12 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         {
             case '#' or '>' or '<':
                 return true;
+            case '%':
+                crackHit = (tx, ty);
+                return true;
             case '~':
                 return !room.Crumbled.Contains((tx, ty));
-            case 'R' or 'B':
+            case 'R' or 'B' or 'Y':
                 if (opened.Contains(room.Key + c)) return false;
                 doorHit = c;
                 return true;
@@ -688,12 +863,16 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     private bool Standing(Caver c)
     {
         var ty = Row(c.Y + H + 0.05f);
-        if (MathF.Abs(c.Y + H - ty * T) > 0.06f) return false;
         var (a, b) = FeetTiles(c);
-        for (var tx = a; tx <= b; tx++)
-            if (Solid(tx, ty) || LadderTop(tx, ty)) return true;
-        return false;
+        if (MathF.Abs(c.Y + H - ty * T) <= 0.06f)
+            for (var tx = a; tx <= b; tx++)
+                if (Solid(tx, ty) || LadderTop(tx, ty)) return true;
+        return OnBucket(c) != null;
     }
+
+    private static bool Over(Caver c, Bucket k) => c.X + W > k.X + 0.5f && c.X < k.X + Bucket.Wide - 0.5f;
+
+    private Bucket? OnBucket(Caver c) => room.Buckets.FirstOrDefault(k => MathF.Abs(c.Y + H - k.Y) < 0.06f && Over(c, k));
 
     private void OpenDoor(char door)
     {
