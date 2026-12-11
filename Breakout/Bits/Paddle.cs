@@ -31,9 +31,6 @@ public class Paddle
     public int Catch { get; set; }
     public int LaserCooldown { get; set; }
 
-    /// <summary>Chain-lightning shots left: Green fires one.</summary>
-    public int Zaps { get; set; }
-
     // Effects, in steps.
     public int Squash { get; set; }
     public int RedFlash { get; set; }

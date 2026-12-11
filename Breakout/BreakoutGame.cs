@@ -35,12 +35,6 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
     private const float MaxAngle = 1.2f;  // About 69°: any flatter and the ball crawls sideways, or never comes down.
     private const float CapsuleChance = 0.15f;
     private const int StuckAfterSteps = 300; // 10 s without touching a brick: start shaking the ball loose.
-    private const int ZapCharges = 3;
-    private const int ZapChain = 5;       // Bricks one zap can hop through.
-    private const float ZapHop = 18;      // Furthest a zap jumps from one brick to the next.
-    private const int StormSteps = 240;   // 8 s of Storm.
-    private const float StormReach = 12;  // Furthest a storm bolt strikes from the ball's centre.
-    private const int StormEvery = 14;    // Steps between storm strikes, per ball.
 
     private static readonly Color P1Color = Color.FromArgb(40, 215, 255);
     private static readonly Color P2Color = Color.FromArgb(255, 79, 166);
@@ -75,7 +69,6 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
     private readonly HitStop hitStop = new();
     private readonly ScreenFlash flash = new();
     private readonly Banner banner = new();
-    private readonly List<Lightning> zaps = new();
 
     private double lastMs = double.NaN;
     private double accumulatedMs;
@@ -137,13 +130,6 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
     public IReadOnlyList<Brick> Bricks => bricks;
     public int Level => level;
     public int Steps => step;
-    public IReadOnlyList<Lightning> Zaps => zaps;
-
-    /// <summary>Gives a player a power-up as if they caught its capsule: for tests and tools.</summary>
-    public void GivePowerUp(int player, PowerUpKind kind) => ApplyPowerUp(players[player], kind);
-
-    /// <summary>Presses a player's Green button for the next step: for tests and tools.</summary>
-    public void PressGreen(int player) => players[player].PendingPress = true;
 
     public void HandleInput(IPlayerConsole player1Console) => ReadInput(players[0], player1Console);
 
@@ -163,7 +149,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         p.GreenDown = green;
 
         // Button lights: Green when there's something to launch, release or fire; Red when a ball is lost.
-        var canAct = p.InPlay && (balls.Any(b => b.StuckTo == p.Id) || (p.Laser > 0 && p.LaserCooldown <= 0) || p.Zaps > 0);
+        var canAct = p.InPlay && (balls.Any(b => b.StuckTo == p.Id) || (p.Laser > 0 && p.LaserCooldown <= 0));
         console.LightButtons(
             red: p.RedFlash > 0 && p.RedFlash / 3 % 2 == 0,
             green: canAct && step % 16 < 11,
@@ -202,12 +188,9 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         }
         MoveBolts();
         foreach (var ball in balls.ToArray()) MoveBall(ball);
-        foreach (var ball in balls.ToArray()) StormBall(ball);
         HandleLostBalls();
         MoveCapsules();
 
-        foreach (var z in zaps) z.Update();
-        zaps.RemoveAll(z => !z.Active);
         particles.Update();
         popups.Update();
         shake.Update();
@@ -235,10 +218,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         {
             p.PendingPress = false;
             p.LastPressStep = step;
-            var launching = balls.Where(b => b.StuckTo == p.Id).ToList();
-            foreach (var ball in launching) Launch(ball, p);
-            // A press that launches a ball doesn't also spend a zap.
-            if (launching.Count == 0 && p.Zaps > 0) Zap(p);
+            foreach (var ball in balls.Where(b => b.StuckTo == p.Id)) Launch(ball, p);
             if (p.Laser > 0 && p.LaserCooldown <= 0)
             {
                 bolts.Add((p.X, p.Y - 1, p.Id));
@@ -255,98 +235,6 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         if (p.LaserCooldown > 0) p.LaserCooldown--;
         if (p.RedFlash > 0) p.RedFlash--;
     }
-
-    /// <summary>
-    /// Chain lightning from the paddle: it jumps to the nearest brick, then hops brick to brick
-    /// (nearest first, up to <see cref="ZapChain"/>), hitting each once. Steel stops nothing but
-    /// is never a target. With no brick in reach it cracks up to the top and fizzles.
-    /// </summary>
-    private void Zap(Paddle p)
-    {
-        p.Zaps--;
-        var from = new PointF(p.X + p.Width / 2f, p.Y - 1);
-        var path = new List<PointF> { from };
-        var hit = new List<Brick>();
-        var here = from;
-        while (hit.Count < ZapChain)
-        {
-            var next = bricks
-                .Where(b => b.Breakable && !hit.Contains(b))
-                .Select(b => (Brick: b, D: Distance(here, Centre(b))))
-                .Where(t => hit.Count == 0 || t.D <= ZapHop)
-                .OrderBy(t => t.D)
-                .FirstOrDefault();
-            if (next.Brick == null) break;
-            hit.Add(next.Brick);
-            here = Centre(next.Brick);
-            path.Add(here);
-        }
-        if (hit.Count == 0) path.Add(new PointF(from.X + random.Next(-6, 7), PlayTop + 1));
-
-        zaps.Add(new Lightning(path) { Forks = 2 + hit.Count / 2 });
-        flash.Start(2, Color.FromArgb(14, 20, 48));
-        shake.Start(4);
-        hitStop.Trigger(2);
-        p.Squash = 4;
-        foreach (var b in hit)
-        {
-            particles.Burst(b.X, b.Y, Brick.Width, Brick.Height, Color.FromArgb(150, 180, 255), 6);
-            HitBrick(b, null, p.Id);
-        }
-        if (hit.Count >= 3) popups.Add("ZAP X" + hit.Count, here.X, here.Y - 6, Capsule.ColorOf(PowerUpKind.Zap));
-    }
-
-    /// <summary>
-    /// While Storm lasts, lightning crackles out from the ball. Every <see cref="StormEvery"/> steps
-    /// the nearest breakable brick in reach takes a hit, and a bolt holds on it for a moment.
-    /// </summary>
-    private void StormBall(Ball ball)
-    {
-        if (ball.Storm <= 0)
-        {
-            ball.Crackle = null;
-            return;
-        }
-        ball.Storm--;
-        var centre = new PointF(ball.X + Ball.Size / 2f, ball.Y + Ball.Size / 2f);
-        ball.Crackle ??= new RadialLightning(centre.X, centre.Y, 9, 5) { Forks = 1, Clip = new Rectangle(0, PlayTop + 1, 64, 64 - PlayTop - 1) };
-        var crackle = ball.Crackle;
-        crackle.X = centre.X;
-        crackle.Y = centre.Y;
-
-        if (ball.StormHold > 0)
-        {
-            if (--ball.StormHold > 0) crackle.Touch(ball.StormTarget.X, ball.StormTarget.Y);
-            else crackle.Release();
-        }
-        else if (ball.StormCooldown > 0) ball.StormCooldown--;
-        else if (ball.StuckTo == null)
-        {
-            var target = bricks
-                .Where(b => b.Breakable)
-                .Select(b => (Brick: b, D: Distance(centre, Centre(b))))
-                .Where(t => t.D <= StormReach)
-                .OrderBy(t => t.D)
-                .FirstOrDefault();
-            if (target.Brick is { } brick)
-            {
-                var at = Centre(brick);
-                ball.StormTarget = (at.X, at.Y);
-                ball.StormHold = 4;
-                ball.StormCooldown = StormEvery;
-                crackle.Touch(at.X, at.Y);
-                particles.Burst(brick.X, brick.Y, Brick.Width, Brick.Height, Color.FromArgb(120, 160, 255), 5);
-                shake.Start(2);
-                HitBrick(brick, null, ball.Owner);
-            }
-        }
-        crackle.Update();
-        if (ball.Storm == 0) ball.Crackle = null;
-    }
-
-    private static PointF Centre(Brick b) => new(b.X + Brick.Width / 2f, b.Y + Brick.Height / 2f);
-
-    private static float Distance(PointF a, PointF b) => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
 
     private void Launch(Ball ball, Paddle p)
     {
@@ -594,13 +482,6 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
             case PowerUpKind.Shrink: p.Shrink = 240; p.Wide = 0; break;
             case PowerUpKind.Laser: p.Laser = 300; break;
             case PowerUpKind.Catch: p.Catch = 300; break;
-            case PowerUpKind.Zap: p.Zaps = ZapCharges; break;
-            case PowerUpKind.Storm:
-                var charged = balls.Where(b => b.Owner == p.Id).ToList();
-                if (charged.Count == 0) charged = balls.Take(1).ToList();
-                foreach (var b in charged) b.Storm = StormSteps;
-                flash.Start(2, Color.FromArgb(10, 16, 48));
-                break;
             case PowerUpKind.Fire:
                 foreach (var b in balls.Where(b => b.Owner == p.Id)) b.Fire = 150;
                 break;
@@ -632,7 +513,6 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         balls.Clear();
         capsules.Clear();
         bolts.Clear();
-        zaps.Clear();
         var layout = Levels.Layouts[index % Levels.Layouts.Length];
         for (var row = 0; row < layout.Length; row++)
         for (var col = 0; col < layout[row].Length && col < 9; col++)
@@ -724,9 +604,6 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         }
 
         foreach (var (x, y, _) in bolts) Fill(d, (int)x, (int)y, 1, 2, Color.FromArgb(255, 107, 91));
-        foreach (var z in zaps) z.Draw(d);
-        if (endMessage == null)
-            foreach (var ball in balls) ball.Crackle?.Draw(d);
         particles.Draw(d);
 
         foreach (var p in players.Where(p => p.InPlay))
@@ -739,19 +616,11 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
                 d.SetPixel((int)p.X + p.Width - 1, p.Y - 1, ExplosiveB);
             }
             if (p.Catch > 0 && step % 8 < 4) Fill(d, (int)p.X + 1, p.Y, p.Width - 2, 1, Color.FromArgb(255, 196, 0));
-            // Charged: a spark skips along the top of the paddle, one dot per zap left above it.
-            if (p.Zaps > 0)
-            {
-                if (step % 3 != 0) d.SetPixel((int)p.X + (step * 7 + p.Id * 3) % p.Width, p.Y, Color.White);
-                for (var i = 0; i < p.Zaps; i++) d.SetPixel((int)p.X + p.Width / 2 - p.Zaps + 1 + i * 2 - 1, p.Y - 2, Capsule.ColorOf(PowerUpKind.Zap));
-            }
         }
 
         foreach (var ball in balls)
         {
-            var color = ball.Fire > 0 ? ColorFx.Pulse(FireA, FireB, step, 2)
-                : ball.Storm > 0 ? Color.FromArgb(205, 225, 255)
-                : players[ball.Owner].Color;
+            var color = ball.Fire > 0 ? ColorFx.Pulse(FireA, FireB, step, 2) : players[ball.Owner].Color;
             if (ball.StuckTo == null) ball.Trail.Draw(d, color, Ball.Size);
             Fill(d, (int)MathF.Round(ball.X), (int)MathF.Round(ball.Y), Ball.Size, Ball.Size, ball.Smash ? Color.White : color);
         }
