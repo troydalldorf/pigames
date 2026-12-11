@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <OutputType>Exe</OutputType>
-        <TargetFramework>net7.0</TargetFramework>
+        <TargetFramework>net8.0</TargetFramework>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
     </PropertyGroup>
@@ -36,6 +36,7 @@
       <ProjectReference Include="..\Sunstrike\Sunstrike.csproj" />
       <ProjectReference Include="..\Lifeline\Lifeline.csproj" />
       <ProjectReference Include="..\Counterfire\Counterfire.csproj" />
+      <ProjectReference Include="..\Crossdeck\Crossdeck.csproj" />
       <ProjectReference Include="..\Emberhold\Emberhold.csproj" />
       <ProjectReference Include="..\Rivetrun\Rivetrun.csproj" />
       <ProjectReference Include="..\Scaffold\Scaffold.csproj" />

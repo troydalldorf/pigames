@@ -15,6 +15,7 @@ using DragonEgg;
 using Core;
 using Core.Fonts;
 using Counterfire;
+using Crossdeck;
 using Fingerboard;
 using FireBrigade;
 using FlappyBird;
@@ -74,7 +75,12 @@ public sealed record ShelfInfo(Shelf Id, string Title, Color Colour);
 /// One way to play a game: its chip label ("1P", "CO-OP"), how to make it, its frame interval, and
 /// who plays it, which tells the game-over screen whether an ending is a win, a loss or just over.
 /// </summary>
-public sealed record GameMode(string Label, Func<IPlayableGameElement> Create, int DisplayInterval = 33, PlayStyle Play = PlayStyle.Solo);
+/// <param name="StepsPerSecond">
+/// For a game that moves a fixed amount per Update: the Updates per second it gets (see GameRunner.Run).
+/// Null for clock-timed games, and for frame-counted ones not measured yet.
+/// </param>
+public sealed record GameMode(string Label, Func<IPlayableGameElement> Create, int DisplayInterval = 33, PlayStyle Play = PlayStyle.Solo,
+    double? StepsPerSecond = null);
 
 /// <summary>A game in the menu, on one shelf, with one or more modes. The name keys its icon.</summary>
 public sealed record GameEntry(string Name, Shelf Shelf, IReadOnlyList<GameMode> Modes);
@@ -111,8 +117,9 @@ public static class Catalog
     // Marks a mode whose play style should be read from its label once its shelf is known.
     private const PlayStyle Infer = (PlayStyle)(-1);
 
-    private static GameMode M(string label, Func<IPlayableGameElement> create, int interval = 33, PlayStyle play = Infer) =>
-        new(label, create, interval, play);
+    private static GameMode M(string label, Func<IPlayableGameElement> create, int interval = 33, PlayStyle play = Infer,
+        double? steps = null) =>
+        new(label, create, interval, play, steps);
 
     /// <summary>
     /// Who plays a mode, read from its label: two players are rivals unless it says co-op, and a
@@ -127,27 +134,30 @@ public static class Catalog
         _ => PlayStyle.Solo,
     };
 
+    // steps: games that move a fixed amount per Update run that many Updates a second (GameRunner.Run).
+    // Each was measured on the cabinet from its frame log (2026-12-11), so it plays at the speed it always
+    // has; raise one to speed that game up. Flappy Bird and Root Beer Tapper aren't measured yet.
     /// <summary>Every game in the arcade, in the order they appear on their shelves.</summary>
     public static IReadOnlyList<GameEntry> Build(IFontFactory fonts) => new[]
     {
         Game("Shatterbelt", Shelf.Shooters, M("1P", () => new ShatterbeltGame()), M("CO-OP", () => new ShatterbeltGame(ShatterbeltMode.Coop)), M("2P", () => new ShatterbeltGame(ShatterbeltMode.Duel))),
         Game("Swarmfall", Shelf.Shooters, M("1P", () => new SwarmfallGame()), M("CO-OP", () => new SwarmfallGame(SwarmfallMode.Coop)), M("2P", () => new SwarmfallGame(SwarmfallMode.Versus))),
-        Game("Geometry Wars", Shelf.Shooters, M("1P", () => new GeometryWarsGame())),
-        Game("Pacific Wings", Shelf.Shooters, M("1P", () => new PacificWingsGame(fonts))),
+        Game("Geometry Wars", Shelf.Shooters, M("1P", () => new GeometryWarsGame(), steps: 12.5)),
+        Game("Pacific Wings", Shelf.Shooters, M("1P", () => new PacificWingsGame(fonts), steps: 20.2)),
         Game("Sunstrike", Shelf.Shooters, M("1P", () => new SunstrikeGame())),
         Game("Counterfire", Shelf.Shooters, M("1P", () => new CounterfireGame()), M("CPU", () => new CounterfireGame(CounterfireMode.Cpu)), M("2P", () => new CounterfireGame(CounterfireMode.Versus))),
-        Game("Buck Rogers", Shelf.Shooters, M("1P", () => new BuckRogersGame())),
+        Game("Buck Rogers", Shelf.Shooters, M("1P", () => new BuckRogersGame(), steps: 18.8)),
         Game("Round 42", Shelf.Shooters, M("1P", () => new Round42Game())),
         Game("Blindside", Shelf.Shooters, M("2P", () => new BlindsideGame())),
         Game("Ricochet Tanks", Shelf.Shooters, M("2P", () => new RicochetTanksGame())),
 
         Game("Bomber Man", Shelf.Action, M("1P", () => new BombermanGame(solo: true), play: PlayStyle.VsComputer), M("2P", () => new BombermanGame(fonts))),
-        Game("Dig Dug", Shelf.Action, M("1P", () => new DigDugGame())),
+        Game("Dig Dug", Shelf.Action, M("1P", () => new DigDugGame(), steps: 12.0)),
         Game("Loosestone", Shelf.Action, M("1P", () => new LoosestoneGame()), M("RACE", () => new LoosestoneGame(LoosestoneMode.Race))),
-        Game("Pac-Man", Shelf.Action, M("2P", () => new PacManGame())),
+        Game("Pac-Man", Shelf.Action, M("2P", () => new PacManGame(), steps: 20.8)),
         Game("Metro Rush", Shelf.Action, M("1P", () => new MetroRush.MetroRushGame(), 25)),
         Game("Brinkrun", Shelf.Action, M("1P", () => new BrinkrunGame()), M("RACE", () => new BrinkrunGame(BrinkrunMode.Race))),
-        Game("Fire Brigade", Shelf.Action, M("1P", () => new FireBrigadeGame())),
+        Game("Fire Brigade", Shelf.Action, M("1P", () => new FireBrigadeGame(), steps: 19.9)),
         Game("Root Beer Tapper", Shelf.Action, M("1P", () => new RootBeerTapperGame())),
         Game("Snake", Shelf.Action, M("1P", () => new SnakePlayableGame()), M("2P", () => new SnakeGame2P())),
         Game("Threadlight", Shelf.Action, M("1P", () => new ThreadlightGame()), M("RACE", () => new ThreadlightGame(ThreadlightMode.Race)), M("TAG", () => new ThreadlightGame(ThreadlightMode.Hunt), play: PlayStyle.Versus)),
@@ -156,7 +166,7 @@ public static class Catalog
         Game("Jaywalker", Shelf.Action, M("1P", () => new JaywalkerGame()), M("2P", () => new JaywalkerGame(JaywalkerMode.Crossfire))),
 
         Game("Spike Rush", Shelf.Platform, M("1P", () => new SpikeRushGame()), M("2P", () => new SpikeRushGame(SpikeRushMode.Duel))),
-        Game("Moonboot", Shelf.Platform, M("1P", () => new MoonbootGame())),
+        Game("Moonboot", Shelf.Platform, M("1P", () => new MoonbootGame(), steps: 12.1)),
         Game("Brinepop", Shelf.Platform, M("1P", () => new BrinepopGame()), M("CO-OP", () => new BrinepopGame(BrinepopMode.Coop))),
         Game("Lanternfall", Shelf.Platform, M("1P", () => new LanternfallGame()), M("RELAY", () => new LanternfallGame(LanternfallMode.Relay))),
         Game("Cinderdeep", Shelf.Platform, M("1P", () => new CinderdeepGame()), M("RACE", () => new CinderdeepGame(CinderdeepMode.Race))),
@@ -175,7 +185,7 @@ public static class Catalog
             M("2P", () => new KartwheelGame(KartwheelMode.Versus))),
         Game("Undercut", Shelf.DriveAndFly, M("1P", () => new UndercutGame()), M("2P", () => new UndercutGame(UndercutMode.Versus)), M("CO-OP", () => new UndercutGame(UndercutMode.Coop))),
         Game("Lifeline", Shelf.DriveAndFly, M("1P", () => new LifelineGame())),
-        Game("Rally-X", Shelf.DriveAndFly, M("1P", () => new RallyXGame())),
+        Game("Rally-X", Shelf.DriveAndFly, M("1P", () => new RallyXGame(), steps: 12.1)),
         Game("Lunar Lander", Shelf.DriveAndFly, M("1P", () => new LunarLanderGame()), M("2P", () => new LunarLanderGame(LunarLanderMode.Versus))),
         Game("Flappy Bird", Shelf.DriveAndFly, M("1P", () => new FlappyBirdGame(fonts), 50)),
         Game("Blitz", Shelf.DriveAndFly, M("1P", () => new BlitzGame())),
@@ -196,6 +206,7 @@ public static class Catalog
         Game("Echo", Shelf.Puzzle, M("1P", () => new EchoGame()), M("2P", () => new EchoGame(EchoMode.Chain))),
         Game("Glimpse", Shelf.Puzzle, M("1P", () => new GlimpseGame()), M("2P", () => new GlimpseGame(GlimpseMode.Race))),
 
+        Game("Crossdeck", Shelf.Tabletop, M("CO-OP", () => new CrossdeckGame()), M("1P", () => new CrossdeckGame(CrossdeckMode.Solo), play: PlayStyle.Solo)),
         Game("Boomtown", Shelf.Tabletop, M("1P", () => new BoomtownGame(BoomtownMode.VsComputer)), M("2P", () => new BoomtownGame())),
         Game("Runback", Shelf.Tabletop, M("1P", () => new RunbackGame(RunbackMode.VsComputer)), M("2P", () => new RunbackGame())),
         Game("Chess", Shelf.Tabletop, M("1P", () => new ChessGame(ChessMode.Classic1P)), M("2P", () => new ChessGame(ChessMode.Classic2P)),
@@ -208,7 +219,7 @@ public static class Catalog
         Game("Checkers", Shelf.Tabletop, M("1P", () => new CheckersGame(CheckersMode.VsComputer)), M("2P", () => new CheckersGame())),
         Game("Morris", Shelf.Tabletop, M("1P", () => new MorrisGame(MorrisMode.VsComputer)), M("2P", () => new MorrisGame())),
         Game("Othello", Shelf.Tabletop, M("1P", () => new OthelloGame(OthelloMode.VsComputer)), M("2P", () => new OthelloGame())),
-        Game("Connect Four", Shelf.Tabletop, M("1P", () => new ConnectFourGame(solo: true)), M("2P", () => new ConnectFourGame())),
+        Game("Connect Four", Shelf.Tabletop, M("1P", () => new ConnectFourGame(solo: true), steps: 19.8), M("2P", () => new ConnectFourGame(), steps: 19.8)),
         Game("Salvo Rush", Shelf.Tabletop, M("1P", () => new SalvoRushGame(SalvoMode.VsComputer)), M("2P", () => new SalvoRushGame())),
         Game("Tic Tac Toe", Shelf.Tabletop, M("1P", () => new TicTacToeGame(TicTacToeMode.VsComputer)), M("2P", () => new TicTacToeGame())),
         Game("Blackjack", Shelf.Tabletop, M("1P", () => new BlackjackGame(), play: PlayStyle.Solo)),

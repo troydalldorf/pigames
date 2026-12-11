@@ -79,6 +79,7 @@ public static class GameDates
         ["Tidecoil"] = DateTimeOffset.Parse("2026-12-11T09:31:19-06:00"),
         ["Lifeline"] = DateTimeOffset.Parse("2026-12-11T09:31:53-06:00"),
         ["Counterfire"] = DateTimeOffset.Parse("2026-12-11T09:46:53-06:00"),
-        ["Shatterbelt"] = DateTimeOffset.Parse("2026-12-11T10:15:00-06:00"),
+        ["Crossdeck"] = DateTimeOffset.Parse("2026-12-11T11:34:19-06:00"),
+        ["Shatterbelt"] = DateTimeOffset.Parse("2026-12-11T11:45:00-06:00"),
     };
 }
