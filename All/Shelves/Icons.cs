@@ -1047,6 +1047,25 @@ public static class Icons
             g.R(9, 9 - b, 6, 6, "#d6c8a0");
             g.S(10 + face % 3 * 2 % 5, 10 - b, "#281408"); g.S(13, 13 - b, "#281408"); g.S(11, 11 - b + face % 2, "#281408");
         },
+        ["Crossdeck"] = (g, t) =>
+        {
+            // Two hands of cards facing each other across a monster: the near card fires, the
+            // far one guards, and the monster's red sword blinks at whoever it's about to hit.
+            for (var i = 0; i < 3; i++)
+            {
+                var up = i == 1 && Sin(t * 3) > 0 ? 1 : 0;
+                g.R(3 + i * 7, 16 - up, 5, 7, "#2a120a"); g.B(3 + i * 7, 16 - up, 5, 7, i == 1 ? "#ff6a3a" : "#8a3a20");
+                g.R(3 + i * 7, 1, 5, 7, "#06241f"); g.B(3 + i * 7, 1, 5, 7, "#1a8f82");
+            }
+            g.R(12, 18, 1, 1, "#ff3646"); g.S(11, 19, "#ff3646"); g.S(13, 19, "#ff3646");
+            g.R(5, 3, 1, 2, "#4f9bff"); g.R(12, 3, 1, 2, "#4f9bff"); g.R(19, 3, 1, 2, "#ffc83a");
+            g.R(9, 9, 6, 5, "#46b83a"); g.S(10, 10, "#e8ffe0"); g.S(13, 10, "#e8ffe0"); g.R(10, 12, 4, 1, "#d83030");
+            g.S(8, 9, "#1f6a1a"); g.S(15, 9, "#1f6a1a"); g.S(11, 8, "#1f6a1a");
+            var k = t * 1.2 % 1;
+            if (k < 0.5) g.S(12, 15 - k * 6, "#ffe0a0");
+            else if (k < 0.62) g.C(12, 11, 2, "#ffffff");
+            if (F(t * 2) % 2 == 0) { g.S(17, 12, "#ff3646"); g.S(18, 11, "#ff3646"); g.S(19, 10, "#ff3646"); }
+        },
         ["Boomtown"] = (g, t) =>
         {
             // A ring of lots in district colours, a token hopping round it and cash in the middle.
