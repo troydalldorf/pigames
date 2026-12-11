@@ -52,6 +52,14 @@ public sealed partial class StormholdGame
         for (var i = 0; i < 2; i++) if (slingFlash[i] > 0) slingFlash[i]--;
         for (var i = 0; i < 3; i++) { if (runeFlash[i] > 0) runeFlash[i]--; if (cellFlash[i] > 0) cellFlash[i]--; if (dropFlash[i] > 0) dropFlash[i]--; }
         StepRain();
+        // The light show throws a strike somewhere on screen every second and a half.
+        if (Attract && (tick - lastInputTick) % 90 == 0)
+        {
+            var strike = Lightning.FromSky(8 + random.Next(48), (int)camera + 20 + random.Next(30));
+            strike.Life = 14;
+            bolts.Add(strike);
+            Flash(0.3f, BoltColor);
+        }
     }
 
     private void StepRain()
@@ -121,6 +129,32 @@ public sealed partial class StormholdGame
     private void DropFx(Capsule c) =>
         particles.Burst(Px((c.X0 + c.X1) / 2) - 1, Px(c.Y0) - 1, 3, 2, RuneColor, 6);
 
+    private void LoopFx()
+    {
+        var r = Table.Gale;
+        var points = new List<PointF>();
+        for (var s = 0f; s <= r.Length; s += 70)
+        {
+            var (x, y) = r.At(s);
+            points.Add(new PointF(Px(x), Px(y)));
+        }
+        bolts.Add(new Lightning(points) { Life = 16, Forks = 1, Roughness = 0.1f, GlowColor = Color.FromArgb(60, 160, 255) });
+    }
+
+    private void MissionFx()
+    {
+        rings.Add(new Ring(Px(Table.Saucer.X), Px(Table.Saucer.Y), 0.9f, 30) { Color = Gold, AltColor = Color.White });
+        Flash(0.4f, Gold);
+    }
+
+    private void MissionWonFx()
+    {
+        bursts.Add(RadialLightning.Burst(Px(Table.EyeCentre.X), Px(Table.EyeCentre.Y), 22, 9));
+        rings.Add(new Ring(Px(Table.EyeCentre.X), Px(Table.EyeCentre.Y), 0.8f, 36) { Color = Gold, AltColor = BoltColor });
+        shake.Start(10, 1);
+        Flash(0.6f, Gold);
+    }
+
     private void LanesFx() => rings.Add(new Ring(Px(240), Px(Table.RolloverY), 0.8f, 18) { Color = Gold, AltColor = Color.White });
 
     private void KickbackFx()
@@ -189,6 +223,7 @@ public sealed partial class StormholdGame
         particles.Draw(field);
         DrawHud(screen);
         if (bannerTicks > 0) DrawBanner(screen);
+        else if (Attract && (tick - lastInputTick) / 240 % 2 == 1) DrawTitle(screen);
     }
 
     private static int Byte(float v) => (int)Math.Clamp(v, 0, 255);
@@ -221,11 +256,11 @@ public sealed partial class StormholdGame
                 var behind = (head - i + 12) % 12;
                 var lamp = Tempest ? (tick % 10 < 5 ? White : Violet) : Eye ? (tick % 20 < 10 ? Violet : VioletOff)
                     : behind == 0 ? White : behind == 1 ? Violet : behind == 2 ? Violet * 0.6f : VioletOff;
-                v.Disc(ex + MathF.Cos(a) * 104, ey + MathF.Sin(a) * 104, 6, lamp, 1, dome: true);
+                Lamp(v, ex + MathF.Cos(a) * 104, ey + MathF.Sin(a) * 104, 6, true, Attract ? White : lamp, VioletOff);
             }
             // Storm level: four lamps under the lowest cell.
             for (var i = 0; i < 4; i++)
-                v.Disc(ex - 27 + i * 18, 418, 5, i < up.StormLevel ? (i == up.StormLevel - 1 && blink ? White : Ice) : Rgb.Hex("#14303a"), 1, dome: true);
+                Lamp(v, ex - 27 + i * 18, 418, 5, i < up.StormLevel, i == up.StormLevel - 1 && blink ? White : Ice, Rgb.Hex("#14303a"));
         }
         // The ward stones: raised and lit, or sunk into the playfield. An arrow under them flashes while any stand.
         foreach (var d in Table.Drops)
@@ -233,34 +268,56 @@ public sealed partial class StormholdGame
             if (d.Active) v.Capsule(d.X0, d.Y0, d.X1, d.Y1, 6, dropFlash[d.Tag - Table.DropTag] > 0 ? White : Violet, 1, dome: true);
             else v.Capsule(d.X0, d.Y0, d.X1, d.Y1, 2, VioletOff);
         }
-        v.Triangle((281, 522), (272, 538), (290, 538), Table.Drops.Any(d => d.Active) && tick % 20 < 10 ? Violet : VioletOff);
+        var wardBlink = Running == Mission.WardBreak ? tick % 6 < 3 : tick % 20 < 10;
+        v.Triangle((281, 522), (272, 538), (290, 538), Table.Drops.Any(d => d.Active) && wardBlink ? (Running == Mission.WardBreak ? White : Violet) : VioletOff);
+        // The Gale loop's mouth arrow.
+        v.Triangle((392, 492), (383, 508), (401, 508), Running == Mission.GaleRun ? (tick % 6 < 3 ? White : Ice) : !up.MissionLit && Running == Mission.None ? Ice : Rgb.Hex("#14303a"));
         // The spinner: a blade across the left lane that flickers while it spins.
         var spinning = SpinTicks > 0;
         var bladeWide = spinning && tick % 4 < 2;
         v.Capsule(Table.SpinnerX0 + 10, Table.SpinnerY, Table.SpinnerX1 - 14, Table.SpinnerY, bladeWide ? 5 : 2.5f, spinning ? White : Rgb.Hex("#8a9daa"));
         // Inlane lamps: lit while the bolt shot doubles the Skybridge.
         foreach (var x in new[] { 70f, 408f })
-            v.Disc(x, Table.InlaneY - 22, 6, BoltLit ? (tick % 8 < 4 ? White : Ice) : Rgb.Hex("#14303a"), 1, dome: true);
+            Lamp(v, x, Table.InlaneY - 22, 6, BoltLit, tick % 8 < 4 ? White : Ice, Rgb.Hex("#14303a"));
         // Bonus multiplier lamps above the flippers: x2 to x5.
         for (var m = 2; m <= 5; m++)
-            v.Disc(212 + (m - 2) * 18, 700, 5, m <= Multiplier ? LampGold : LampGoldOff, 1, dome: true);
+            Lamp(v, 212 + (m - 2) * 18, 700, 5, m <= Multiplier, LampGold, LampGoldOff);
         // Extra ball is lit for the next Skybridge.
-        if (up.Ramps == 5 && !up.ExtraGiven) v.Disc(160, 500, 6, blink ? Green : GreenOff, 1, dome: true);
+        Lamp(v, 160, 500, 6, up.Ramps == 5 && !up.ExtraGiven && blink, Green, GreenOff);
+        // The Gale loop: five arrow lamps up its lane that chase toward the top, fast while Gale Run is on.
+        for (var i = 0; i < 5; i++)
+        {
+            var (gx, gy) = Table.Gale.At(20 + i * 60);
+            var speed = Running == Mission.GaleRun ? 2 : 6;
+            var on = (tick / speed - i + 100) % 5 == 0 || (Running == Mission.GaleRun && (tick / speed - i + 100) % 5 == 1);
+            Lamp(v, gx, gy, 5, on, Running == Mission.GaleRun ? White : Ice, Rgb.Hex("#14303a"));
+        }
+        // Mission lamps across the top of the eye: done, running (flashing) and the one the tower will start.
+        for (var i = 0; i < Missions.Length; i++)
+        {
+            var done = i < up.MissionsDone % Missions.Length;
+            var current = i == up.NextMission;
+            var on = done || (current && Running != Mission.None && tick % 8 < 4) || (current && up.MissionLit && blink);
+            Lamp(v, 195 + i * 18, 205, 5, on, done ? Ice : current && Running != Mission.None ? White : LampGold, LampGoldOff);
+        }
 
         foreach (var r in Table.Runes)
-            v.Capsule(r.X0, r.Y0, r.X1, r.Y1, 5, runeFlash[r.Tag] > 0 ? White : up.Runes[r.Tag] ? Violet : VioletOff, 1, dome: true);
+            v.Capsule(r.X0, r.Y0, r.X1, r.Y1, 5, runeFlash[r.Tag] > 0 || (Running == Mission.RuneHunt && !runeHunt[r.Tag] && tick % 8 < 4) ? White
+                : up.Runes[r.Tag] ? Violet : VioletOff, 1, dome: true);
         for (var lane = 0; lane < 3; lane++)
         {
             var skill = (Stage == Phase.Plunge || skillArmed) && lane == skillLane && blink;
-            v.Disc(Table.Lanes[lane], 138, 8, skill ? White : up.Lanes[lane] ? LampGold : LampGoldOff, 1, dome: true);
+            Lamp(v, Table.Lanes[lane], 138, 8, skill || up.Lanes[lane], skill ? White : LampGold, LampGoldOff);
         }
         // The bell tower ring: gold when a lock is lit, violet when it will start Eye of the Storm.
         var tower = up.EyeLit ? (blink ? Violet : VioletOff) : up.LockLit ? (blink ? LampGold : LampGoldOff)
+            : up.MissionLit && Running == Mission.None ? (tick % 10 < 5 ? LampGold : White)
             : up.MysteryLit ? (tick % 12 < 6 ? Ice : White) : Rgb.Hex("#5d6d79");
         v.Ring(Table.Saucer.X, Table.Saucer.Y, 15, 5, tower);
         for (var i = 0; i < up.Locks; i++) v.Disc(Table.Saucer.X - 12 + i * 12, Table.Saucer.Y + 30, 4, LampGold);
         // The Skybridge arrow: gold to light the lock, flashing for a jackpot, white in Eye of the Storm.
         var arrow = Eye ? (blink ? White : VioletOff) : Tempest ? (tick % 12 < 6 ? LampGold : White)
+            : Running is Mission.RampRush or Mission.BoltRace ? (tick % 6 < 3 ? White : LampGold)
             : ComboOpen || BoltLit ? (tick % 8 < 4 ? White : Ice) : !up.LockLit && !up.EyeLit ? LampGold : LampGoldOff;
         v.Triangle((136, 488), (124, 510), (148, 510), arrow);
         // Kickback arrow at the foot of the left outlane, and the lightning rod between the flippers.
@@ -274,7 +331,7 @@ public sealed partial class StormholdGame
         {
             var hot = cellFlash[p.Tag] > 0;
             v.Disc(p.X, p.Y, p.Radius, CellBody, 1, dome: true);
-            v.Ring(p.X, p.Y, p.Radius - 3, 4, hot ? White : Eye ? Violet : CellRing);
+            v.Ring(p.X, p.Y, p.Radius - 3, 4, hot || (Running == Mission.CellSurge && (tick + p.Tag * 3) % 9 < 3) ? White : Eye ? Violet : CellRing);
             v.Disc(p.X, p.Y, 14, hot ? White : CellCap, 1, dome: true);
         }
 
@@ -283,11 +340,32 @@ public sealed partial class StormholdGame
         v.Capsule(483, plunger, 503, plunger, 3, Pull > 0.97f && blink ? White : LampGold);
 
         foreach (var f in Table.World.Flippers) DrawFlipper(v, f);
-        foreach (var b in Balls) if (b.Rail == null) DrawBall(v, b);
+        // Balls on the playfield and in the Gale loop pass under the Skybridge; balls on it ride over.
+        foreach (var b in Balls) if (b.Rail != Table.Skybridge) DrawBall(v, b);
         v.Over(Art.Ramp);
-        foreach (var b in Balls) if (b.Rail != null) DrawBall(v, b);
+        foreach (var b in Balls) if (b.Rail == Table.Skybridge) DrawBall(v, b);
 
         foreach (var (x, y, _) in rain) v.Capsule(x, y, x - 4, y + 18, 1.4f, RainColor, 0.35f);
+    }
+
+    /// <summary>
+    /// A round insert lamp. In the light show the lamps ignore the rules and run patterns instead:
+    /// a band sweeping up the table, a checkerboard blink, and rings spreading from the storm eye.
+    /// </summary>
+    private void Lamp(SampleCanvas v, float x, float y, float r, bool on, Rgb onColor, Rgb offColor)
+    {
+        if (Attract)
+        {
+            var t = tick - lastInputTick - AttractTicks;
+            var (ex, ey) = Table.EyeCentre;
+            on = (t / (4 * TicksPerSecond) % 3) switch
+            {
+                0 => ((int)(Table.Length - y) / 4 + t * 3) % 160 < 40,
+                1 => (((int)(x / 40) + (int)(y / 40)) % 2 == 0) == (t / 12 % 2 == 0),
+                _ => ((int)MathF.Sqrt((x - ex) * (x - ex) + (y - ey) * (y - ey)) / 3 + 1000 - t * 4) % 60 < 14,
+            };
+        }
+        v.Disc(x, y, r, on ? onColor : offColor, 1, dome: true);
     }
 
     private static void DrawFlipper(SampleCanvas v, Flipper f)
@@ -352,6 +430,8 @@ public sealed partial class StormholdGame
         }
         TinyFont.Draw(d, x, 0, Color.White, up.Score.ToString());
         if (Eye) TinyFont.Draw(d, 44, 0, RuneColor, EyeSecondsLeft.ToString());
+        else if (Running == Mission.BoltRace) TinyFont.Draw(d, 64 - TinyFont.Width((Hurry / 1000) + "K") - 10, 0, Gold, (Hurry / 1000) + "K");
+        else if (Running != Mission.None) TinyFont.Draw(d, 44, 0, MissionSecondsLeft <= 5 && tick % 10 < 5 ? Color.White : Gold, MissionSecondsLeft.ToString());
         else if (Multiplier > 1) TinyFont.Draw(d, 44, 0, Gold, "X" + Multiplier);
         // Balls left, counting the one in play, as dots at the right.
         for (var i = 0; i < Math.Min(3, up.BallsLeft + up.ExtraBalls); i++)
@@ -360,6 +440,15 @@ public sealed partial class StormholdGame
             d.DrawRectangle(62 - i * 3, 1, 2, 2, c, c);
         }
         d.DrawLine(0, HudHeight - 1, 63, HudHeight - 1, Color.FromArgb(20, 28, 40));
+    }
+
+    private void DrawTitle(IDisplay d)
+    {
+        const string title = "STORMHOLD";
+        var x = (64 - TinyFont.Width(title)) / 2;
+        d.DrawRectangle(x - 3, 25, TinyFont.Width(title) + 6, 13, Color.FromArgb(60, 70, 120), Color.Black);
+        TinyFont.Draw(d, x, 27, tick % 20 < 14 ? BoltColor : Color.White, title);
+        TinyFont.Draw(d, (64 - TinyFont.Width("PULL")) / 2, 32, Gold, "PULL");
     }
 
     private void DrawBanner(IDisplay d)

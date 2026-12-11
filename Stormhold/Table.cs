@@ -33,6 +33,13 @@ internal sealed class Table
     public const float InlaneY = 650, InlaneX0 = 54, InlaneX1 = 86;
     public readonly Capsule Gate;
     public readonly Rail Skybridge;
+    /// <summary>
+    /// The Gale loop: an orbit for the right flipper. It climbs the right side, runs round under the arch
+    /// above the top lanes and lets the ball go at the top left, where it rolls down past the spinner.
+    /// It lies on the playfield (no height); only its mouth and guide make it a lane.
+    /// </summary>
+    public readonly Rail Gale;
+    public const int SkybridgeTag = 0, GaleTag = 1;
     public readonly List<(float X, float Y)> Arch = new();
     public readonly List<(float X, float Y)[]> SlingTriangles = new();
 
@@ -90,8 +97,13 @@ internal sealed class Table
         {
             (136, 452), (126, 360), (106, 268), (104, 180), (146, 104), (240, 66), (340, 88), (402, 150),
             (436, 240), (442, 340), (432, 450), (414, 540), (409, 596),
-        }, 48) { Mouth = (113, 438, 159, 470) };
+        }, 48, SkybridgeTag) { Mouth = (113, 438, 159, 470) };
         w.Rails.Add(Skybridge);
+        Gale = new Rail(new (float, float)[]
+        {
+            (392, 472), (418, 400), (440, 322), (452, 250), (444, 180), (408, 116), (350, 74), (260, 54), (172, 70), (118, 102),
+        }, 0, GaleTag) { Mouth = (372, 455, 412, 492) };
+        w.Rails.Add(Gale);
     }
 
     public Flipper Left => World.Flippers[0];

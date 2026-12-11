@@ -152,6 +152,34 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
     Check(made > 0, $"the left flipper can make the Skybridge ({made} of the scanned shots)");
 }
 {
+    // The Gale loop is a right-flipper shot: scan the right flipper's timings for loops made.
+    var made = 0;
+    var angles = new List<float>();
+    for (var delay = 0; delay <= 600; delay += 10)
+    for (var x = 280f; x <= 320; x += 20)
+    {
+        var t = new Table();
+        var b = Drop(t, x, 690);
+        t.World.RailExit = (_, r, done) => { if (done && r.Tag == Table.GaleTag) made++; };
+        Run(t, delay / 1000f);
+        t.Right.Held = true;
+        float? angle = null;
+        Run(t, 1.2f, _ => { if (angle == null && b.Vy < -1200 && b.Y < 720) angle = MathF.Atan2(-b.Vy, b.Vx) * 180 / MathF.PI; });
+        t.Right.Held = false;
+        Run(t, 2f);
+        if (angle is { } a) angles.Add(a);
+    }
+    Check(made > 0, $"the right flipper can make the Gale loop ({made} of the scanned shots; right flipper fans {angles.Min():0}° to {angles.Max():0}°)");
+    var tl = new Table();
+    var (gx, gy) = tl.Gale.At(0);
+    var (gtx, gty) = tl.Gale.Tangent(1);
+    bool? loopResult = null;
+    tl.World.RailExit = (_, r, done) => { if (r.Tag == Table.GaleTag) loopResult = done; };
+    Drop(tl, gx, gy + 6, gtx * 700, gty * 700);
+    Run(tl, 3);
+    Check(loopResult == false, "a weak Gale shot falls back out");
+}
+{
     // The Skybridge: a weak shot rolls back out of the mouth; a strong one makes it.
     var t = new Table();
     var (mx, my) = t.Skybridge.At(0);
@@ -299,6 +327,52 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
     Check(g.Players[0].Score - before >= 2 * 5000 + 5000, $"two quick Skybridges make a combo (+{g.Players[0].Score - before})");
 }
 {
+    // Missions: a Gale loop lights one, the bell tower starts it, and it pays when its goal is met.
+    var r = Rig.InPlay(1);
+    var g = r.Game;
+    void Shoot(Rail rail)
+    {
+        if (g.Stage == Phase.Plunge) r.Launch();
+        var b = g.Balls.First(x => !x.Frozen && x.Rail == null);
+        var (mx, my) = rail.At(0);
+        var (tx, ty) = rail.Tangent(1);
+        (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (mx, my + 6, tx * 2800, ty * 2800, tx * 2800, ty * 2800);
+        for (var i = 0; i < 90; i++) r.Step(Input.Left | Input.Right);
+    }
+    void Tower()
+    {
+        if (g.Stage == Phase.Plunge) r.Launch();
+        var b = g.Balls.First(x => !x.Frozen && x.Rail == null);
+        (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (Table.Saucer.X, Table.Saucer.Y - 2, 0, 100, 0, 100);
+        for (var i = 0; i < 90; i++) r.Step(Input.Left | Input.Right);
+    }
+    g.Players[0].LockLit = false;
+    Shoot(g.Table.Gale);
+    Check(g.Players[0].MissionLit, "a Gale loop lights a mission");
+    Tower();
+    Check(g.Running == StormholdGame.Mission.RampRush, $"the bell tower starts the first mission ({g.Running})");
+    var before = g.Players[0].Score;
+    Shoot(g.Table.Skybridge);
+    g.Players[0].LockLit = false;
+    Shoot(g.Table.Skybridge);
+    Check(g.Running == StormholdGame.Mission.None && g.Players[0].MissionsDone == 1 && g.Players[0].Score - before >= 30000,
+        $"Ramp Rush pays when two Skybridges are made in time (+{g.Players[0].Score - before})");
+    g.Players[0].LockLit = false;
+    Shoot(g.Table.Gale);
+    Tower();
+    Check(g.Running == StormholdGame.Mission.CellSurge, "the next mission is the next in line");
+    for (var i = 0; i < 21 * 60 && g.Running != StormholdGame.Mission.None; i++) r.Step(Input.Left | Input.Right);
+    Check(g.Running == StormholdGame.Mission.None && g.Players[0].NextMission == 1, "a mission that runs out of time fails and waits to be tried again");
+}
+{
+    // The light show: a ball left on the plunger for ten seconds starts it; touching anything stops it.
+    var r = new Rig(1);
+    for (var i = 0; i < 11 * 60; i++) r.Step();
+    Check(r.Game.Attract, "an idle table starts its light show");
+    r.Step(Input.Left);
+    Check(!r.Game.Attract, "a touch ends the light show");
+}
+{
     // Nudging: three bumps in quick succession tilt the ball.
     var r = Rig.InPlay(1);
     for (var n = 0; n < 3; n++) { r.Step(Input.Nudge); r.Step(); r.Step(); }
@@ -362,6 +436,11 @@ if (args.Length > 0)
     shot.Screen.Save(args[0], "5-ramp-done");
     for (var i = 0; i < 90; i++) shot.Step(Input.Left);
     shot.Screen.Save(args[0], "6-flippers");
+    var show = new Rig(1);
+    for (var i = 0; i < 13 * 60; i++) show.Step();
+    show.Screen.Save(args[0], "7-show");
+    for (var i = 0; i < 5 * 60; i++) show.Step();
+    show.Screen.Save(args[0], "8-show");
 }
 
 [Flags]

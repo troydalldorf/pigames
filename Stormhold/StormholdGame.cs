@@ -26,11 +26,26 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
 
     internal enum Phase { Plunge, Play, Drained, Turn, Over }
 
+    /// <summary>Timed missions, started at the bell tower once a Gale loop has lit one. Taken in turn.</summary>
+    internal enum Mission { None, RampRush, CellSurge, WardBreak, GaleRun, RuneHunt, BoltRace }
+    internal static readonly (Mission Kind, string Name, int Goal, int Seconds, int Award)[] Missions =
+    {
+        (Mission.RampRush, "RAMP RUSH", 2, 25, 30000),
+        (Mission.CellSurge, "CELL SURGE", 20, 20, 25000),
+        (Mission.WardBreak, "WARD BREAK", 3, 25, 30000),
+        (Mission.GaleRun, "GALE RUN", 2, 25, 35000),
+        (Mission.RuneHunt, "RUNE HUNT", 3, 25, 30000),
+        // A hurry-up: the Skybridge is worth 60000, falling 2000 a second, until you make it or time runs out.
+        (Mission.BoltRace, "BOLT RACE", 1, 20, 60000),
+    };
+    internal const int StormMasterAward = 100000, LoopAward = 3000;
+
     internal sealed class Player
     {
         public int Score, BallsLeft = BallsPerGame, BallNumber = 1, ExtraBalls;
         public int Locks, Tempests, Ramps;
-        public bool LockLit = true, KickbackLit = true, EyeLit, ExtraGiven, MysteryLit;
+        public bool LockLit = true, KickbackLit = true, EyeLit, ExtraGiven, MysteryLit, MissionLit;
+        public int NextMission, MissionsDone, Loops;
         /// <summary>Storm level, 1 to 4: raised by storm-cell hits, it multiplies what the cells and spinner pay.</summary>
         public int StormLevel = 1, CellHits, Wards;
         public readonly bool[] Runes = new bool[3];
@@ -52,6 +67,8 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     private int tick, phaseTick, saver, skillLane, chain, chainTicks, autoLaunch, autoLaunchTimer, eyeTicks, tiltTicks;
     private int saucerHold, saucerCool, rampsThisBall, runesThisBall, bumpsThisBall, bannerTicks;
     private int boltTicks, lastRampTick = -10000, combo, dropReset;
+    private int missionTicks, missionProgress, lastInputTick;
+    private readonly bool[] runeHunt = new bool[3];
     internal int SpinTicks;
     private PinBall? saucerBall;
     private bool skillArmed, wasPulling, saveAvailable;
@@ -92,6 +109,14 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     internal PinBall? Lead => Balls.Count == 0 ? null : Balls.MaxBy(b => b.Y);
     internal Player Up => Players[Current];
     internal bool BoltLit => boltTicks > 0;
+    internal Mission Running { get; private set; }
+    internal int MissionProgress => missionProgress;
+    internal int MissionSecondsLeft => (missionTicks + TicksPerSecond - 1) / TicksPerSecond;
+    /// <summary>What the Bolt Race hurry-up is worth right now.</summary>
+    internal int Hurry => Math.Max(10000, 60000 - (Missions[^1].Seconds * TicksPerSecond - missionTicks) * 2000 / TicksPerSecond / 1000 * 1000);
+    /// <summary>The light show: the ball has sat on the plunger for a while with nobody touching anything.</summary>
+    internal bool Attract => Stage == Phase.Plunge && tick - lastInputTick > AttractTicks;
+    private const int AttractTicks = 10 * TicksPerSecond;
     internal bool ComboOpen => tick - lastRampTick < ComboTicks;
     private const int BoltTicks = 8 * TicksPerSecond, ComboTicks = 5 * TicksPerSecond, CellsPerLevel = 25;
 
@@ -136,6 +161,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         s.Right = green || stick.IsRight();
         s.Pull = stick.IsDown() || buttons.IsRedPushed() || buttons.IsBluePushed() || buttons.IsYellowPushed();
         var nudge = stick.IsUp();
+        if (playing && (s.Left || s.Right || s.Pull || nudge)) lastInputTick = tick;
         s.NudgePressed |= nudge && !s.Nudge;
         s.Nudge = nudge;
 
@@ -259,6 +285,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         if (saver > 0) saver--;
         if (tiltTicks > 0) tiltTicks--;
         if (boltTicks > 0) boltTicks--;
+        if (Running != Mission.None && --missionTicks <= 0) FailMission();
         if (SpinTicks > 0) SpinTicks--;
         // A plunge that misses the top lanes misses the skill shot.
         if (skillArmed && phaseTick > 4 * TicksPerSecond) skillArmed = false;
@@ -322,6 +349,8 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         var view = Table.HeightPx - ViewHeight;
         var lead = Stage == Phase.Plunge ? null : Lead;
         var target = lead == null ? view : Math.Clamp(lead.Y * Table.PxPerMm - 34, 0, view);
+        // The light show pans slowly up the table and back.
+        if (Attract) target = view * (0.5f + 0.5f * MathF.Cos((tick - lastInputTick - AttractTicks) * MathF.PI / (8 * TicksPerSecond)));
         camera += (target - camera) * 0.15f;
     }
 
@@ -350,6 +379,11 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             case PartKind.Target when speed > 150:
                 Score(1000);
                 RuneFx(c);
+                if (Running == Mission.RuneHunt && !runeHunt[c.Tag])
+                {
+                    runeHunt[c.Tag] = true;
+                    Progress(Mission.RuneHunt);
+                }
                 if (Up.Runes[c.Tag]) break;
                 Up.Runes[c.Tag] = true;
                 runesThisBall++;
@@ -365,6 +399,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     private void OnBumper(PinBall b, Bumper p)
     {
         bumpsThisBall++;
+        Progress(Mission.CellSurge);
         Score(Eye ? 1000 : 100 * Up.StormLevel);
         if (++Up.CellHits % CellsPerLevel == 0 && Up.StormLevel < 4)
         {
@@ -385,6 +420,13 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     private void OnRailExit(PinBall b, Rail r, bool made)
     {
         if (!made) return;
+        if (r.Tag == Table.GaleTag)
+        {
+            Loop();
+            return;
+        }
+        Progress(Mission.RampRush);
+        if (Running == Mission.BoltRace) Progress(Mission.BoltRace);
         rampsThisBall++;
         Up.Ramps++;
         SkybridgeFx();
@@ -453,6 +495,71 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         }
     }
 
+    private void Loop()
+    {
+        Up.Loops++;
+        Progress(Mission.GaleRun);
+        LoopFx();
+        if (ComboOpen)
+        {
+            combo++;
+            Score(5000 * combo);
+            Show($"COMBO {combo + 1}", Gold, 60);
+        }
+        else combo = 0;
+        lastRampTick = tick;
+        Score(LoopAward * Up.StormLevel);
+        if (Tempest)
+        {
+            Jackpot += JackpotStep;
+            Show("JACKPOT " + Jackpot, Gold, 50);
+        }
+        else if (!Up.MissionLit && Running == Mission.None && !Eye)
+        {
+            Up.MissionLit = true;
+            Show("MISSION LIT", Gold);
+        }
+        else if (Running != Mission.GaleRun) Show("GALE LOOP", BoltColor, 50);
+    }
+
+    private void StartMission()
+    {
+        Up.MissionLit = false;
+        var m = Missions[Up.NextMission];
+        Running = m.Kind;
+        missionTicks = m.Seconds * TicksPerSecond;
+        missionProgress = 0;
+        Array.Clear(runeHunt);
+        Show(m.Name, Gold, 120);
+        MissionFx();
+    }
+
+    private void Progress(Mission kind)
+    {
+        if (Running != kind || Tilted) return;
+        var m = Missions[Up.NextMission];
+        if (++missionProgress < m.Goal) return;
+        var award = kind == Mission.BoltRace ? Hurry : m.Award;
+        Score(award);
+        Running = Mission.None;
+        Up.MissionsDone++;
+        Up.NextMission = (Up.NextMission + 1) % Missions.Length;
+        MissionWonFx();
+        if (Up.MissionsDone % Missions.Length == 0)
+        {
+            Score(StormMasterAward);
+            Show("STORM MASTER", Color.White, 150);
+        }
+        else Show($"WON {award}", Gold, 120);
+    }
+
+    private void FailMission()
+    {
+        // The mission stays next in line, to try again.
+        Running = Mission.None;
+        Show("MISSION FAILED", Color.Orange, 90);
+    }
+
     private void Spin(PinBall b)
     {
         var spins = Math.Clamp((int)(b.Speed / 150), 1, 20);
@@ -473,6 +580,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         c.Active = false;
         Up.Drops[i] = true;
         Score(750);
+        Progress(Mission.WardBreak);
         DropFx(c);
         if (!Up.Drops.All(d => d)) return;
         Up.Wards++;
@@ -566,7 +674,8 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         }
         if (!Up.LockLit)
         {
-            if (Up.MysteryLit) Mystery();
+            if (Up.MissionLit && Running == Mission.None) StartMission();
+            else if (Up.MysteryLit) Mystery();
             else Score(1500);
             return;
         }
@@ -740,6 +849,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         wasPulling = false;
         skillArmed = false;
         boltTicks = 0;
+        Running = Mission.None;
         combo = 0;
         lastRampTick = -10000;
         dropReset = 0;
