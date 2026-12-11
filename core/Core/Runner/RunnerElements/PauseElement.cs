@@ -1,3 +1,4 @@
+using Core.Sounds;
 using System.Diagnostics;
 using System.Drawing;
 using Core.Display;
@@ -172,8 +173,13 @@ public class PauseElement : IDuoPlayableGameElement, IOwnButtonLights
                 {
                     beat = b;
                     particles.Burst(26, 26, 12, 8, Beats - b == 1 ? PlayGreen : Cyan, 10);
+                    Sfx.Play(Sfx.Arcade.CountBeat, pitch: 1 + b * 0.12f);
                 }
-                if (InPhase >= BeatMs * Beats) PauseAction = GamePauseAction.Resume;
+                if (InPhase >= BeatMs * Beats)
+                {
+                    PauseAction = GamePauseAction.Resume;
+                    Sfx.Play(Sfx.Arcade.CountGo);
+                }
                 break;
 
             case Phase.Leaving:
@@ -184,6 +190,7 @@ public class PauseElement : IDuoPlayableGameElement, IOwnButtonLights
 
     private void Leave()
     {
+        Sfx.Play(Sfx.Arcade.Quit);
         phase = Phase.Leaving;
         phaseMs = nowMs;
         holdMs = HoldMs;

@@ -4,7 +4,7 @@ using Core.Display.LedMatrix;
 
 namespace Core.Display;
 
-public class LedDisplay : IDisplay, IDirectCanvasAccess
+public class LedDisplay : IDisplay, IDirectCanvasAccess, IAdjustableBrightness
 {
     private readonly RgbLedMatrix matrix;
     private RgbLedCanvas canvas;
@@ -14,19 +14,27 @@ public class LedDisplay : IDisplay, IDirectCanvasAccess
     /// Panel brightness in percent. At 100 a bright frame pulls enough current to sag the shared
     /// 5 V supply and brown out the Pi; 70 cuts those peaks by about a third and looks much the same.
     /// </summary>
-    public const int BrightnessPercent = 70;
+    public const int MaxBrightnessPercent = 70;
 
-    public LedDisplay()
+    /// <param name="brightnessPercent">Starting brightness; capped at <see cref="MaxBrightnessPercent"/>.</param>
+    public LedDisplay(int brightnessPercent = MaxBrightnessPercent)
     {
         matrix = new RgbLedMatrix(new RgbLedMatrixOptions
         {
             ChainLength = 1,
             Rows = 64,
             Cols = 64,
-            Brightness = BrightnessPercent,
+            Brightness = Math.Clamp(brightnessPercent, 1, MaxBrightnessPercent),
         });
         canvas = matrix.CreateOffscreenCanvas();
         stopwatch = new Stopwatch();
+    }
+
+    /// <summary>The panel's brightness, which can change between frames; capped at <see cref="MaxBrightnessPercent"/>.</summary>
+    public int BrightnessPercent
+    {
+        get => matrix.Brightness;
+        set => matrix.Brightness = (byte)Math.Clamp(value, 1, MaxBrightnessPercent);
     }
 
     public int Width => 64;

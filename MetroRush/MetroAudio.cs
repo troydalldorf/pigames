@@ -1,73 +1,33 @@
-using SharpAudio;
+using Core.Sounds;
 
 namespace MetroRush;
 
-// Two short precomputed stereo swishes place a passing train on the side it left.
+// A short whoosh for a passing train, through the arcade's mixer. The cabinet is mono, so the two
+// sides differ in pitch instead of in which speaker they come from.
 internal sealed class MetroAudio : IDisposable
 {
-    private readonly AudioEngine engine;
-    private readonly AudioSource source;
-    private readonly List<AudioBuffer> sounds = new();
+    private static readonly Sound PassSound = MakePass();
 
-    private MetroAudio(AudioEngine engine)
-    {
-        this.engine = engine;
-        source = engine.CreateSource();
-    }
+    internal static MetroAudio? Open() => new();
 
-    internal static MetroAudio? Open()
+    private static Sound MakePass()
     {
-        MetroAudio? audio = null;
-        AudioEngine? engine = null;
-        try
-        {
-            engine = AudioEngine.CreateDefault();
-            if (engine == null) return null;
-            audio = new MetroAudio(engine);
-            audio.AddPass(true);
-            audio.AddPass(false);
-            return audio;
-        }
-        catch (Exception e)
-        {
-            if (audio != null) audio.Dispose();
-            else engine?.Dispose();
-            Console.WriteLine($"Metro Rush sound unavailable: {e.Message}");
-            return null;
-        }
-    }
-
-    private void AddPass(bool left)
-    {
-        const int rate = 22050, frames = rate / 3;
-        var samples = new short[frames * 2];
+        const int frames = Sound.Rate / 3;
+        var samples = new float[frames];
         var noise = new Random(312);
         double rumble = 0;
-        for (int i = 0; i < frames; i++)
+        for (var i = 0; i < frames; i++)
         {
-            double t = (double)i / frames;
+            var t = (double)i / frames;
             rumble += (noise.NextDouble() * 2 - 1 - rumble) * (0.34 - 0.24 * t);
-            double sample = 19000 * Math.Sin(Math.PI * t) * (1 - t) * rumble;
-            samples[i * 2] = (short)(sample * (left ? 1 : 0.28));
-            samples[i * 2 + 1] = (short)(sample * (left ? 0.28 : 1));
+            samples[i] = (float)(0.58 * Math.Sin(Math.PI * t) * (1 - t) * rumble);
         }
-        var buffer = engine.CreateBuffer();
-        sounds.Add(buffer);
-        buffer.BufferData(samples, new AudioFormat { SampleRate = rate, Channels = 2, BitsPerSample = 16 });
+        return Sound.FromSamples("metro pass", samples);
     }
 
-    internal void Pass(int side)
-    {
-        source.Stop();
-        source.Flush();
-        source.QueueBuffer(sounds[side < 0 ? 0 : 1]);
-        source.Play();
-    }
+    internal void Pass(int side) => Sfx.Play(PassSound, pitch: side < 0 ? 0.94f : 1.06f);
 
     public void Dispose()
     {
-        source.Dispose();
-        foreach (var sound in sounds) sound.Dispose();
-        engine.Dispose();
     }
 }

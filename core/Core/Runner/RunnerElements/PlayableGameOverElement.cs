@@ -1,3 +1,4 @@
+using Core.Sounds;
 using System.Drawing;
 using Core.Display;
 using Core.Effects;
@@ -109,6 +110,13 @@ public class PlayableGameOverElement : IDuoPlayableGameElement, IOwnButtonLights
         fireworks.Reset();
         shake.Stop();
         ReadScore(game);
+        Sfx.Play(result.Kind switch
+        {
+            ResultKind.Win or ResultKind.PlayerWins or ResultKind.TeamWin => Sfx.Arcade.Win,
+            ResultKind.Lose => Sfx.Arcade.Lose,
+            ResultKind.Draw => Sfx.Arcade.Draw,
+            _ => Sfx.Arcade.Over,
+        });
         Console.WriteLine($"Game over: {state} as {playStyle} => {result.Kind} {result.Line1} {result.Line2}");
     }
 
@@ -156,6 +164,7 @@ public class PlayableGameOverElement : IDuoPlayableGameElement, IOwnButtonLights
     private void Choose(GameOverAction action)
     {
         chosen = action;
+        Sfx.Play(action == GameOverAction.PlayAgain ? Sfx.Select : Sfx.Back);
         chosenFrames = ChooseFrames;
         var again = action == GameOverAction.PlayAgain;
         var (x, _, colour) = Chip(again);

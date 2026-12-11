@@ -11,8 +11,4 @@
       <ProjectReference Include="..\..\core\Core\Core.csproj" />
     </ItemGroup>
 
-    <ItemGroup>
-        <Content Update="select.mp3" CopyToOutputDirectory="Always" />
-    </ItemGroup>
-
 </Project>

@@ -14,6 +14,15 @@ public sealed class MenuMemory
 
     public List<string> Recent { get; private set; } = new();
     public Dictionary<string, int> Modes { get; private set; } = new();
+    /// <summary>How many times each game has been started, for the Top Plays shelf.</summary>
+    public Dictionary<string, int> Plays { get; private set; } = new();
+    /// <summary>Seconds spent in each game.</summary>
+    public Dictionary<string, double> Seconds { get; private set; } = new();
+
+    /// <summary>The most-played games, most first: started at least twice, up to <see cref="RecentCount"/>.</summary>
+    public IEnumerable<string> MostPlayed =>
+        Plays.Where(p => p.Value >= 2).OrderByDescending(p => p.Value)
+            .ThenByDescending(p => Seconds.GetValueOrDefault(p.Key)).Take(RecentCount).Select(p => p.Key);
 
     /// <param name="path">The file, or null to remember nothing past this run.</param>
     public MenuMemory(string? path)
@@ -25,6 +34,8 @@ public sealed class MenuMemory
             var saved = JsonSerializer.Deserialize<Saved>(File.ReadAllText(path));
             if (saved?.Recent != null) Recent = saved.Recent.Take(RecentCount).ToList();
             if (saved?.Modes != null) Modes = saved.Modes;
+            if (saved?.Plays != null) Plays = saved.Plays;
+            if (saved?.Seconds != null) Seconds = saved.Seconds;
         }
         catch (Exception e)
         {
@@ -44,6 +55,14 @@ public sealed class MenuMemory
         Recent.Insert(0, game);
         if (Recent.Count > RecentCount) Recent.RemoveRange(RecentCount, Recent.Count - RecentCount);
         Modes[game] = mode;
+        Plays[game] = Plays.GetValueOrDefault(game) + 1;
+        Save();
+    }
+
+    /// <summary>Adds the time a game was played for, once it's over.</summary>
+    public void PlayedFor(string game, double seconds)
+    {
+        Seconds[game] = Math.Round(Seconds.GetValueOrDefault(game) + Math.Max(0, seconds));
         Save();
     }
 
@@ -55,7 +74,7 @@ public sealed class MenuMemory
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path, JsonSerializer.Serialize(new Saved { Recent = Recent, Modes = Modes }));
+            File.WriteAllText(path, JsonSerializer.Serialize(new Saved { Recent = Recent, Modes = Modes, Plays = Plays, Seconds = Seconds }));
         }
         catch (Exception e)
         {
@@ -67,5 +86,7 @@ public sealed class MenuMemory
     {
         public List<string>? Recent { get; set; }
         public Dictionary<string, int>? Modes { get; set; }
+        public Dictionary<string, int>? Plays { get; set; }
+        public Dictionary<string, double>? Seconds { get; set; }
     }
 }

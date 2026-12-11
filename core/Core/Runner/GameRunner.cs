@@ -19,9 +19,9 @@ public class GameRunner : IDisposable
     private readonly PlayableGameOverElement gameOverElement;
     private readonly PauseElement pauseElement;
     private readonly Leaderboard leaderboardElement = new();
-    //private readonly SoundPlayer player = new SoundPlayer();
-    // private readonly Sound winSound = new Sound("./sfx/win.mp3");
-    // private readonly Sound gameOverSound = new Sound("./sfx/game-over.mp3");
+
+    /// <summary>Called when a game finishes: its name, and how long it was played.</summary>
+    public event Action<string, TimeSpan>? Played;
 
     public GameRunner(IDisplay display, IFontFactory fontFactory)
     {
@@ -42,7 +42,11 @@ public class GameRunner : IDisposable
     {
         Console.WriteLine($"Starting {name}...");
         var playing = new RunnerState("playing", createGame(), GameState.Playing);
-        var paused = new RunnerState("paused", pauseElement, GameState.Playing, () => pauseElement.Begin(playing.Element, title));
+        var paused = new RunnerState("paused", pauseElement, GameState.Playing, () =>
+        {
+            Sfx.Play(Sfx.Arcade.Pause);
+            pauseElement.Begin(playing.Element, title);
+        });
         var gameOver = new RunnerState("game-over", gameOverElement, GameState.Playing,
             () => gameOverElement.Begin(playing.Element, playing.Element.State, play, title));
         var exit = new RunnerState("exit", gameOverElement, GameState.Exit);
@@ -62,6 +66,7 @@ public class GameRunner : IDisposable
                 DisposeGame(playing.Element);
                 playing.Element = createGame();
                 WaitForButtonsReleased();
+                Sfx.Play(Sfx.Arcade.GameStart);
             })
             .AddTransition(exit, _ => gameOverElement.GameOverAction == GameOverAction.Exit);
         leaderboard
@@ -75,6 +80,8 @@ public class GameRunner : IDisposable
         WaitForButtonsReleased();
         var current = playing;
         Console.WriteLine($"Running {name} with initial state, {current.Name}...");
+        Sfx.Play(Sfx.Arcade.GameStart);
+        var started = System.Diagnostics.Stopwatch.StartNew();
         var timing = new FrameTiming(name) { Extra = PollRate() };
         while (current.State != GameState.Exit)
         {
@@ -115,7 +122,8 @@ public class GameRunner : IDisposable
         }
 
         poller.Stop();
-        Console.WriteLine($"Exiting {name}...");
+        Console.WriteLine($"Exiting {name}... (played {started.Elapsed.TotalSeconds:0}s)");
+        Played?.Invoke(name, started.Elapsed);
         DisposeGame(playing.Element);
     }
 
