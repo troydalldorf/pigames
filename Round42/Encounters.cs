@@ -1,4 +1,5 @@
 using System.Numerics;
+using Core.Sounds;
 
 namespace Round42;
 
@@ -100,6 +101,7 @@ public sealed partial class Round42Game
             var aim = ship - gunner.Pos;
             if (aim.LengthSquared() < 1) aim = Vector2.UnitY;
             shots.Add(new Shot(gunner.Pos, Vector2.Normalize(aim) * (0.68f + round * 0.011f)));
+            Sfx.PlayVaried(Sfx.EnemyShot, 0.35f);
             gunner = null;
         }
     }
@@ -117,11 +119,14 @@ public sealed partial class Round42Game
         boss.Pos = new(32 + 19 * MathF.Sin(orbit), 21 + 4 * MathF.Sin(orbit * 2));
         if (LaserTick == 54) laserX = (int)MathF.Round(ship.X);
         if (LaserTick == 88) laserX = -1;
+        if (LaserTick == 78 && laserX >= 0) LaserFireFx();
+        if (LaserFiring) LaserBurnFx();
         if (LaserFiring && ship.Y >= boss.Pos.Y && MathF.Abs(ship.X - laserX) <= 2) HitShip();
         if (MathF.Abs(ship.X - boss.Pos.X) < 8 && MathF.Abs(ship.Y - boss.Pos.Y) < 5) HitShip();
         int interval = enraged ? 24 : 35;
         if (age % interval != 0) return;
         int width = round == LastRound ? 2 : 1;
+        Sfx.PlayVaried(Sfx.HeavyShot, 0.4f);
         for (int lane = -width; lane <= width; lane++)
         {
             float drift = round == 27 ? 0.45f * MathF.Sin(orbit) : 0;
@@ -162,6 +167,8 @@ public sealed partial class Round42Game
             if (Math.Abs(ship.X - gate.Center) <= gate.HalfWidth - 2)
             {
                 Award(gate.Exit ? 300 : 65);
+                GatePassFx(gate);
+                Sfx.Play(Sfx.Coin, 0.5f);
                 if (gate.Exit) ClearRound();
             }
             else

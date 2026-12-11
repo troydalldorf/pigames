@@ -3,6 +3,7 @@ using System.Drawing;
 using Core;
 using Core.Effects;
 using Core.Scores;
+using Core.Sounds;
 using Skyburst.Bits;
 
 namespace Skyburst;
@@ -26,8 +27,8 @@ public enum SkyburstMode
 /// Good firing fills the crowd's cheer (the right edge); misses drain it, and an empty cheer gets the
 /// show booed off. The crowd is kinder in the first show, and can't boo at all in its first eight bars. Perfect shots fill the grand meter (the left edge); when it's full, pull the stick
 /// down for eight beats of grand finale: every hit throws two more shells and scores double. Combos
-/// raise the multiplier to x4, and every 25 in a row puts a shape in the sky. There's no sound yet, so
-/// the beat is seen: the horizon and mortars pulse on it, and each show starts with a count-in.
+/// raise the multiplier to x4, and every 25 in a row puts a shape in the sky. The beat is seen as well as
+/// heard: the horizon and mortars pulse on it, and each show starts with a count-in.
 ///
 /// Runs in fixed 60-per-second ticks timed by a clock, so its timing doesn't depend on the frame rate.
 /// </summary>
@@ -200,6 +201,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
                 {
                     phase = Phase.Finale;
                     phaseTick = tick;
+                    Sfx.Play(Sfx.BigClear);
                     foreach (var p in players)
                         if (!p.Out && CurrentShow.Name == "NEW YEAR") WriteYear(p);
                 }
@@ -263,6 +265,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
                 p.Grand = 0;
                 p.GrandUntilMs = ms + GrandBeats * chart.BeatMs;
                 p.Pyro.Flash(Fireworks.Gold, 0.35f);
+                Sfx.Play(Sfx.PowerUp);
                 p.Shake = 10;
                 p.Say("GRAND!", p.W / 2f, 22, Fireworks.Gold, 70);
                 p.CrowdJump = 1;
@@ -295,6 +298,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
             return;
         }
         p.Pyro.Cascade(x, n.Y + 4, 12);
+        if (tick % 9 == 0) Sfx.PlayVaried(SkyburstSounds.Crackle, 0.7f, 0.2f);
         var beat = p.Chart.BeatMs;
         while (n.LastHoldTickMs + beat / 2 <= Math.Min(ms, n.EndMs))
         {
@@ -306,6 +310,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         n.HoldDone = true;
         Award(p, 50, ms);
         p.Pyro.Burst(FireworkShell.Strobe, x, n.Y + 2, LaneColor(n.Lane), Color.White, 0.55f);
+        Sfx.Play(SkyburstSounds.Burst, 0.8f);
         p.CrowdJump = 1;
     }
 
@@ -327,6 +332,10 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         var size = grade switch { Grade.Perfect => 1 + Math.Min(p.Combo, 30) * 0.006f, Grade.Good => 0.74f, _ => 0.5f };
         var kind = grade == Grade.Ok && n.Shell != FireworkShell.Willow && n.Shell != FireworkShell.Salute ? FireworkShell.Peony : n.Shell;
         p.Pyro.Burst(kind, x, y, main, second, size);
+        if (n.Lane == Lane.Up) Sfx.Play(SkyburstSounds.Salute);
+        else if (grade == Grade.Ok) Sfx.PlayVaried(SkyburstSounds.Pop);
+        else Sfx.Play(SkyburstSounds.Burst, grade == Grade.Perfect ? 1 : 0.8f, grade == Grade.Perfect ? 1 + Math.Min(p.Combo, 30) * 0.01f : 0.95f);
+        if (grade == Grade.Perfect && p.Combo > 1) Sfx.Play(Sfx.Combo, 0.5f, 0.9f + Math.Min(p.Combo, 20) * 0.04f);
         if (n.Lane == Lane.Up) p.Shake = 8;
         if (grade != Grade.Perfect) p.Say(early < 0 ? "EARLY" : "LATE", x, y + 8, Dim(LaneColor(n.Lane), 0.55f), 26);
         if (grade == Grade.Perfect) p.CrowdJump = Math.Max(p.CrowdJump, 0.6f);
@@ -352,6 +361,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         {
             var heart = p.Combo / ComboShapeEvery % 2 == 1;
             p.Pyro.Shape(heart ? Fireworks.HeartOutline : Fireworks.StarOutline, p.W / 2f, 18, heart ? Color.FromArgb(255, 70, 140) : Fireworks.Gold, 1);
+            Sfx.Play(Sfx.Bonus);
             p.Say($"{p.Combo} COMBO", p.W / 2f, 32, Color.White, 60);
             p.CrowdJump = 1;
         }
@@ -365,6 +375,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         p.Cheer = Math.Max(GraceFloor(p), p.Cheer - MissCost);
         var (x, y) = RocketAt(p, n, n.TimeMs);
         p.Pyro.Dud(x, y);
+        Sfx.Play(SkyburstSounds.Fizzle);
         p.Say("MISS", x, y + 6, Color.FromArgb(150, 60, 60), 30);
         if (p.Cheer <= 0) BooOff(p);
     }
@@ -374,6 +385,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
     {
         p.Cheer = Math.Max(GraceFloor(p), p.Cheer - (CurrentShow.Level == 0 ? 1.5f : 2));
         p.Pyro.Fizzle(MortarX(p, lane), Horizon - 1, LaneColor(lane));
+        Sfx.Play(Sfx.Error, 0.6f);
         if (p.Cheer <= 0) BooOff(p);
     }
 
@@ -391,6 +403,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         if (p.Out) return;
         p.Out = true;
         p.TimesBooed++;
+        Sfx.Play(Sfx.PowerDown);
         foreach (var other in p.Chart.Notes) other.Holding = false;
         p.Say("BOOED", p.W / 2f, 30, Color.FromArgb(255, 80, 60), 200);
     }

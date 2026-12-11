@@ -8,6 +8,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using Core;
+using Core.Sounds;
 using Core.Display;
 using Frontline;
 
@@ -234,6 +235,8 @@ for (var run = 0; run < (many ? 18 : 6); run++)
     Check(pilots[1].Presses > 0 && (vsComputer ? pilots[2].Reads == 0 : pilots[2].Presses > 0), $"{tag}: humans play through their controllers; the computer's is never read");
 }
 Check(outcomes.Distinct().Count() > 1, $"matches don't all end the same way ({string.Join(", ", outcomes)})");
+
+Check(Audio.PlayCount("whoosh") > 0 && Audio.PlayCount("score") + Audio.PlayCount("power down") > 0, "frontline plays send and capture sounds");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

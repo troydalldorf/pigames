@@ -2,6 +2,7 @@ using System.Drawing;
 using Checkers;
 using Checkers.Bits;
 using Core;
+using Core.Sounds;
 using Core.Display;
 
 static void Check(bool condition, string message)
@@ -130,6 +131,7 @@ quiet[7, 0] = new(2, true);
 Check(Finish(CheckersMode.Versus, new(quiet, 1, quietTurns: 79)) == GameOverState.Draw, "Quiet king draw");
 Finish(CheckersMode.Versus, opening);
 Finish(CheckersMode.VsComputer, opening);
+Check(Audio.PlayCount("place") > 0 && Audio.PlayCount("tick") > 0, "checkers plays piece and cursor sounds");
 Console.WriteLine("All checkers checks passed.");
 
 sealed class Pad : IPlayerConsole

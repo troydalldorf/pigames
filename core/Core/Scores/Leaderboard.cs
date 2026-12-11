@@ -1,3 +1,4 @@
+using Core.Sounds;
 using System.Diagnostics;
 using System.Drawing;
 using Core.Display;
@@ -65,7 +66,11 @@ public class Leaderboard : IPlayableGameElement
         frame = 0;
         fireworks.Reset();
         // Made the table: the sky goes up while the initials go in.
-        if (entering) fireworks.Celebrate(6, overTicks: 80, size: 0.7f);
+        if (entering)
+        {
+            fireworks.Celebrate(6, overTicks: 80, size: 0.7f);
+            Sfx.Play(Sfx.Arcade.HighScore);
+        }
     }
 
     /// <summary>The fireworks behind the screen, for tests.</summary>
@@ -93,10 +98,19 @@ public class Leaderboard : IPlayableGameElement
         if (move.IsDown()) initials[cursor] = Step(initials[cursor], -1);
         if (move.IsLeft() && cursor > 0) cursor--;
         if (move.IsRight() && cursor < 2) cursor++;
-        if (redPressed && cursor > 0) cursor--;
+        if (move != JoystickDirection.None) Sfx.Play(Sfx.Arcade.Letter, pitch: move.IsUp() || move.IsRight() ? 1.1f : 0.9f);
+        if (redPressed && cursor > 0)
+        {
+            cursor--;
+            Sfx.Play(Sfx.Back);
+        }
         if (greenPressed)
         {
-            if (cursor < 2) cursor++;
+            if (cursor < 2)
+            {
+                cursor++;
+                Sfx.Play(Sfx.Select);
+            }
             else Save();
         }
         console.LightButtons(cursor > 0, frame / 8 % 2 == 0, false, false);
@@ -125,6 +139,7 @@ public class Leaderboard : IPlayableGameElement
     {
         lastInitials = new string(initials);
         newRank = table!.Add(lastInitials, score);
+        Sfx.Play(Sfx.Arcade.Saved);
         entering = false;
         // Saved: a bigger volley, and a gold flash for a new top score.
         fireworks.Celebrate(newRank == 0 ? 10 : 5, overTicks: 70, size: newRank == 0 ? 0.85f : 0.7f);

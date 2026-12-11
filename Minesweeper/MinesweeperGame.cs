@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Drawing;
 using Core;
+using Core.Sounds;
 using Core.Effects;
 using Core.Scores;
 
@@ -369,6 +370,7 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
             if (dy != 0)
             {
                 pick = (pick + dy + 3) % 3;
+                Sfx.Play(Sfx.Tick);
                 particles.Burst(6, CardTop(pick) + 2, 52, 8, ColorFx.Dim(Levels[pick].Color, 0.7f), 8);
             }
         }
@@ -377,6 +379,7 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
             seat.PendingDig = false;
             rings.Add(new Ring(32, CardTop(pick) + 5, 1.6f, 40) { Color = Levels[pick].Color, AltColor = Color.White });
             flash.Start(2, Color.FromArgb(30, 30, 40));
+            Sfx.Play(Sfx.Select);
             StartSolo();
         }
     }
@@ -455,8 +458,10 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
 
     private void Nudge(Seat seat, int dx, int dy)
     {
+        var (oldX, oldY) = (seat.X, seat.Y);
         seat.X = Math.Clamp(seat.X + dx, 0, field.Width - 1);
         seat.Y = Math.Clamp(seat.Y + dy, 0, field.Height - 1);
+        if (seat.X != oldX || seat.Y != oldY) Sfx.Play(Sfx.Tick, 0.5f);
     }
 
     private static void Glide(Seat seat)
@@ -486,6 +491,7 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
             var (w, h, m, seed) = (field.Width, field.Height, field.MineCount, random.Next());
             generating = Task.Run(() => MineSolver.Generate(w, h, m, cell, new Random(seed), GenerateBudgetMs));
             Enter(MinesweeperPhase.Generating);
+            Sfx.Play(MinesweeperSounds.Reveal);
             var (sx, sy) = CellCentre(cell);
             rings.Add(new Ring(sx, sy, 2.2f, 70) { Color = Color.FromArgb(60, 200, 255), AltColor = Color.FromArgb(10, 60, 90) });
             return;
@@ -543,8 +549,10 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
 
         var opened = field.Open(cell);
         var lastRing = Spread(opened, step);
+        Sfx.PlayVaried(MinesweeperSounds.Reveal);
         if (opened.Count >= 12)
         {
+            Sfx.Play(MinesweeperSounds.Flood);
             var (sx, sy) = CellCentre(cell);
             rings.Add(new Ring(sx, sy, Pitch / (float)RingSteps, Math.Min(60, (lastRing + 1) * Pitch))
                 { Color = Color.FromArgb(70, 110, 170), AltColor = Color.FromArgb(20, 30, 60) });
@@ -581,11 +589,13 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
             // Not ready: show the cells it's counting.
             nudgeCell = cell;
             nudgeAt = step;
+            Sfx.Play(Sfx.Error, 0.5f);
             return;
         }
         var (sx, sy) = CellCentre(cell);
         rings.Add(new Ring(sx, sy, 1.2f, 9) { Color = Color.FromArgb(150, 190, 255), AltColor = Color.FromArgb(40, 60, 110) });
         var lastRing = 0;
+        Sfx.PlayVaried(MinesweeperSounds.Reveal);
         foreach (var t in targets.Where(t => !field.IsMine(t)))
             lastRing = Math.Max(lastRing, 1 + Spread(field.Open(t), step + RingSteps));
         var mine = targets.FirstOrDefault(field.IsMine, -1);
@@ -606,6 +616,7 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
         {
             var obvious = field.ObviousMines(cell);
             if (obvious.Count == 0) { Bump(seat); return; }
+            Sfx.Play(MinesweeperSounds.Flag);
             var i = 0;
             foreach (var o in obvious)
             {
@@ -619,10 +630,12 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
         if (field.State(cell) == CellState.Flagged)
         {
             flagAt[cell] = step;
+            Sfx.Play(MinesweeperSounds.Flag);
             particles.Burst(sx - 2, sy - 2, 4, 3, Color.FromArgb(255, 70, 50), 5);
         }
         else
         {
+            Sfx.Play(MinesweeperSounds.Unflag);
             particles.Burst(sx - 2, sy - 1, 4, 3, Color.FromArgb(120, 120, 140), 3);
         }
     }
@@ -634,18 +647,24 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
         if (safe == null)
         {
             pops.Add("NO HINT", 32, 50, Color.FromArgb(160, 160, 180));
+            Sfx.Play(Sfx.Error, 0.6f);
             return;
         }
         Hints++;
         penalty += HintSeconds;
         hintCell = safe.Value;
         hintAt = step;
+        Sfx.Play(Sfx.Pickup);
         seat.X = safe.Value % field.Width;
         seat.Y = safe.Value / field.Width;
         pops.Add("+" + HintSeconds, 52, 8, Color.FromArgb(255, 120, 80), 36);
     }
 
-    private void Bump(Seat seat) => seat.BumpUntil = step + 8;
+    private void Bump(Seat seat)
+    {
+        seat.BumpUntil = step + 8;
+        Sfx.Play(Sfx.Error, 0.7f);
+    }
 
     // ---------- Mine Hunt ----------
 
@@ -659,6 +678,7 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
         rings.Add(new Ring(sx, sy, 1.5f, 16) { Color = color, AltColor = Color.White });
         particles.Burst(sx - 3, sy - 3, 6, 6, color, 14);
         pops.Add("+1", sx, sy - 9, color, 26);
+        Sfx.Play(Sfx.Coin, 0.8f, claimed[player] > claimed[3 - player] ? 1.1f : 1);
         flash.Start(2, ColorFx.Dim(color, 0.25f));
         lastDig = cell;
         lastDigBy = player;
@@ -685,6 +705,7 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
         Enter(MinesweeperPhase.Lost);
         var (sx, sy) = CellCentre(cell);
         hitStop.Trigger(5);
+        Sfx.Play(MinesweeperSounds.Boom);
         flash.Start(3, Color.FromArgb(255, 240, 200));
         shake.Start(16, 2);
         particles.Burst(sx - 4, sy - 4, 8, 8, Color.FromArgb(255, 200, 60), 30);
@@ -719,7 +740,11 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
             var (sx, sy) = CellCentre(blasts[blastIndex++].Cell);
             particles.Burst(sx - 2, sy - 2, 5, 5, Color.FromArgb(255, 150, 40), 5);
             particles.Add(sx, sy, 0, -0.4f, Color.FromArgb(255, 240, 180), 8);
-            if (!shook) shake.Start(3, 1);
+            if (!shook)
+            {
+                shake.Start(3, 1);
+                Sfx.PlayVaried(Sfx.SmallExplosion, 0.5f);
+            }
             shook = true;
         }
     }

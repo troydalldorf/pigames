@@ -9,6 +9,7 @@ using System.Diagnostics;
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using Ninefold;
 
 var failures = 0;
@@ -182,6 +183,10 @@ var lightLog = new Dictionary<string, (double Sum, int Frames, double Peak)>();
 
 foreach (var (tag, (sum, n, peak)) in lightLog)
     Check(peak < 255 * 0.7, $"light in {tag}: average {sum / n:0} of 255, peak {peak:0} (panel cap 178)");
+
+// ---------- Sound ----------
+Check(Audio.PlayCount("place") > 0 && Audio.PlayCount("error") > 0 && Audio.PlayCount("clear") > 0 && Audio.PlayCount("level up") > 0,
+    $"digits placed, mistakes buzzed, units cleared and boards solved all sound ({Audio.PlayCount("place")} places, {Audio.PlayCount("error")} errors, {Audio.PlayCount("clear")} clears)");
 
 Console.WriteLine(failures == 0 ? "All checks passed." : $"{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

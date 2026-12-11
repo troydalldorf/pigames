@@ -5,6 +5,7 @@ using Core.Effects;
 using Core.Fonts;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Recall;
 
@@ -166,12 +167,17 @@ public sealed class GlimpseGame : IDuoPlayableGameElement, IOwnButtonLights, IHi
         switch (Phase)
         {
             case GlimpsePhase.Intro:
-                if (t >= introSteps) Enter(GlimpsePhase.Look);
+                if (t >= introSteps)
+                {
+                    Sfx.Play(Sfx.Spawn, 0.7f);
+                    Enter(GlimpsePhase.Look);
+                }
                 break;
             case GlimpsePhase.Look:
                 if (t >= LookSteps)
                 {
                     for (var p = 1; p <= 2; p++) players[p].Seat.Idle();
+                    Sfx.Play(Sfx.Swish);
                     Enter(GlimpsePhase.Recall);
                 }
                 break;
@@ -238,6 +244,7 @@ public sealed class GlimpseGame : IDuoPlayableGameElement, IOwnButtonLights, IHi
         {
             var x = Math.Clamp(pl.Cursor % n + dx, 0, n - 1);
             var y = Math.Clamp(pl.Cursor / n + dy, 0, n - 1);
+            if (y * n + x != pl.Cursor) Sfx.Play(Sfx.Tick, 0.5f);
             pl.Cursor = y * n + x;
         }
         var presses = pl.Seat.TakePresses();
@@ -246,8 +253,16 @@ public sealed class GlimpseGame : IDuoPlayableGameElement, IOwnButtonLights, IHi
         else if (presses.HasFlag(Buttons.Blue)) paint = TwoColours ? Buttons.Blue : Buttons.Green;
         else return;
 
-        if (pl.Marks.TryGetValue(pl.Cursor, out var had) && had == paint) pl.Marks.Remove(pl.Cursor);
-        else pl.Marks[pl.Cursor] = paint;
+        if (pl.Marks.TryGetValue(pl.Cursor, out var had) && had == paint)
+        {
+            pl.Marks.Remove(pl.Cursor);
+            Sfx.Play(Sfx.Click, 0.6f, 0.85f);
+        }
+        else
+        {
+            pl.Marks[pl.Cursor] = paint;
+            Sfx.Play(paint == Buttons.Blue ? Sfx.Click : Sfx.Place, 0.8f);
+        }
         if (pl.Marks.Count == Count) Check(p);
     }
 
@@ -261,6 +276,7 @@ public sealed class GlimpseGame : IDuoPlayableGameElement, IOwnButtonLights, IHi
         if (mode == GlimpseMode.Solo)
         {
             lastPerfect = perfect;
+            Sfx.Play(perfect ? Sfx.LevelUp : Sfx.Miss);
             if (perfect)
             {
                 var points = Count * Level;
@@ -286,6 +302,7 @@ public sealed class GlimpseGame : IDuoPlayableGameElement, IOwnButtonLights, IHi
         else
         {
             pl.Locked = true;
+            Sfx.Play(Sfx.Error, 0.7f);
             pl.BumpUntil = step + 12;
             if (players[1].Locked && players[2].Locked) EndRace(0);
         }
@@ -294,6 +311,7 @@ public sealed class GlimpseGame : IDuoPlayableGameElement, IOwnButtonLights, IHi
     private void EndRace(int winner)
     {
         roundWinner = winner;
+        Sfx.Play(winner > 0 ? Sfx.LevelUp : Sfx.Miss);
         if (winner > 0)
         {
             players[winner].Points++;

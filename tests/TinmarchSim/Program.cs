@@ -8,6 +8,7 @@ using System.Drawing;
 using System.IO.Compression;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using Tinmarch;
 using Tinmarch.Bits;
 
@@ -548,6 +549,9 @@ void Snap(TinmarchGame g, string name)
 // ---------- Drawing ----------
 Check(check.OffScreen == 0, $"nothing drawn off the screen ({check.OffScreen})");
 try { Directory.Delete(tmp, true); } catch { }
+// ---------- Sound ----------
+Check(Audio.PlayCount("pickup") > 0 && Audio.PlayCount("place") > 0, $"walkers saved and jobs given sound ({Audio.PlayCount("pickup")} saved, {Audio.PlayCount("place")} jobs)");
+
 Console.WriteLine(failures == 0 ? "ALL OK" : $"{failures} FAILED");
 return failures == 0 ? 0 : 1;
 

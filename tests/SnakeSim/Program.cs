@@ -1,6 +1,7 @@
 // dotnet run --project tests/SnakeSim
 using System.Drawing;
 using Core;
+using Core.Sounds;
 using Snake;
 
 static void Check(bool ok, string name)
@@ -115,6 +116,7 @@ for (var r = 0; r < 3; r++)
 Check(match.State == GameOverState.Player1Wins, "third single KO awards the match");
 Steps(solo, 200);
 Check(solo.State == GameOverState.ScoreComplete, "solo finishes after the crash effect");
+Check(Audio.PlayCount("pickup") > 0 && Audio.PlayCount("crash") > 0 && Audio.PlayCount("dash") > 0, "bites, boosts and crashes make sounds");
 
 sealed class Pad : IPlayerConsole
 {

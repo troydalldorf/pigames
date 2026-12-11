@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Core;
 using Core.Effects;
 using Core.Scores;
+using Core.Sounds;
 
 namespace MetroRush;
 
@@ -63,13 +64,19 @@ public sealed partial class MetroRushGame : IPlayableGameElement, IHighScoreGame
                 lastLane = targetLane;
                 lastMove = tick;
                 targetLane = next;
+                Sfx.PlayVaried(Sfx.Swish, 0.6f);
             }
         }
-        if (pressed.IsUp() && jump == 0 && slide == 0) jump = JumpTicks;
+        if (pressed.IsUp() && jump == 0 && slide == 0)
+        {
+            jump = JumpTicks;
+            Sfx.Play(Sfx.Jump);
+        }
         if (pressed.IsDown() && slide == 0)
         {
             jump = 0;
             slide = SlideTicks;
+            Sfx.Play(Sfx.Skid, 0.6f, 1.3f);
         }
     }
 
@@ -111,7 +118,11 @@ public sealed partial class MetroRushGame : IPlayableGameElement, IHighScoreGame
         tick++;
         sparks.Update();
         lane += Math.Clamp(targetLane - lane, -0.15f, 0.15f);
-        if (jump > 0 && --jump == 0) sparks.Burst(PlayerX - 2, 54, 4, 0, Dust, 4);
+        if (jump > 0 && --jump == 0)
+        {
+            sparks.Burst(PlayerX - 2, 54, 4, 0, Dust, 4);
+            Sfx.Play(Sfx.Land, 0.8f);
+        }
         if (slide > 0) slide--;
         if (stumble > 0) stumble--;
         if (nearFlash > 0) nearFlash--;
@@ -124,6 +135,7 @@ public sealed partial class MetroRushGame : IPlayableGameElement, IHighScoreGame
         if (tick == Course.Duration)
         {
             phase = Phase.Result;
+            Sfx.Play(Sfx.LevelUp);
             best = Math.Max(best, FinalScore);
         }
     }
@@ -142,6 +154,7 @@ public sealed partial class MetroRushGame : IPlayableGameElement, IHighScoreGame
             collected[index] = true;
             bonus += mark.Token == Token.Low ? 15 : 25;
             coinFlash = 7;
+            Sfx.PlayVaried(Sfx.Coin, 0.8f);
             sparks.Burst(PlayerX - 1, 49 - Lift, 2, 0, Gold, 3);
             return;
         }
@@ -151,12 +164,14 @@ public sealed partial class MetroRushGame : IPlayableGameElement, IHighScoreGame
             if (mark.Obstacle == Obstacle.Gate && slide > 0) return;
             bonus = Math.Max(-tick / 6, bonus - 75);
             stumble = 42;
+            Sfx.Play(Sfx.Crash, 0.7f);
             sparks.Burst(PlayerX - 3, 51, 6, 3, Coral, 12);
         }
         else if (mark.Obstacle == Obstacle.Train && mark.Lane == lastLane && tick - lastMove <= 14)
         {
             bonus += 40;
             nearFlash = 24;
+            Sfx.Play(Sfx.Bonus, 0.7f);
             int side = Math.Sign(mark.Lane - lane);
             for (int i = 0; i < 3; i++)
                 sparks.Add(PlayerX + 2 * side, 54, side * (0.4f + i * 0.25f), -0.7f, Gold, 12);

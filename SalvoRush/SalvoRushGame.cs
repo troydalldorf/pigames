@@ -3,6 +3,7 @@ using System.Drawing;
 using Core;
 using Core.Effects;
 using Core.Inputs;
+using Core.Sounds;
 
 namespace SalvoRush;
 
@@ -261,13 +262,16 @@ public partial class SalvoRushGame : IDuoPlayableGameElement, IOwnButtonLights, 
         var d = dy != 0 ? dy : dx;
         if (d != 0 && seat.PickHeld == 0)
         {
+            var was = pick;
             pick = Math.Clamp(pick + d, 0, 2);
+            if (pick != was) Sfx.Play(Sfx.Tick);
             particles.Burst(14, PickY(pick) + 1, 36, 3, Color.FromArgb(60, 140, 220), 6);
         }
         seat.PickHeld = d;
         seat.PendingSonar = false;
         if (!seat.PendingFire) return;
         seat.PendingFire = false;
+        Sfx.Play(Sfx.Select);
         rings.Add(new Ring(32, PickY(pick) + 2, 1.4f, 40) { Color = PlayerColors[1], AltColor = Color.FromArgb(20, 80, 160) });
         flash.Start(3, Color.FromArgb(10, 30, 60));
         StartMatch(null);
@@ -417,10 +421,12 @@ public partial class SalvoRushGame : IDuoPlayableGameElement, IOwnButtonLights, 
         }
     }
 
-    private static void Nudge(Seat seat, int dx, int dy)
+    private static void Nudge(Seat seat, int dx, int dy, bool quiet = false)
     {
+        var (ox, oy) = (seat.X, seat.Y);
         seat.X = Math.Clamp(seat.X + dx, 0, SalvoSea.Size - 1);
         seat.Y = Math.Clamp(seat.Y + dy, 0, SalvoSea.Size - 1);
+        if (!quiet && (ox != seat.X || oy != seat.Y)) Sfx.Play(Sfx.Tick);
     }
 
     private (int Move, int Pause) AiPace => ai!.Level switch
@@ -448,7 +454,7 @@ public partial class SalvoRushGame : IDuoPlayableGameElement, IOwnButtonLights, 
         {
             if (step - seat.AiMovedAt < move) return;
             seat.AiMovedAt = step;
-            Nudge(seat, Math.Sign(tx - seat.X), Math.Sign(ty - seat.Y));
+            Nudge(seat, Math.Sign(tx - seat.X), Math.Sign(ty - seat.Y), quiet: true);
             return;
         }
         if (seat.AiArrivedAt < 0) seat.AiArrivedAt = step;
@@ -473,8 +479,10 @@ public partial class SalvoRushGame : IDuoPlayableGameElement, IOwnButtonLights, 
         if (!Target(p).CanFireAt(seat.X, seat.Y))
         {
             seat.BumpUntil = step + 6;
+            if (!IsComputer(p)) Sfx.Play(Sfx.Error);
             return;
         }
+        Sfx.Play(SalvoSounds.Whistle, pitch: IsComputer(p) ? 0.85f : 1);
         shells.Add(new Shell(p, seat.X, seat.Y, step));
         seat.Reload = ReloadSteps;
         seat.Shots++;
@@ -497,6 +505,7 @@ public partial class SalvoRushGame : IDuoPlayableGameElement, IOwnButtonLights, 
                 Emit(p, lx, ly, 0, -0.3f, Color.Gray, 8);
                 break;
             case FireResult.Miss:
+                Sfx.Play(Sfx.Splash, 0.8f);
                 markAt[p][i] = step;
                 var (sx, sy) = ScreenOf(p, lx, ly);
                 rings.Add(new Ring(sx, sy, 0.45f, 3.2f) { Color = Color.FromArgb(150, 200, 255), AltColor = Color.FromArgb(30, 70, 140) });
@@ -508,6 +517,7 @@ public partial class SalvoRushGame : IDuoPlayableGameElement, IOwnButtonLights, 
                 break;
             case FireResult.Hit:
                 hitAt[p][i] = step;
+                Sfx.Play(Sfx.Hit);
                 Explode(p, s.X, s.Y, 14);
                 shake.Start(4);
                 hitStop.Trigger(2);
@@ -516,6 +526,8 @@ public partial class SalvoRushGame : IDuoPlayableGameElement, IOwnButtonLights, 
             case FireResult.Sunk:
                 hitAt[p][i] = step;
                 sunkAt[ship!] = step;
+                Sfx.Play(Sfx.Explosion, 0.8f);
+                Sfx.Play(SalvoSounds.Sunk);
                 foreach (var (cx, cy) in ship!.Cells()) Explode(p, cx, cy, 10);
                 var (mx, my) = CellCentre(ship.X + (ship.W - 1) / 2f, ship.Y + (ship.H - 1) / 2f);
                 var (rx, ry) = ScreenOf(p, mx, my);
@@ -539,6 +551,7 @@ public partial class SalvoRushGame : IDuoPlayableGameElement, IOwnButtonLights, 
         var cleared = new List<(int X, int Y)>();
         var count = sea.Sonar(seat.X, seat.Y, cleared);
         seat.Sonar = SonarSteps;
+        Sfx.Play(SalvoSounds.Sonar, count > 0 ? 1.1f : 0.8f, count > 0 ? 1.15f : 1);
         seat.Soundings.Add((seat.X, seat.Y, count, step));
         ai?.Heard(seat.X, seat.Y, count);
         var (lx, ly) = CellCentre(seat.X, seat.Y);

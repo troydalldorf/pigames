@@ -4,6 +4,7 @@ using Core;
 using Core.Effects;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 
 namespace DragonEgg;
 
@@ -129,19 +130,21 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
         if (State != GameOverState.None) return;
         tick++;
         var serve = ends[serveSeat].Serve;
+        var flipped = false;
         foreach (var end in ends)
         {
             end.Serve = false;
             foreach (var f in end.Flippers)
             {
                 // A tap between two reads still gives a full flip.
-                if (f.Pending) f.Up = 4;
+                if (f.Pending) { f.Up = 4; flipped = true; }
                 f.Pending = false;
                 f.Before = f.Lift;
                 f.Lift = Math.Clamp(f.Lift + (f.Held || f.Up > 0 ? 0.5f : -0.2f), 0, 1);
                 if (f.Up > 0) f.Up--;
             }
         }
+        if (flipped) Sfx.PlayVaried(Sfx.Flipper);
         particles.Update();
         shake.Update();
         wave?.Update();
@@ -159,6 +162,7 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
                 balls.Add(new Ball(sign > 0 ? 18 : 45, FromSeat(48, serveSeat),
                     0.32f * sign, FromVelocity(-2.05f, serveSeat)));
                 serving = false;
+                Sfx.Play(DragonEggSounds.Plunger);
                 saver = saved ? 0 : 90;
                 saved = false;
             }
@@ -178,8 +182,9 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
             if (b.Y >= 5 && b.Y <= 58) continue;
             balls.RemoveAt(i);
             if (balls.Count == 1) EndMultiball();
-            if (balls.Count > 0) continue;
+            if (balls.Count > 0) { Sfx.Play(Sfx.Drain, 0.6f); continue; }
             saved = saver > 0;
+            Sfx.Play(saved ? Sfx.PowerUp : Sfx.Drain, saved ? 0.8f : 1);
             if (!saved && --Lives == 0)
             {
                 State = GameOverState.ScoreComplete;
@@ -196,10 +201,12 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
         {
             // Multiball: light all three gems again for a jackpot that grows with each egg.
             FinalScore += c.Jackpot ? 5 : 50;
+            Sfx.PlayVaried(Sfx.Bumper);
             if (c.Jackpot) return;
             c.Jackpot = true;
             if (!crystals.All(crystal => crystal.Jackpot)) return;
             Jackpots++;
+            Sfx.Play(Sfx.Bonus);
             var award = 250 * hatches;
             FinalScore += award;
             jackpotTick = 45;
@@ -214,7 +221,9 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
             return;
         }
         FinalScore += c.Lit ? 5 : 25;
+        Sfx.PlayVaried(Sfx.Bumper, 0.9f);
         if (c.Lit) return;
+        Sfx.Play(Sfx.Pickup, 0.8f, 0.9f + crystals.Count(crystal => crystal.Lit) * 0.15f);
         c.Lit = true;
         var crack = 1 << Array.IndexOf(crystals, c);
         var targetX = 32 + Math.Sign(c.X - 32) * 4;
@@ -223,6 +232,7 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
         if (crystals.All(crystal => crystal.Lit))
         {
             hatchTick = 1;
+            Sfx.Play(DragonEggSounds.Crack);
             balls.Clear();
             FinalScore += 100 * ++hatches;
         }
@@ -234,6 +244,7 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
         if (hatchTick == BurstAt)
         {
             wave = new Ring(32, 32, 1.8f, 39) { Color = Gold, AltColor = Color.Coral };
+            Sfx.Play(Sfx.BigExplosion, 0.7f);
             shake.Start(5, sidewaysOnly: true);
             for (var i = 0; i < 18; i++)
             {
@@ -244,6 +255,7 @@ public sealed partial class DragonEggGame : IDuoPlayableGameElement, IOwnButtonL
         if (hatchTick < SneezeAt) return;
         hatchTick = cracks = 0;
         foreach (var c in crystals) c.Lit = false;
+        Sfx.Play(Sfx.Spawn);
         balls.Add(new Ball(34, 35, 0.85f, 1.25f));
         balls.Add(new Ball(29, 29, -0.85f, -1.25f));
         particles.Burst(29, 30, 5, 3, Color.OrangeRed, 9);

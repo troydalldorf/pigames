@@ -1,6 +1,7 @@
 using Core;
 using Core.Effects;
 using Core.Scores;
+using Core.Sounds;
 
 namespace FireBrigade;
 
@@ -39,8 +40,10 @@ public sealed partial class FireBrigadeGame : IPlayableGameElement, IHighScoreGa
         {
             int horizontal = Axis(stick.IsLeft(), stick.IsRight());
             int vertical = Axis(stick.IsDown(), stick.IsUp());
+            int laneBefore = lane, rungBefore = rung;
             lane = Move(lane, horizontal, Axis(previousStick.IsLeft(), previousStick.IsRight()), ref repeatX);
             rung = Move(rung, vertical, Axis(previousStick.IsDown(), previousStick.IsUp()), ref repeatY);
+            if (lane != laneBefore || rung != rungBefore) Sfx.Play(Sfx.Tick);
         }
         previousStick = stick;
     }
@@ -117,6 +120,7 @@ public sealed partial class FireBrigadeGame : IPlayableGameElement, IHighScoreGa
             if (rung == leakRung)
             {
                 FinalScore += 5;
+                Sfx.Play(Sfx.Pickup);
                 spray.Burst(JointX(rung), JointY(rung), 2, 1, Foam, 8);
                 patched = 22;
                 leakRung = 0;
@@ -133,6 +137,7 @@ public sealed partial class FireBrigadeGame : IPlayableGameElement, IHighScoreGa
             leakRung = random.Next(1, 3);
             if (leakRung == rung) leakRung = 3 - rung;
             leakAge = 0;
+            Sfx.Play(Sfx.Alarm, 0.7f);
         }
 
         if (shotAge >= 0 && ++shotAge == FlightFrames)
@@ -146,11 +151,13 @@ public sealed partial class FireBrigadeGame : IPlayableGameElement, IHighScoreGa
                 steamFloor = shotFloor;
                 growth[shotLane] = GrowthDelay();
                 FinalScore += 10;
+                Sfx.PlayVaried(Sfx.Pop, 0.8f);
                 spray.Burst(WindowX(shotLane) - 1, FloorY(shotFloor), 3, 1, Foam, 7);
                 if (fires.All(height => height == 0) && reinforcements == 0)
                 {
                     FinalScore += 50 * wave;
                     rung = 0;
+                    Sfx.Play(Sfx.LevelUp);
                     scene = Scene.Saved;
                     sceneAge = 0;
                     return;
@@ -162,6 +169,7 @@ public sealed partial class FireBrigadeGame : IPlayableGameElement, IHighScoreGa
             shotLane = lane;
             shotFloor = Math.Max(1, fires[lane]);
             shotAge = 0;
+            Sfx.PlayVaried(Sfx.Splash, 0.4f, 1.4f);
             nextShot = 20 + (FullPressure - pressure) / 9 + (leakRung != 0 ? 14 : 0);
         }
 
@@ -176,6 +184,7 @@ public sealed partial class FireBrigadeGame : IPlayableGameElement, IHighScoreGa
             }
             fires[i]++;
             growth[i] = GrowthDelay();
+            if (fires[i] == Floors) Sfx.Play(Sfx.Warning, 0.7f);
         }
 
         if (reinforcements > 0 && (--nextEmber <= 0 || fires.All(height => height == 0)))
@@ -189,6 +198,7 @@ public sealed partial class FireBrigadeGame : IPlayableGameElement, IHighScoreGa
                 fires[target]++;
                 growth[target] = GrowthDelay();
                 reinforcements--;
+                Sfx.Play(Sfx.Spawn, 0.5f);
             }
             nextEmber = Math.Max(38, 68 - wave * 3);
         }
@@ -199,6 +209,7 @@ public sealed partial class FireBrigadeGame : IPlayableGameElement, IHighScoreGa
     private void Miss(string reason)
     {
         misses++;
+        Sfx.Play(Sfx.Die);
         missReason = reason;
         scene = Scene.Miss;
         sceneAge = 0;

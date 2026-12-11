@@ -1,5 +1,6 @@
 using Core;
 using Core.Scores;
+using Core.Sounds;
 
 namespace RootBeerTapper;
 
@@ -96,6 +97,7 @@ public sealed partial class RootBeerTapperGame : IPlayableGameElement, IHighScor
         if (remaining == 0 && guests.Count == 0 && mugs.Count == 0)
         {
             score += 250;
+            Sfx.Play(Sfx.LevelUp);
             phase = Phase.ShiftClear;
             timer = 55;
         }
@@ -133,11 +135,15 @@ public sealed partial class RootBeerTapperGame : IPlayableGameElement, IHighScor
     {
         // A release and a lane change on the same poll serve the bar just filled.
         if (!green && fill == FillTime)
+        {
             mugs.Add(new Mug { Lane = lane, X = Tap(lane) - 1 });
+            Sfx.Play(Sfx.Whoosh, 0.6f, 1.2f);
+        }
         if (move != 0 && (move != lastMove || --repeatIn <= 0))
         {
             lane = (lane + move + LaneCount) % LaneCount;
             repeatIn = 9;
+            Sfx.Play(Sfx.Tick);
             bartenderX = Tap(lane);
             fill = 0;
         }
@@ -148,6 +154,7 @@ public sealed partial class RootBeerTapperGame : IPlayableGameElement, IHighScor
         {
             tips[lane] = 0;
             score += 150;
+            Sfx.Play(Sfx.Coin);
         }
         if (!green)
         {
@@ -156,7 +163,11 @@ public sealed partial class RootBeerTapperGame : IPlayableGameElement, IHighScor
         }
         else if (bartenderX < Tap(lane)) fill = 0;
         else if (!needsRelease)
+        {
+            var before = fill;
             fill = Math.Min(FillTime, fill + 1);
+            if (fill != before) Sfx.Play(fill == FillTime ? Sfx.Click : Sfx.Splash, fill == FillTime ? 1 : 0.15f, 1 + fill * 0.05f);
+        }
     }
 
     private void SlideMugs()
@@ -171,6 +182,7 @@ public sealed partial class RootBeerTapperGame : IPlayableGameElement, IHighScor
                 {
                     mugs.RemoveAt(i);
                     score += 25;
+                    Sfx.Play(Sfx.Pickup);
                 }
                 else if (mug.X >= Tap(mug.Lane)) { Spill(mug.Lane, "MISSED GLASS"); return; }
                 continue;
@@ -191,6 +203,7 @@ public sealed partial class RootBeerTapperGame : IPlayableGameElement, IHighScor
                     tips[receiver.Lane] = (int)receiver.X;
                 mugs.RemoveAt(i);
                 score += 50;
+                Sfx.Play(Sfx.Scrape, 1.2f, 0.8f);
             }
             else if (mug.X <= Door(mug.Lane)) { Spill(mug.Lane, "WASTED DRINK"); return; }
         }
@@ -210,13 +223,17 @@ public sealed partial class RootBeerTapperGame : IPlayableGameElement, IHighScor
                 {
                     guests.RemoveAt(i);
                     score += 100;
+                    Sfx.Play(Sfx.Pop);
                 }
                 else if (guest.PushLeft == 0) guest.DrinkTime = 22;
             }
             else if (guest.DrinkTime > 0)
             {
                 if (--guest.DrinkTime == 0)
+                {
                     mugs.Add(new Mug { Lane = guest.Lane, X = guest.X + 2, Empty = true });
+                    Sfx.Play(Sfx.Bounce, 0.8f, 0.8f);
+                }
             }
             else
             {
@@ -232,6 +249,7 @@ public sealed partial class RootBeerTapperGame : IPlayableGameElement, IHighScor
         // A stray glass can break after the last customer has gone.
         remaining = Math.Max(1, remaining);
         lives--;
+        Sfx.Play(Sfx.Die);
         phase = Phase.Spill;
         fault = reason;
         faultLane = atLane;

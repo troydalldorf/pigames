@@ -6,6 +6,7 @@
 // screen, stalls or ends wrongly. MS_SNAP=<folder> saves frames as images.
 using System.Drawing;
 using Core;
+using Core.Sounds;
 using Core.Display;
 using Minesweeper;
 
@@ -207,6 +208,9 @@ if (snapDir != null)
     for (var i = 0; i < 6; i++) { clock += 33; game.HandleInput(held); game.Update(); }
     Snap(game, "medium-map", 0, 1);
 }
+
+// Sounds fired during the runs above.
+Check(Audio.PlayCount("mines reveal") > 0, "the \"mines reveal\" sound played");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

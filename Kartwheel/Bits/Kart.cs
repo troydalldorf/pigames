@@ -35,6 +35,7 @@ public sealed class Kart
     public readonly List<int> LapTimes = new();
 
     public ItemKind Item;
+    public int SfxCool;
     public int Roll, Shield, Magnet, Dark, Draft, Turbos;
     public int Lanterns = 3, Hits, Spins, Tows;
     public bool Out;

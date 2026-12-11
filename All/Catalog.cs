@@ -66,7 +66,7 @@ using Lifeline;
 
 namespace All;
 
-public enum Shelf { Recent, Shooters, Action, Platform, BatAndBall, DriveAndFly, Puzzle, Tabletop }
+public enum Shelf { Recent, New, MostPlayed, Shooters, Action, Platform, BatAndBall, DriveAndFly, Puzzle, Tabletop, System }
 
 public sealed record ShelfInfo(Shelf Id, string Title, Color Colour);
 
@@ -84,6 +84,8 @@ public static class Catalog
     public static readonly IReadOnlyList<ShelfInfo> Shelves = new ShelfInfo[]
     {
         new(Shelf.Recent, "RECENT", Color.FromArgb(190, 178, 230)),
+        new(Shelf.New, "NEW", Color.FromArgb(120, 235, 200)),
+        new(Shelf.MostPlayed, "TOP PLAYS", Color.FromArgb(255, 196, 120)),
         new(Shelf.Shooters, "SHOOTERS", Color.FromArgb(63, 169, 255)),
         new(Shelf.Action, "ACTION", Color.FromArgb(255, 138, 42)),
         new(Shelf.Platform, "PLATFORM", Color.FromArgb(255, 77, 125)),
@@ -91,7 +93,17 @@ public static class Catalog
         new(Shelf.DriveAndFly, "DRIVE & FLY", Color.FromArgb(255, 210, 63)),
         new(Shelf.Puzzle, "PUZZLE", Color.FromArgb(183, 123, 255)),
         new(Shelf.Tabletop, "TABLETOP", Color.FromArgb(143, 209, 79)),
+        new(Shelf.System, "SYSTEM", Color.FromArgb(150, 170, 190)),
     };
+
+    /// <summary>Shelves the menu fills itself (Recent, New, Top Plays, System), which no game is filed under.</summary>
+    public static bool IsMenuShelf(Shelf s) => s is Shelf.Recent or Shelf.New or Shelf.MostPlayed or Shelf.System;
+
+    /// <summary>How many of the newest games the NEW shelf shows.</summary>
+    public const int NewCount = 7;
+
+    /// <summary>The settings tile on the SYSTEM shelf. Green opens the settings screen instead of a game.</summary>
+    public const string SettingsName = "Settings";
 
     private static GameEntry Game(string name, Shelf shelf, params GameMode[] modes) =>
         new(name, shelf, modes.Select(m => m.Play == Infer ? m with { Play = PlayOf(m.Label, shelf) } : m).ToArray());

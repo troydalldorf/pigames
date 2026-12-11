@@ -4,6 +4,7 @@ using Core;
 using Core.Effects;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 using Jaywalker.Bits;
 
 namespace Jaywalker;
@@ -87,7 +88,24 @@ public partial class JaywalkerGame : IDuoPlayableGameElement, IHighScoreGame, IO
     public int Count(string what) => events.GetValueOrDefault(what);
 
     private readonly Dictionary<string, int> events = new();
-    private void Note(string what) => events[what] = Count(what) + 1;
+    private void Note(string what)
+    {
+        events[what] = Count(what) + 1;
+        switch (what)
+        {
+            case "ROOF": Sfx.Play(Sfx.Thud, 0.8f); Sfx.Play(Sfx.Pickup, 0.7f); break;
+            case "BUMP": Sfx.Play(Sfx.Bounce); break;
+            case "SMASH": Sfx.Play(Sfx.Crash, 0.8f); break;
+            case "SPLAT": case "FLATTENED": case "PAVED": Sfx.Play(JaywalkerSounds.Splat); break;
+            case "SPLASH": Sfx.Play(Sfx.Splash); break;
+            case "SWEPT": Sfx.Play(Sfx.Hurt); break;
+            case "STOMP": Sfx.Play(Sfx.Freeze); break;
+            case "OVERDRIVE": Sfx.Play(Sfx.PowerUp); break;
+            case "RUSH": case "REVERSE": case "BLACKOUT": Sfx.Play(Sfx.Warning); break;
+            case "CROSSED": Sfx.Play(Sfx.LevelUp); break;
+            case "ROCKET": Sfx.Play(JaywalkerSounds.Rocket); break;
+        }
+    }
 
     private void NewStreet()
     {
@@ -366,6 +384,7 @@ public partial class JaywalkerGame : IDuoPlayableGameElement, IHighScoreGame, IO
         j.Dashing = dash;
         j.Ride = null;
         j.LastHopAt = tick;
+        Sfx.PlayVaried(JaywalkerSounds.Hop, 0.8f, 0.1f);
         return true;
     }
 
@@ -403,6 +422,7 @@ public partial class JaywalkerGame : IDuoPlayableGameElement, IHighScoreGame, IO
             {
                 row.Reached = true;
                 var lap = Street.StreetOf(j.R) / 4;
+                Sfx.Play(Sfx.Bonus);
                 Banner(Street.Names[Street.BiomeOf(j.R)] + (lap > 0 ? " " + (lap + 1) : ""), Paint);
                 Flash(Paint, 4);
                 AddRing(32, 30, Paint, Jay1, 46, 2);
@@ -485,6 +505,7 @@ public partial class JaywalkerGame : IDuoPlayableGameElement, IHighScoreGame, IO
                 v.SkimmedAt = tick;
                 Note("SKIM");
                 j.Combo++;
+                Sfx.Play(JaywalkerSounds.Honk, 0.8f, 0.85f + Math.Min(j.Combo, 8) * 0.06f);
                 j.ComboLeft = 75;
                 var points = 10 * j.Combo;
                 j.Score += points;

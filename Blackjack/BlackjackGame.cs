@@ -5,6 +5,7 @@ using Core.Cards;
 using Core.Effects;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Blackjack;
 
@@ -281,8 +282,10 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
         if (Bet == was)
         {
             shake.Start(3, 1, sidewaysOnly: true);
+            Sfx.Play(Sfx.Error, 0.6f);
             return;
         }
+        Sfx.Play(Sfx.Tick, pitch: Bet > was ? 1.1f : 0.9f);
         var (sx, sy) = SpotCentre(0, 1);
         if (Bet > was) particles.Burst(sx - 3, sy - 4, 6, 3, Chips_Color(Bet), 4);
     }
@@ -294,6 +297,7 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
     private void Deal()
     {
         lastBet = Bet;
+        Sfx.Play(Sfx.Coin);
         Chips -= Bet;
         HandsPlayed++;
         hands.Clear();
@@ -327,6 +331,7 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
     {
         var card = Shoe.Draw();
         var wasCut = Shoe.CutReached && Shoe.Remaining == CutCards;
+        Sfx.PlayVaried(Sfx.Card);
         hands[hand].Cards.Add(card);
         handViews[hand].Add(NewView(card, true, sideways));
         if (wasCut) CutCardOut();
@@ -336,6 +341,7 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
     {
         var card = Shoe.Draw();
         var wasCut = Shoe.CutReached && Shoe.Remaining == CutCards;
+        Sfx.PlayVaried(Sfx.Card, 0.8f);
         dealer.Cards.Add(card);
         dealerViews.Add(NewView(card, faceUp));
         if (wasCut) CutCardOut();
@@ -360,6 +366,7 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
                 {
                     RevealHole();
                     pops.Add("DEALER BJ", 32, 22, Color.FromArgb(255, 80, 80), 36);
+                    Sfx.Play(Sfx.Miss);
                     shake.Start(8, 1);
                     Then(18, Settle);
                 }
@@ -385,7 +392,11 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
 
     private void RevealHole()
     {
-        if (dealerViews.Count > 1 && dealerViews[1].FlipAt < 0) dealerViews[1].FlipAt = step;
+        if (dealerViews.Count > 1 && dealerViews[1].FlipAt < 0)
+        {
+            dealerViews[1].FlipAt = step;
+            Sfx.Play(Sfx.Click);
+        }
     }
 
     // ---------- Playing ----------
@@ -396,7 +407,11 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
         else if (bluePress && CanDouble) DoubleDown();
         else if (yellowPress && CanSplit) Split();
         else if (redPress && CanStand) Stand();
-        else if (greenPress || bluePress || yellowPress) shake.Start(3, 1, sidewaysOnly: true);
+        else if (greenPress || bluePress || yellowPress)
+        {
+            shake.Start(3, 1, sidewaysOnly: true);
+            Sfx.Play(Sfx.Error);
+        }
     }
 
     /// <summary>Hit the active hand (for tests and tools, as if Green were pressed).</summary>
@@ -420,6 +435,7 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
         Chips -= h.Bet;
         h.Bet *= 2;
         h.Doubled = true;
+        Sfx.Play(Sfx.Coin);
         var i = Active;
         var (sx, sy) = SpotCentre(i, hands.Count);
         particles.Fling(8, 2, sx, sy, Chips_Color(h.Bet / 2), 6, () => spot[i] = hands.Count > i ? hands[i].Bet : 0);
@@ -439,6 +455,7 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
         h.FromSplit = true;
         h.SplitAces = aces;
         hands.Insert(Active + 1, second);
+        Sfx.Play(Sfx.Coin);
         var views = handViews[Active];
         handViews.Insert(Active + 1, new List<CardView> { views[1] });
         views.RemoveAt(1);
@@ -561,6 +578,7 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
             case HandResult.Blackjack:
             case HandResult.Win:
                 pops.Add($"+{pay - h.Bet}", AmountX(i), SpotY - 8, h.Result == HandResult.Blackjack ? Gold : Color.FromArgb(90, 255, 120), 30);
+                Sfx.Play(h.Result == HandResult.Blackjack ? Sfx.Bonus : Sfx.Score);
                 // The dealer pays onto the stack, then it all comes home.
                 particles.Fling(32, 6, sx, sy, Chips_Color(pay - h.Bet), 8, () =>
                 {
@@ -570,10 +588,12 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
                 });
                 break;
             case HandResult.Push:
+                Sfx.Play(Sfx.Click);
                 Then(6, () => SendHome(i));
                 break;
             default:
                 pops.Add($"-{h.Bet}", AmountX(i), SpotY - 8, Color.FromArgb(255, 90, 80), 30);
+                Sfx.Play(Sfx.Miss);
                 TakeChips(i);
                 foreach (var v in handViews[i]) v.RedUntil = step + 14;
                 break;
@@ -649,6 +669,7 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
     {
         var (cx, cy) = HandCentre(i);
         var gold = Color.FromArgb(255, 210, 63);
+        Sfx.Play(Sfx.Bonus);
         hitStop.Trigger(4);
         flash.Start(3, Color.FromArgb(60, 45, 0));
         rings.Add(new Ring(cx, cy, 1.4f, 28) { Color = gold, AltColor = Color.FromArgb(255, 255, 200) });
@@ -660,6 +681,7 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
     private void TwentyOneFx(int i)
     {
         var (cx, cy) = HandCentre(i);
+        Sfx.Play(Sfx.Match);
         particles.Burst(cx - 8, cy - 6, 16, 4, Color.FromArgb(255, 210, 63), 10);
         foreach (var v in handViews[i]) v.GlintAt = step + 6;
     }
@@ -668,6 +690,7 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
     {
         var (cx, cy) = HandCentre(i);
         shake.Start(8, 1);
+        Sfx.Play(Sfx.Miss);
         hitStop.Trigger(3);
         foreach (var v in handViews[i]) v.RedUntil = step + 30;
         particles.Burst(cx - 10, cy - 6, 20, 12, Color.FromArgb(255, 60, 30), 18);
@@ -680,6 +703,7 @@ public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHi
 
     private void DealerBustFx()
     {
+        Sfx.Play(Sfx.Score);
         shake.Start(8, 1);
         flash.Start(2, Color.FromArgb(30, 60, 30));
         foreach (var v in dealerViews) v.RedUntil = step + 30;

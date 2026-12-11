@@ -5,6 +5,7 @@ using Core.Display;
 using Core.Effects;
 using Core.Fonts;
 using Core.Inputs;
+using Core.Sounds;
 
 namespace Othello;
 
@@ -184,6 +185,8 @@ public class OthelloGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTime
     private void Step()
     {
         step++;
+        foreach (var f in flips)
+            if (step == f.Start) Sfx.Play(OthelloSounds.Flip, pitch: 1 + 0.06f * Math.Min(7, (f.Start - placed.At - 3) / FlipStagger));
         if (hitStop.Consume()) return;
         flash.Update();
         if (step <= IntroSteps && step % 6 == 0 && step / 6 <= 4)
@@ -236,6 +239,7 @@ public class OthelloGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTime
             {
                 seat.BumpUntil = step + 8;
                 shake.Start(3);
+                Sfx.Play(Sfx.Error);
             }
         }
     }
@@ -260,8 +264,10 @@ public class OthelloGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTime
 
     private static void Nudge(Seat seat, int dx, int dy)
     {
+        var (ox, oy) = (seat.CursorX, seat.CursorY);
         seat.CursorX = Math.Clamp(seat.CursorX + dx, 0, OthelloBoard.Size - 1);
         seat.CursorY = Math.Clamp(seat.CursorY + dy, 0, OthelloBoard.Size - 1);
+        if (ox != seat.CursorX || oy != seat.CursorY) Sfx.Play(Sfx.Tick);
     }
 
     // Blue: the next legal move after the cursor, reading order (as the player sees the board).
@@ -274,6 +280,7 @@ public class OthelloGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTime
         var next = moves.OrderBy(Order).FirstOrDefault(m => Order(m) > here, moves.OrderBy(Order).First());
         seat.CursorX = next.X;
         seat.CursorY = next.Y;
+        Sfx.Play(Sfx.Swish, 0.6f);
     }
 
     // The computer thinks in the background (a deep search can take a moment on the Pi), then
@@ -317,6 +324,7 @@ public class OthelloGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTime
         var flipped = board.Play(x, y, player);
         if (flipped.Count == 0) return false;
         Moves++;
+        Sfx.Play(Sfx.Place, pitch: IsComputer(player) ? 0.85f : 1);
 
         placed = (x, y, step);
         var rival = OthelloBoard.Rival(player);
@@ -342,6 +350,7 @@ public class OthelloGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTime
         {
             // A corner can never be taken back: freeze, flash and shake.
             Pop(player, x, y, "CORNER", Gold, line++);
+            Sfx.Play(Sfx.Score);
             hitStop.Trigger(5);
             flash.Start(3, Color.FromArgb(48, 38, 0));
             shake.Start(6);
@@ -376,6 +385,7 @@ public class OthelloGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTime
         passUntil = seat.PassedAt + PassSteps;
         var (lx, ly) = Local(Turn, Origin + BoardPixels / 2, Origin + BoardPixels / 2);
         pops[Turn].Add("PASS", lx, ly, Red, 40);
+        Sfx.Play(Sfx.Miss);
     }
 
     private void StartFinale()

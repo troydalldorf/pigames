@@ -1,3 +1,4 @@
+using Core.Sounds;
 // Headless checks for Threadlight, runnable on the Mac:
 //   DOTNET_ROLL_FORWARD=Major dotnet run --project tests/ThreadlightSim [minutes]
 // Checks the clock, that every maze generates whole with its embers and gate, that walking never enters a wall,
@@ -126,6 +127,7 @@ void Check(bool ok, string what)
                       + string.Join(" ", new[] { "ESCAPE", "EMBER", "CAUGHT", "LAMP OUT", "FLARE", "SNIP", "DASH", "SCENT", "SHIFT" }.Select(n => $"{n.ToLower()} {g.Count(n)}")));
     Check(g.Count("ESCAPE") >= 12, $"the bot gets through all twelve mazes on three lives ({g.Count("ESCAPE")} escaped)");
     Check(g.Count("SCENT") > 0 && g.Count("SHIFT") > 0, "the Warden finds the thread and the halls shift");
+    Check(Audio.PlayCount("pickup") > 0 && Audio.PlayCount("level up") > 0, "embers and escapes make sounds");
     Check(threadBad == 0, $"the thread always runs hall by hall from its start to you ({threadBad} bad frames)");
     Check(run.OffScreen == 0, $"nothing drawn off screen ({run.OffScreen})");
     Check(run.Lights1 < frames / 15 + 10, $"button lights written only when they change ({run.Lights1} writes in {frames} frames)");

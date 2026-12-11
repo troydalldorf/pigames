@@ -7,6 +7,7 @@ using Core.Effects;
 using Core.Fonts;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Poker;
 
@@ -206,8 +207,10 @@ public class VideoPokerGame : IPlayableGameElement, IOwnButtonLights, IHighScore
                 if (greenPress) Deal();
                 break;
             case VideoPhase.Hold when !Busy:
+                var before = cursor;
                 if ((fresh || repeat) && dir == 2) cursor = Math.Min(4, cursor + 1);
                 if ((fresh || repeat) && dir == -2) cursor = Math.Max(0, cursor - 1);
+                if (cursor != before) Sfx.Play(Sfx.Tick);
                 if (fresh && dir == 1 && !held[cursor]) ToggleHold(cursor);
                 if (fresh && dir == -1 && held[cursor]) ToggleHold(cursor);
                 if (yellowPress || bluePress) ToggleHold(cursor);
@@ -246,7 +249,12 @@ public class VideoPokerGame : IPlayableGameElement, IOwnButtonLights, IHighScore
     {
         var was = Bet;
         Bet = Math.Clamp(Bet + by, 1, Math.Min(MaxBet, Credits));
-        if (Bet == was) shake.Start(2, 1, sidewaysOnly: true);
+        if (Bet == was)
+        {
+            shake.Start(2, 1, sidewaysOnly: true);
+            Sfx.Play(Sfx.Error, 0.6f);
+        }
+        else Sfx.Play(Sfx.Coin, 0.7f, 0.9f + 0.05f * Bet);
     }
 
     /// <summary>Deals a hand (for tests and tools, as if Green were pressed on the bet).</summary>
@@ -255,6 +263,7 @@ public class VideoPokerGame : IPlayableGameElement, IOwnButtonLights, IHighScore
         if (!CanDeal) return;
         Bet = Math.Min(Bet, Credits);
         Credits -= Bet;
+        Sfx.Play(Sfx.Coin);
         HandsPlayed++;
         winRow = -1;
         LastWin = 0;
@@ -282,6 +291,7 @@ public class VideoPokerGame : IPlayableGameElement, IOwnButtonLights, IHighScore
         var card = new TableCard(deck.Draw(), DeckX, DeckY);
         card.Move(SlotX(slot), CardY);
         card.FlipAt = step + flipDelay;
+        Sfx.PlayVaried(Sfx.Card);
         slots[slot] = card;
     }
 
@@ -300,6 +310,7 @@ public class VideoPokerGame : IPlayableGameElement, IOwnButtonLights, IHighScore
         if (!CanHold) return;
         cursor = i;
         held[i] = !held[i];
+        Sfx.Play(held[i] ? Sfx.Click : Sfx.Tick, pitch: held[i] ? 1 : 0.9f);
         var c = slots[i]!;
         c.Lift = held[i] ? 3 : 0;
         if (held[i]) particles.Burst(SlotX(i), CardY + 13, 9, 1, PokerStyle.Gold, 4);
@@ -353,6 +364,7 @@ public class VideoPokerGame : IPlayableGameElement, IOwnButtonLights, IHighScore
             Credits += win;
             winAmount = win;
             var big = row <= 3;
+            Sfx.Play(row == 0 ? Sfx.BigClear : big ? Sfx.Bonus : Sfx.Score);
             particles.Fling(32, 30, 8, 60, PokerStyle.Gold, Math.Min(24, 4 + win / 3), null, 6, Color.White);
             if (big)
             {
@@ -370,6 +382,7 @@ public class VideoPokerGame : IPlayableGameElement, IOwnButtonLights, IHighScore
         else
         {
             foreach (var c in slots) { c!.Dim = 0.6f; c.Lift = 0; }
+            Sfx.Play(Sfx.Miss, 0.7f);
         }
     }
 

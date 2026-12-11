@@ -3,6 +3,7 @@ using System.Drawing;
 using Core;
 using Core.Effects;
 using Core.Inputs;
+using Core.Sounds;
 
 namespace Runback;
 
@@ -273,6 +274,7 @@ public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IC
     private void StartOpening()
     {
         SetPhase(RunbackPhase.Opening);
+        Sfx.Play(RunbackSounds.Dice);
         openingDice[0] = 1 + random.Next(6);
         openingDice[1] = 1 + random.Next(6);
         Say(1, Games == 0 ? "FIRST TO 3" : $"GAME {Games + 1}", Gold, 40);
@@ -291,6 +293,7 @@ public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IC
         {
             shownDice[0] = openingDice[0];
             shownDice[1] = openingDice[1];
+            Sfx.Play(Sfx.Click);
             rings.Add(new Ring(DieCentre(1, 0).X, DieCentre(1, 0).Y, 1.2f, 8) { Color = PlayerColor(1), AltColor = Dim(PlayerColor(1), 0.4f) });
             rings.Add(new Ring(DieCentre(2, 0).X, DieCentre(2, 0).Y, 1.2f, 8) { Color = PlayerColor(2), AltColor = Dim(PlayerColor(2), 0.4f) });
             if (openingDice[0] == openingDice[1])
@@ -332,6 +335,7 @@ public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IC
         dice[0] = 1 + random.Next(6);
         dice[1] = 1 + random.Next(6);
         SetPhase(RunbackPhase.Rolling);
+        Sfx.Play(RunbackSounds.Dice);
     }
 
     // The hot point: somewhere open that the mover might reach this turn.
@@ -350,6 +354,7 @@ public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IC
     {
         shownDice[0] = dice[0];
         shownDice[1] = dice[1];
+        Sfx.Play(Sfx.Click);
         var (x, y) = DieCentre(Active, rerollDie < 0 ? 0 : rerollDie);
         rings.Add(new Ring(x + (rerollDie < 0 ? 3 : 0), y, 1.3f, 10) { Color = PlayerColor(Active), AltColor = Dim(PlayerColor(Active), 0.4f) });
         if (dice[0] == dice[1]) Say(Active, "DOUBLES!", Gold, 30);
@@ -371,6 +376,7 @@ public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IC
         if (legal.Count == 0)
         {
             SetPhase(RunbackPhase.NoMoves);
+            Sfx.Play(Sfx.Miss);
             Say(Active, "NO MOVES", Red, 36);
             Say(BgBoard.Rival(Active), IsComputer(Active) ? "CPU STUCK" : "RIVAL STUCK", Grey, 36);
         }
@@ -413,6 +419,8 @@ public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IC
 
         var seat = seats[Active];
         clockLeft--;
+        if (clockLeft > 0 && clockLeft <= 5 * StepsPerSecond && clockLeft % StepsPerSecond == 0)
+            Sfx.Play(clockLeft / StepsPerSecond % 2 == 0 ? Sfx.TickTock : Sfx.Tock, 0.7f);
         if (clockLeft <= 0)
         {
             autoPlay = true;
@@ -440,6 +448,7 @@ public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IC
     private void Cycle(int dx)
     {
         selected = (selected + dx + legal.Count) % legal.Count;
+        Sfx.Play(Sfx.Tick, 0.6f);
         var (x, y) = SourceXY(Active, legal[selected]);
         particles.Add(x, y, 0, -0.3f, Dim(PlayerColor(Active), 0.6f), 6);
     }
@@ -452,6 +461,7 @@ public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IC
         rerollDie = dice[0] <= dice[1] ? 0 : 1;
         dice[rerollDie] = 1 + random.Next(6);
         Say(Active, "RE-ROLL!", Gold, 30);
+        Sfx.Play(RunbackSounds.Dice);
         var (x, y) = DieCentre(Active, rerollDie);
         particles.Burst(x - 2, y - 2, 5, 5, Gold, 10);
         SetPhase(RunbackPhase.Rolling);
@@ -468,6 +478,7 @@ public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IC
         var arriving = Incoming(toKey);
         var (tx, ty) = m.To == BgMove.Off ? TrayXY(p, Board.BorneOff(p) + arriving) : SlotXY(p, m.To, Board[p, m.To] + arriving, Board[p, m.To] + arriving + 1);
         var hitPoint = m.Hit ? 25 - m.To : -1;
+        Sfx.Play(Sfx.Click, pitch: IsComputer(p) ? 0.85f : 1);
         if (m.Hit) leaving[(r, hitPoint)] = 1;          // The blot stays drawn until it's struck.
         Board.Apply(p, m);
         if (m.Hit) incoming[(r, BgMove.Bar)] = Incoming((r, BgMove.Bar)) + 1;
@@ -492,6 +503,7 @@ public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IC
 
     private void Land(int p, BgMove m, float x, float y, bool hot, int hitPoint)
     {
+        Sfx.Play(m.To == BgMove.Off ? Sfx.Coin : Sfx.Place, pitch: m.To == BgMove.Off ? 1 : IsComputer(p) ? 0.85f : 1);
         particles.Add(x, y, -0.4f, 0, Dim(PlayerColor(p), 0.5f), 6);
         particles.Add(x, y, 0.4f, 0, Dim(PlayerColor(p), 0.5f), 6);
         if (m.To == BgMove.Off)
@@ -503,6 +515,7 @@ public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IC
         {
             var r = BgBoard.Rival(p);
             Hits++;
+            Sfx.Play(Sfx.Hit);
             leaving.Remove((r, hitPoint));
             particles.Burst(x - 2, y - 2, 4, 4, PlayerColor(r), 14);
             rings.Add(new Ring(x, y, 1.5f, 12) { Color = Red, AltColor = PlayerColor(p) });
@@ -522,6 +535,7 @@ public partial class RunbackGame : IDuoPlayableGameElement, IOwnButtonLights, IC
         if (hot)
         {
             HotLandings++;
+            Sfx.Play(Sfx.PowerUp, 0.7f);
             var already = banked[p];
             banked[p] = true;
             rings.Add(new Ring(x, y, 1.2f, 14) { Color = Gold, AltColor = Color.White });

@@ -5,6 +5,7 @@ using Core.Display;
 using Core.Effects;
 using Core.Fonts;
 using Core.Scores;
+using Core.Sounds;
 using Undercut.Bits;
 
 namespace Undercut;
@@ -255,19 +256,23 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
                     if (turn != 0)
                     {
                         circuitIndex = (circuitIndex + turn + Circuit.All.Length) % Circuit.All.Length;
+                        Sfx.Play(Sfx.Tick);
                         Setup();
                     }
                 }
                 if (Controllers.Any(r => (r.Pressed & Buttons.Green) != 0))
                 {
                     Setup();
+                    Sfx.Play(Sfx.Select);
                     Phase = RacePhase.Grid;
                 }
                 break;
             case RacePhase.Grid:
-                if (++gridSteps >= LightsSteps)
+                if (++gridSteps % 15 == 0 && gridSteps <= 75) Sfx.Play(Sfx.Beat);
+                if (gridSteps >= LightsSteps)
                 {
                     Phase = RacePhase.Race;
+                    Sfx.Play(Sfx.Go);
                     foreach (var r in racers) r.Say("GO GO GO", 40);
                 }
                 break;
@@ -301,10 +306,12 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
                 var car = racers[0];
                 car.Planned = (Compound)(((int)(car.Planned ?? car.Tires) + turn + 4) % 4);
                 car.Say($"NEXT {Tires.Names[(int)car.Planned]}", 45);
+                Sfx.Play(Sfx.Tick);
             }
         }
         foreach (var r in racers)
         {
+            if (r.SfxCool > 0) r.SfxCool--;
             r.Bumped = false;
             if (r.Crew != null) Service(r);
             else Drive(r);
@@ -312,6 +319,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
         UpdateRivals();
         Collide();
         foreach (var r in racers) CountLaps(r);
+        foreach (var r in racers) Overtake(r);
         CheckEnd();
     }
 
@@ -323,6 +331,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
         {
             rainLap = RainLap;
             foreach (var r in racers) r.Say("RAIN! WETS?", 90);
+            Sfx.Play(Sfx.Warning, 0.7f);
         }
         if (rainLap > 0) Wetness = Math.Min(1, Wetness + .06f * Dt);
     }
@@ -350,11 +359,13 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
         {
             r.Box = !r.Box;
             r.Say(r.Box ? "BOX BOX" : "STAY OUT", 45);
+            Sfx.Play(Sfx.Click);
         }
         if ((StrategyPresses(r) & Buttons.Blue) != 0)
         {
             r.Save = !r.Save;
             r.Say(r.Save ? "FUEL SAVE ON" : "FULL POWER", 45);
+            Sfx.Play(r.Save ? Sfx.PowerDown : Sfx.PowerUp, 0.7f);
         }
         if (r.Box && !r.PitLane && pos >= c.PitIn && pos < c.PitIn + 25)
         {
@@ -363,20 +374,25 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
             r.Serviced = false;
             r.ExitAt = (MathF.Floor(r.D / c.Length) + 1) * c.Length + Circuit.PitOut;
             r.Say("PIT LANE", 45);
+            Sfx.Play(Sfx.Whoosh, 0.7f);
         }
 
         var grip = r.Wear >= 1 ? .3f : Tires.Grip(r.Tires, Wetness) * (1 - .6f * MathF.Pow(r.Wear, 1.5f));
         var maxV = Racer.TopSpeed * (r.Save ? .9f : 1);
         if (r.Wear >= 1) maxV = 24;
         if (r.Fuel <= 0) maxV = 8;
+        var wasBoosting = r.Boosting;
         r.Boosting = r.Green && throttle && r.Battery > 0 && !r.PitLane;
+        if (r.Boosting && !wasBoosting) Sfx.Play(Sfx.Dash, 0.8f);
         if (r.Boosting)
         {
             maxV += Racer.BoostSpeed;
             r.Battery = Math.Max(0, r.Battery - .4f * Dt);
         }
         r.Battery = Math.Min(1, r.Battery + (brake ? .3f : .02f) * Dt);
+        var wasOffRoad = r.OffRoad;
         r.OffRoad = Math.Abs(r.X) > 1.06f && !r.PitLane;
+        if (r.OffRoad && !wasOffRoad && r.V > 8) Sfx.Play(Sfx.Scrape, 1.5f);
         if (r.OffRoad) maxV = Math.Min(maxV, 16);
         if (r.PitLane)
         {
@@ -391,6 +407,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
         else r.V = Math.Max(0, r.V - (brake ? 30 : 5) * Dt);
         if (r.V > maxV) r.V = Math.Max(maxV, r.V - 25 * Dt);
 
+        var wasSliding = r.Sliding;
         r.Sliding = false;
         if (!r.PitLane)
         {
@@ -399,6 +416,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
             var drift = curve * r.V * r.V * Drift;
             r.X -= drift * Dt;
             r.Sliding = Math.Abs(drift) > 1.2f * grip && r.V > 15;
+            if (r.Sliding && !wasSliding) Sfx.Play(Sfx.Skid, 0.7f);
             r.X = Math.Clamp(r.X, -2, 2);
         }
 
@@ -412,12 +430,14 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
             r.Crew = new PitCrew(r.Planned ?? r.Tires, random);
             r.V = 0;
             r.Say("BOX", 30);
+            Sfx.Play(Sfx.Thud, 0.7f);
             return;
         }
         if (r.PitLane && r.Serviced && r.D >= r.ExitAt)
         {
             r.PitLane = false;
             r.Say("GO GO GO", 30);
+            Sfx.Play(Sfx.Dash, 0.8f);
         }
 
         r.D += distance;
@@ -428,11 +448,13 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
         {
             r.Warned = 1;
             r.Say("TIRES GOING", 75);
+            Sfx.Play(Sfx.Alarm, 0.7f);
         }
         if (r.Wear >= 1 && r.Warned < 2)
         {
             r.Warned = 2;
             r.Say("TIRES GONE BOX", 90);
+            Sfx.Play(Sfx.Warning, 0.7f);
         }
     }
 
@@ -455,7 +477,16 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
         var crew = r.Crew!;
         // In co-op the chief works the front guns (Green, Blue) and the driver the rear (Red, Yellow).
         var guns = Coop ? (chief.Pressed & (Buttons.Green | Buttons.Blue)) | (r.Pressed & (Buttons.Red | Buttons.Yellow)) : r.Pressed;
-        if (crew.Step(Dt, guns)) r.Say("CROSS THREAD", 25);
+        int Progress() => crew.Wheels.Sum(w => w.Stage);
+        int Done() => crew.Wheels.Count(w => w.Stage == 3);
+        var (stages, done) = (Progress(), Done());
+        if (crew.Step(Dt, guns))
+        {
+            r.Say("CROSS THREAD", 25);
+            Sfx.Play(Sfx.Error);
+        }
+        else if (Done() > done) Sfx.Play(Sfx.Place, pitch: 1 + Done() * 0.1f);
+        else if (Progress() > stages) Sfx.Play(Sfx.Click);
         r.Fuel = Math.Min(1, r.Fuel + PitCrew.FuelRate * Dt);
         var pushed = Coop ? r.Pushed | chief.Pushed : r.Pushed;
         if (pushed.IsLeft()) crew.Pick = (Compound)(((int)crew.Pick + 3) % 4);
@@ -464,6 +495,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
         if (!crew.Ready)
         {
             r.Say("WHEELS NOT ON", 40);
+            Sfx.Play(Sfx.Error);
             return;
         }
         r.Tires = crew.Pick;
@@ -474,6 +506,7 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
         r.Stops++;
         r.Crew = null;
         r.Say($"{crew.Time:0.0}S STOP", 60);
+        Sfx.Play(Sfx.PowerUp);
     }
 
     private void UpdateRivals()
@@ -572,6 +605,11 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
                             ((float)random.NextDouble() - .5f) * 1.2f, -(float)random.NextDouble() * .8f,
                             i % 2 == 0 ? RoadView.Gold : Color.FromArgb(255, 120, 40), 10);
                 }
+                if (!r.Bumped && r.SfxCool == 0)
+                {
+                    r.SfxCool = 8;
+                    Sfx.PlayVaried(Sfx.Clang, 0.5f);
+                }
                 r.Bumped = true;
             }
         }
@@ -581,6 +619,15 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
     {
         if (r.Finished) return r.FinishPos;
         return 1 + rivals.Count(v => v.D > r.D) + racers.Count(o => o != r && (o.Finished || o.D > r.D));
+    }
+
+    /// <summary>A chime when a player's car gains a place on the road.</summary>
+    private void Overtake(Racer r)
+    {
+        if (r.Finished || r.Crew != null || RaceTime < 3) return;
+        var rank = Rank(r);
+        if (r.LastRank > 0 && rank < r.LastRank) Sfx.Play(Sfx.Combo, 0.7f);
+        r.LastRank = rank;
     }
 
     private void CountLaps(Racer r)
@@ -595,10 +642,12 @@ public class UndercutGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonL
             r.Finished = true;
             r.FinishTime = RaceTime;
             r.Say("FINISH", 60);
+            Sfx.Play(r.FinishPos <= 3 ? Sfx.LevelUp : Sfx.Clear);
             return;
         }
         if (r.Range < Remaining(r) && !r.Box && r.Stops == 0) r.Say("LOW FUEL BOX", 90);
         else r.Say(lap == Laps - 1 ? "FINAL LAP" : $"LAP {lap + 1}/{Laps}", 60);
+        Sfx.Play(lap == Laps - 1 ? Sfx.Alarm : Sfx.Coin, 0.8f);
     }
 
     private void CheckEnd()

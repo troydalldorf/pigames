@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing;
 using Core;
 using Core.Effects;
+using Core.Sounds;
 using Rallyquake.Bits;
 
 namespace Rallyquake;
@@ -190,6 +191,7 @@ public partial class RallyquakeGame : IDuoPlayableGameElement, IOwnButtonLights,
             p.X = Clamp(p, p.X + p.Dir * DashDistance);
             p.DashCooldown = DashCooldownTicks;
             Dashed(p, from);
+            Sfx.Play(Sfx.Dash, 0.8f);
             Count("dash");
         }
         p.Vx = p.X - before;
@@ -200,6 +202,7 @@ public partial class RallyquakeGame : IDuoPlayableGameElement, IOwnButtonLights,
             quakeLeft = QuakeTicks;
             quakeOwner = p.Id;
             Quaked(p);
+            Sfx.Play(RallyquakeSounds.Quake);
             Count("quake");
         }
         if (input.Ghost && p.CanGhost)
@@ -207,12 +210,14 @@ public partial class RallyquakeGame : IDuoPlayableGameElement, IOwnButtonLights,
             p.Meter -= Court.GhostCost;
             p.GhostLoaded = true;
             Say("GHOST", p, Purple);
+            Sfx.Play(Sfx.Freeze, 0.8f);
             Count("ghost");
         }
         if (p.ArmTicks > 0 && --p.ArmTicks == 0)
         {
             p.WhiffTicks = WhiffTicks;
             Count("whiff");
+            Sfx.Play(Sfx.Miss, 0.6f);
         }
         if (p.WhiffTicks > 0) p.WhiffTicks--;
         if (p.DashCooldown > 0) p.DashCooldown--;
@@ -268,6 +273,7 @@ public partial class RallyquakeGame : IDuoPlayableGameElement, IOwnButtonLights,
                 b.Vx = Math.Abs(b.Vx);
                 b.Spin *= -0.5f;
                 WallSpark(b, 0);
+                Sfx.PlayVaried(Sfx.Wall, 0.6f);
             }
             else if (b.X > Court.Size - Court.BallSize)
             {
@@ -275,6 +281,7 @@ public partial class RallyquakeGame : IDuoPlayableGameElement, IOwnButtonLights,
                 b.Vx = -Math.Abs(b.Vx);
                 b.Spin *= -0.5f;
                 WallSpark(b, 63);
+                Sfx.PlayVaried(Sfx.Wall, 0.6f);
             }
             BounceOffBumpers(b);
             foreach (var p in paddles)
@@ -313,6 +320,7 @@ public partial class RallyquakeGame : IDuoPlayableGameElement, IOwnButtonLights,
             b.Y = y + ny * 4 - 1;
             if (Math.Abs(b.Vy) < 0.3f) b.Vy = b.Vy < 0 ? -0.3f : 0.3f;
             bumpers[i] = (x, y, 10);
+            Sfx.PlayVaried(Sfx.Bumper, 0.8f);
             Sparks(b.X + 1, b.Y + 1, Yellow, 4, 0.6f);
         }
     }
@@ -338,10 +346,13 @@ public partial class RallyquakeGame : IDuoPlayableGameElement, IOwnButtonLights,
         p.Meter = Math.Min(Court.MaxMeter, p.Meter + 1);
         foreach (var bot in bots) bot?.Rethink(b.Heat);
         Hit(b, p, smash);
+        if (smash) Sfx.Play(Sfx.HeavyShot);
+        else Sfx.Play(Sfx.Paddle, pitch: 1 + Math.Min(b.Heat, 12) * 0.03f);
 
         if (b.Heat == Court.MaxHeat && balls.Count < 3)
         {
             Nova(b);
+            Sfx.Play(Sfx.BigExplosion, 0.7f);
             Count("nova");
             balls.Add(b.Copy(-0.6f));
             balls.Add(b.Copy(0.6f));
@@ -353,6 +364,7 @@ public partial class RallyquakeGame : IDuoPlayableGameElement, IOwnButtonLights,
         balls.Remove(b);
         score[scorer]++;
         Scored(b, scorer);
+        Sfx.Play(Sfx.Score);
         if (score[scorer] >= WinningScore)
         {
             winner = scorer;
@@ -385,6 +397,7 @@ public partial class RallyquakeGame : IDuoPlayableGameElement, IOwnButtonLights,
             balls.Add(new Ball { X = b.X, Y = b.Y, Vx = -b.Vx, Vy = b.Vy, Heat = b.Heat });
         }
         Announce(Event);
+        Sfx.Play(Sfx.Warning, 0.7f);
     }
 
     private void EndEvent()

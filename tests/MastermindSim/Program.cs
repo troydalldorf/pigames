@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using Mastermind;
 
 Environment.SetEnvironmentVariable("PIGAMES_DATA", Path.Combine(Path.GetTempPath(), "mastermind-sim-" + Guid.NewGuid()));
@@ -285,6 +286,10 @@ Console.WriteLine("Duel");
 
 Console.WriteLine($"\nFrames drawn: {Sim.FramesDrawn}, off-panel draws: {Sim.OffPanel}");
 Check(Sim.OffPanel == 0, "nothing drawn off the panel");
+// ---------- Sound ----------
+Check(Audio.PlayCount("place") > 0 && Audio.PlayCount("level up") > 0 && Audio.PlayCount("tick") > 0,
+    $"guesses place, clue pins tick, cracked codes level up ({Audio.PlayCount("place")} guesses, {Audio.PlayCount("level up")} cracks)");
+
 Console.WriteLine(failures == 0 ? "\nAll Mastermind checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 

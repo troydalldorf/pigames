@@ -2,6 +2,7 @@
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using DragonEgg;
 
 void Check(bool ok, string name)
@@ -123,6 +124,7 @@ for (var life = 3; life > 0; life--)
     Check(lifeTest.Game.Lives == life - 1, "a free serve cannot renew its own saver");
 }
 Check(lifeTest.Game.State == GameOverState.ScoreComplete, "third paid drain ends the shared score run");
+Check(Audio.PlayCount("flipper") > 0 && Audio.PlayCount("drain") > 0 && Audio.PlayCount("bumper") > 0, $"flippers, bumpers and drains sound (flipper {Audio.PlayCount("flipper")}, bumper {Audio.PlayCount("bumper")}, drain {Audio.PlayCount("drain")})");
 
 var solo = new Table(false);
 solo.Step(Input.Green, Input.Green);

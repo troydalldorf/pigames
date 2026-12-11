@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Core;
 using Core.Inputs;
 using Core.Scores;
+using Core.Sounds;
 using Loosestone.Bits;
 
 namespace Loosestone;
@@ -197,7 +198,10 @@ public partial class LoosestoneGame : IDuoPlayableGameElement, IHighScoreGame, I
                 s.Sub = StepEvery - 1;
                 break;
             case Phase.Play:
+                var secondsBefore = (int)Math.Ceiling(cave.TimeLeft);
                 cave.TimeLeft -= 1.0 / TicksPerSecond;
+                var secondsNow = (int)Math.Ceiling(cave.TimeLeft);
+                if (secondsNow < secondsBefore && secondsNow is > 0 and <= 10) Sfx.Play(secondsNow % 2 == 0 ? Sfx.TickTock : Sfx.Tock);
                 if (cave.TimeLeft <= 0)
                 {
                     cave.TimeLeft = 0;
@@ -260,24 +264,30 @@ public partial class LoosestoneGame : IDuoPlayableGameElement, IHighScoreGame, I
         switch (e.What)
         {
             case "DIG":
+                Sfx.PlayVaried(Sfx.Scrape, 0.6f);
                 Crumbs(s, e.X, e.Y);
                 break;
             case "LAND":
+                if (e.Kind == Cell.Stone) Sfx.PlayVaried(Sfx.Land, 0.8f);
+                else Sfx.PlayVaried(Sfx.Tick, 0.5f, 0.7f);
                 if (e.Kind == Cell.Stone)
                     for (var k = 0; k < 3; k++) s.Motes.Add(new(x - 1 + Rand(0, 2), y + 2, Rand(-0.7f, 0.7f), Rand(-0.5f, 0), Dust, 8 + (int)Rand(0, 6), 0.05f));
                 else s.Motes.Add(new(x, y - 2, 0, -0.2f, 0xffffff, 8, 0));
                 break;
             case "GEM":
+                Sfx.Play(Sfx.Coin, 0.7f, 0.9f + Math.Min(0.5f, cave.Gems * 0.03f));
                 s.Score += cave.Gems > cave.Spec.Quota ? 25 : 10;
                 s.HudFlash = 10;
                 for (var k = 0; k < 8; k++) s.Motes.Add(new(x, y, Rand(-0.9f, 0.9f), Rand(-1.3f, 0.5f), k % 2 == 0 ? GemMid : 0xffffff, 14 + (int)Rand(0, 8), 0.03f));
                 break;
             case "OPEN":
+                Sfx.Play(Sfx.PowerUp);
                 s.Banner = 70;
                 s.BannerText = Race ? "OPEN" : "EXIT OPEN";
                 s.Rings.Add(new(x, y, 22, GemMid));
                 break;
             case "BOOM" or "BUGGEM":
+                Sfx.Play(e.What == "BUGGEM" ? Sfx.BigExplosion : Sfx.Explosion, 0.8f);
                 Blast(s, x, y, e.What == "BUGGEM");
                 if (e.What == "BUGGEM" && Race)
                 {
@@ -286,6 +296,7 @@ public partial class LoosestoneGame : IDuoPlayableGameElement, IHighScoreGame, I
                 }
                 break;
             case "ROCKFALL":
+                Sfx.Play(Sfx.Warning, 0.8f);
                 s.Banner = 50;
                 s.BannerText = "ROCKFALL";
                 s.Shake = Math.Max(s.Shake, 6);
@@ -294,9 +305,11 @@ public partial class LoosestoneGame : IDuoPlayableGameElement, IHighScoreGame, I
                 s.Phase = Phase.Dead;
                 s.Pt = 0;
                 s.Stop = HitStopTicks;
+                Sfx.Play(Sfx.Die);
                 Note(cave.Why);
                 break;
             case "EXIT":
+                Sfx.Play(Race ? Sfx.Score : Sfx.LevelUp);
                 s.Rings.Add(new(x, y, 16, Lamp));
                 for (var k = 0; k < 14; k++) s.Motes.Add(new(x, y + 1, Rand(-0.4f, 0.4f), Rand(-1.6f, 0), k % 2 == 0 ? Lamp : GemMid, 24, 0));
                 if (Race)
@@ -310,6 +323,7 @@ public partial class LoosestoneGame : IDuoPlayableGameElement, IHighScoreGame, I
                 }
                 break;
             case "PROP" or "CHARGE" or "TAKE":
+                Sfx.Play(e.What == "CHARGE" ? Sfx.Place : e.What == "PROP" ? Sfx.Click : Sfx.Pickup);
                 Crumbs(s, e.X, e.Y);
                 break;
         }

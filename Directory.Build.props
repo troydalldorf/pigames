@@ -1,0 +1,11 @@
+<Project>
+  <!--
+    The arcade is built and deployed as Debug (deploy-to-pi.sh, the systemd service and the
+    update installer all use bin/Debug/net7.0), but the Pi should still run optimized code:
+    Debug otherwise turns off the JIT's optimizations. Debug symbols stay, so stack traces in
+    the journal still name lines.
+  -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Debug'">
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+</Project>

@@ -1,3 +1,4 @@
+using Core.Sounds;
 using Emberhold.Bits;
 
 namespace Emberhold;
@@ -161,6 +162,7 @@ public partial class EmberholdGame
                     h.Vz = mz * s.ZSpeed * wade;
                     h.Air = false;
                     h.Hit.Clear();
+                    Sfx.Play(Sfx.Jump, 0.8f);
                     break;
                 }
                 if (p.A || h.Queued)
@@ -172,6 +174,7 @@ public partial class EmberholdGame
                     h.St = Act.Atk;
                     h.T = 0;
                     h.Hit.Clear();
+                    Sfx.Play(EmberholdSounds.Swing, pitch: 1 + 0.08f * h.Ci);
                     break;
                 }
                 h.X += mx * s.Speed * wade;
@@ -381,6 +384,7 @@ public partial class EmberholdGame
         public List<Foe> Targets = new();
     }
     private SpellCast? spell;
+    private int lastHitSfx = -99;
     private int freeze;
     /// <summary>The spell being cast: (power level, ticks in, ring or chain), or null.</summary>
     public (int Level, int T, bool Ring)? Casting => spell == null ? null : (spell.Lvl, spell.T, spell.Ring);
@@ -422,6 +426,7 @@ public partial class EmberholdGame
                     if (Hitable(f)) HitFoe(f, ChainDamage[l], f.X >= sp.X ? 1 : -1, 2, h);
             }
             shake = 4 + sp.Lvl * 2;
+            Sfx.Play(EmberholdSounds.Blast, 0.8f + 0.1f * sp.Lvl);
         }
         if (freeze == 0)
         {
@@ -437,6 +442,11 @@ public partial class EmberholdGame
     {
         f.Hp -= d;
         f.Flash = 5;
+        if (tick - lastHitSfx >= 4)
+        {
+            lastHitSfx = tick;
+            Sfx.PlayVaried(EmberholdSounds.Slash);
+        }
         Burst(f.X - dir, f.Z, f.Y + 6, Art.C(255, 230, 150), 4);
         if (kd > 0) shake = Math.Max(shake, 2);
         if (f.Kind == FoeKind.Imp)
@@ -467,7 +477,7 @@ public partial class EmberholdGame
             Kills++;
             Note("KILL");
             if (by != null) by.Score += Of(f.Kind).Points;
-            if (f.Boss) { Burst(f.X, f.Z, 10, Art.C(255, 140, 30), 40); shake = 12; }
+            if (f.Boss) { Burst(f.X, f.Z, 10, Art.C(255, 140, 30), 40); shake = 12; Sfx.Play(Sfx.BigExplosion); }
             else if (rng.NextDouble() < Of(f.Kind).Drop) Drop(f.X, f.Z, ItemKind.Ember);
             return;
         }
@@ -983,6 +993,7 @@ public partial class EmberholdGame
                 if (it.T <= 0 || !h.Targetable || h.St is Act.Down or Act.Cast) continue;
                 if (Math.Abs(h.X - it.X) >= 4 || Math.Abs(h.Z - it.Z) >= 3 || h.Y >= 4) continue;
                 it.T = 0;
+                Sfx.PlayVaried(it.Kind == ItemKind.Ember ? Sfx.Pickup : Sfx.Coin);
                 if (it.Kind == ItemKind.Ember) h.Embers = Math.Min(MaxEmbers, h.Embers + 1);
                 else h.Hp = Math.Min(Spec(h.Kind).Hp, h.Hp + 4);
                 Burst(it.X, it.Z, 2, it.Kind == ItemKind.Ember ? Art.C(255, 160, 40) : Art.C(120, 255, 140), 5);

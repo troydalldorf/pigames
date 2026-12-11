@@ -3,6 +3,7 @@ using System.Drawing;
 using Core;
 using Core.Effects;
 using Core.Inputs;
+using Core.Sounds;
 
 namespace Morris;
 
@@ -337,6 +338,8 @@ public partial class MorrisGame : IDuoPlayableGameElement, IOwnButtonLights, ICl
 
         var seat = seats[Active];
         clockLeft--;
+        if (clockLeft > 0 && clockLeft <= 5 * StepsPerSecond && clockLeft % StepsPerSecond == 0)
+            Sfx.Play(clockLeft / StepsPerSecond % 2 == 0 ? Sfx.TickTock : Sfx.Tock, 0.7f);
         if (clockLeft <= 0)
         {
             autoPlay = true;
@@ -373,15 +376,19 @@ public partial class MorrisGame : IDuoPlayableGameElement, IOwnButtonLights, ICl
                 if (Board.Placing(p))
                 {
                     if (Board[point] == 0) Move(MMove.Hand, point);
+                    else Sfx.Play(Sfx.Error, 0.7f);
                 }
                 else if (Board.Sources(p).Contains(point)) Select(point);
+                else Sfx.Play(Sfx.Error, 0.7f);
                 break;
             case TurnStep.Target:
                 if (point == selected) Back();
                 else if (Board.Destinations(p, selected).Contains(point)) Move(selected, point);
+                else Sfx.Play(Sfx.Error, 0.7f);
                 break;
             case TurnStep.Take:
                 if (Board.Removable(p).Contains(point)) Take(point);
+                else Sfx.Play(Sfx.Error, 0.7f);
                 break;
         }
     }
@@ -390,6 +397,7 @@ public partial class MorrisGame : IDuoPlayableGameElement, IOwnButtonLights, ICl
     {
         selected = point;
         Turn = TurnStep.Target;
+        Sfx.Play(Sfx.Click, pitch: IsComputer(Active) ? 0.85f : 1);
         var (x, y) = PointXY(point);
         rings.Add(new Ring(x, y, 0.7f, 5) { Color = Color.White, AltColor = PlayerColor(Active) });
         // Start on the nearest place it can go, so a single slide is a nudge and a press.
@@ -402,6 +410,7 @@ public partial class MorrisGame : IDuoPlayableGameElement, IOwnButtonLights, ICl
         if (selected >= 0) cursor[Active] = selected;
         selected = -1;
         Turn = TurnStep.Pick;
+        Sfx.Play(Sfx.Back, 0.8f);
     }
 
     // The computer's turn, or a human's once the fuse has burnt out: the cursor glides to each
@@ -458,6 +467,8 @@ public partial class MorrisGame : IDuoPlayableGameElement, IOwnButtonLights, ICl
         var (fx, fy) = placing ? SlotXY(p, slot) : PointXY(from);
         var (tx, ty) = PointXY(to);
         selected = -1;
+        if (flying) Sfx.Play(Sfx.Teleport, 0.7f);
+        else if (!placing) Sfx.Play(Sfx.Scrape, 1.2f);
         flights.Add(new Flight
         {
             Player = p, To = to, FromX = fx, FromY = fy, ToX = tx, ToY = ty, Start = step,
@@ -473,6 +484,7 @@ public partial class MorrisGame : IDuoPlayableGameElement, IOwnButtonLights, ICl
     private void Landed(int p, int to, int mills, bool flew)
     {
         TurnsPlayed++;
+        Sfx.Play(Sfx.Place, pitch: IsComputer(p) ? 0.85f : 1);
         var (x, y) = PointXY(to);
         rings.Add(new Ring(x, y, 0.9f, 5) { Color = Dim(PlayerColor(p), 0.9f), AltColor = Dim(PlayerColor(p), 0.35f) });
         particles.Add(x - 2, y + 2, -0.35f, 0, Dim(PlayerColor(p), 0.5f), 6);
@@ -487,6 +499,7 @@ public partial class MorrisGame : IDuoPlayableGameElement, IOwnButtonLights, ICl
         }
         MillsMade++;
         lastMillAt = step;
+        Sfx.Play(MorrisSounds.Mill);
         var lines = MorrisBoard.MillsAt[to].Where(Board.IsMill).ToList();
         float cx = 0, cy = 0;
         foreach (var m in lines)
@@ -520,6 +533,8 @@ public partial class MorrisGame : IDuoPlayableGameElement, IOwnButtonLights, ICl
         var (x, y) = PointXY(point);
         Board.Take(point);
         MenTaken++;
+        Sfx.Play(MorrisSounds.Take);
+        if (Board.Alive(r) == 3) Sfx.Play(Sfx.PowerUp, 0.6f);
         quietTurns = 0;
         var lostSlot = Board.Alive(r);   // The column empties from the top as men are lost.
         bolts.Add(new Lightning(millCentre.X, millCentre.Y, x, y, random.Next()) { GlowColor = PlayerColor(p), Life = 12, Forks = 3 });
@@ -714,6 +729,7 @@ public partial class MorrisGame : IDuoPlayableGameElement, IOwnButtonLights, ICl
         }
         if (best < 0) return;
         cursor[p] = best;
+        Sfx.Play(Sfx.Tick, 0.6f);
         var (bx, by) = PointXY(best);
         particles.Add(bx, by, 0, -0.25f, Dim(CursorColor(p), 0.5f), 5);
     }

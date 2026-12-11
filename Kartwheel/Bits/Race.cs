@@ -1,3 +1,5 @@
+using Core.Sounds;
+
 namespace Kartwheel.Bits;
 
 public enum RaceKind { Race, TimeTrial, Battle }
@@ -34,6 +36,8 @@ public sealed class Race
     public int DoneTick { get; private set; } = -1;
     public int Flash { get; private set; }
     private int nextFlash = 300, nextRock = 400, finishers;
+    private bool anyHuman;
+    private static bool Heard(Kart? k) => k is { IsHuman: true };
 
     /// <summary>Time trial: the best lap so far, sampled every tick, and the lap being driven now.</summary>
     public List<int>? Ghost;
@@ -47,6 +51,7 @@ public sealed class Race
         rng = new Random(seed);
         bot = new KartBot(this, new Random(seed + 1));
         var total = humans + bots;
+        anyHuman = humans > 0;
         // People start at the back of the grid, the way the genre always has it.
         var order = Enumerable.Range(0, 8).Where(d => d != 3 && (humans < 2 || d != 1)).ToList();
         for (var slot = 0; slot < total; slot++)
@@ -89,6 +94,8 @@ public sealed class Race
         if (CountLeft > 0)
         {
             CountLeft--;
+            // The starting lights: a beat as each of the three comes on, and the go.
+            if (anyHuman && CountLeft is 199 or 139 or 79) Sfx.Play(Sfx.Beat);
             foreach (var k in Karts.Where(k => k.IsHuman))
                 if (inputs[k.Human].Gas && k.GasAt < 0 && CountLeft <= 140) k.GasAt = CountLeft;
             if (CountLeft == 0) Go();
@@ -115,6 +122,7 @@ public sealed class Race
     private void Go()
     {
         GoTick = Tick;
+        if (anyHuman) Sfx.Play(Sfx.Go);
         foreach (var k in Karts)
         {
             if (k.IsHuman)
@@ -123,11 +131,13 @@ public sealed class Race
                 {
                     k.Boost = 60;
                     k.Say("ROCKET!", 60, Pal.Gold);
+                    Sfx.Play(Sfx.PowerUp, 0.8f);
                 }
                 else if (k.GasAt > 70)
                 {
                     k.Stall = 30;
                     k.Say("BOGGED", 50, Pal.Grey);
+                    Sfx.Play(Sfx.Error);
                 }
             }
             else if (rng.NextDouble() < .4) k.Boost = 20 + rng.Next(30);
@@ -161,6 +171,7 @@ public sealed class Race
     {
         if (k.Hop > 0) k.Hop--;
         if (k.Invuln > 0) k.Invuln--;
+        if (k.SfxCool > 0) k.SfxCool--;
         if (k.Shield > 0) k.Shield--;
         if (k.Dark > 0) k.Dark--;
         if (k.Magnet > 0) k.Magnet--;
@@ -186,7 +197,11 @@ public sealed class Race
 
         var s = Track.SurfaceAt(k.X, k.Y);
         var max = k.Top * MaxFor(s) * SpeedScale;
-        if (s == Surface.Pad && k.Boost < 45) k.Boost = 45;
+        if (s == Surface.Pad && k.Boost < 45)
+        {
+            k.Boost = 45;
+            if (Heard(k)) Sfx.Play(Sfx.Dash, 0.8f);
+        }
         if (k.Magnet > 0) max *= 1.15f;
         if (k.Dark > 0 && !k.IsHuman) max *= .9f;
         if (k.Boost > 0)
@@ -209,11 +224,16 @@ public sealed class Race
         k.Steer += Math.Sign(want - k.Steer) * Math.Min(Math.Abs(want - k.Steer), .18f);
         var grip = Math.Min(1, Math.Abs(k.Speed) / .35f) * Math.Sign(k.Speed);
 
-        if (input.Drift && !k.PrevDrift && k.Hop == 0) k.Hop = 9;
+        if (input.Drift && !k.PrevDrift && k.Hop == 0)
+        {
+            k.Hop = 9;
+            if (Heard(k)) Sfx.Play(Sfx.Jump, 0.5f, 1.2f);
+        }
         if (input.Drift && k.Drift == 0 && k.Hop > 0 && k.Speed > .55f * SpeedScale && Math.Abs(want) > .3f)
         {
             k.Drift = Math.Sign(want);
             k.Charge = 0;
+            if (Heard(k)) Sfx.Play(Sfx.Skid, 0.7f);
         }
         k.PrevDrift = input.Drift;
         var turn = .038f * k.Steer * grip;
@@ -222,7 +242,11 @@ public sealed class Race
             if (!input.Drift || k.Speed < .4f || s is Surface.Grass or Surface.Water)
             {
                 var level = k.DriftLevel;
-                if (level > 0) k.Boost = Math.Max(k.Boost, new[] { 0, 42, 72, 105 }[level]);
+                if (level > 0)
+                {
+                    k.Boost = Math.Max(k.Boost, new[] { 0, 42, 72, 105 }[level]);
+                    if (Heard(k)) Sfx.Play(Sfx.Rev, 0.9f, 0.9f + level * 0.15f);
+                }
                 k.Drift = 0;
                 k.Charge = 0;
             }
@@ -231,7 +255,9 @@ public sealed class Race
                 var into = k.Steer * k.Drift;
                 turn = k.Drift * (.024f + .016f * into);
                 var rate = into > .3f ? 2 : 1;
+                var before = k.DriftLevel;
                 k.Charge += Track.Def.Ice ? rate + (Tick & 1) : rate;
+                if (k.DriftLevel > before && Heard(k)) Sfx.Play(Sfx.Tick, 0.9f, 1 + k.DriftLevel * 0.25f);
             }
         }
         k.Slip += ((k.Drift != 0 ? k.Drift * .45f : 0) - k.Slip) * .15f;
@@ -268,6 +294,7 @@ public sealed class Race
         k.Drift = 0;
         k.Invuln = Math.Max(k.Invuln, 60);
         if (k.IsHuman) k.Say("TOWED", 50, Pal.Grey);
+        if (Heard(k)) Sfx.Play(Sfx.Teleport, 0.7f);
     }
 
     private float MagnetPull(Kart k)
@@ -293,6 +320,11 @@ public sealed class Race
         if (Track.SurfaceAt(nx, k.Y) != Surface.Wall) k.X = nx;
         else if (Track.SurfaceAt(k.X, ny) != Surface.Wall) k.Y = ny;
         else k.Speed = -.15f;
+        if (Heard(k) && Math.Abs(k.Speed) > .3f && k.SfxCool == 0)
+        {
+            k.SfxCool = 12;
+            Sfx.PlayVaried(Sfx.Thud, 0.7f);
+        }
         k.Speed *= .55f;
         // Nudged off the wall, back toward the road (or the middle of the bowl), and turned along it.
         var (tx, ty) = Track.Arena ? (256f, 256f) : (Track.CX[k.Idx], Track.CY[k.Idx]);
@@ -324,6 +356,12 @@ public sealed class Race
                 b.X += nx * p;
                 b.Y += ny * p;
             }
+            if ((Heard(a) && a.SfxCool == 0) || (Heard(b) && b.SfxCool == 0))
+            {
+                if (Heard(a)) a.SfxCool = 15;
+                if (Heard(b)) b.SfxCool = 15;
+                Sfx.PlayVaried(Sfx.Clang, 0.4f);
+            }
             a.Speed *= .985f;
             b.Speed *= .985f;
         }
@@ -344,6 +382,7 @@ public sealed class Race
             k.Draft = 0;
             k.Boost = Math.Max(k.Boost, 40);
             if (k.IsHuman) k.Say("TOW!", 40, Pal.Cyan);
+            if (Heard(k)) Sfx.Play(Sfx.Whoosh, 0.8f);
         }
     }
 
@@ -378,10 +417,21 @@ public sealed class Race
             if (k.Turbos <= 0) return;
             k.Turbos--;
             k.Boost = Math.Max(k.Boost, 72);
+            if (Heard(k)) Sfx.Play(Sfx.Dash);
             return;
         }
         if (k.Item == ItemKind.None || k.Roll > 0) return;
         float c = MathF.Cos(k.Ang), s = MathF.Sin(k.Ang);
+        if (Heard(k)) Sfx.Play(k.Item switch
+        {
+            ItemKind.Turbo => Sfx.Dash,
+            ItemKind.Fizz => Sfx.Shoot,
+            ItemKind.Slick => Sfx.Place,
+            ItemKind.Wasp => Sfx.Launch,
+            ItemKind.Blackout => Sfx.Zap,
+            ItemKind.Shield => Sfx.PowerUp,
+            _ => Sfx.Pickup,
+        });
         switch (k.Item)
         {
             case ItemKind.Turbo:
@@ -432,6 +482,7 @@ public sealed class Race
             k.Shield = 0;
             k.Invuln = 30;
             if (k.IsHuman) k.Say("SAVED", 40, Pal.Cyan);
+            if (anyHuman) Sfx.Play(Sfx.Clang, Heard(k) ? 1 : 0.5f);
             return;
         }
         k.Spin = 50;
@@ -441,6 +492,8 @@ public sealed class Race
         k.Charge = 0;
         k.Boost = 0;
         k.Invuln = 70;
+        if (Heard(k)) Sfx.Play(Sfx.Hurt);
+        else if (Heard(by)) Sfx.Play(Sfx.Hit);
         if (by != null && by != k)
         {
             by.Hits++;
@@ -451,6 +504,7 @@ public sealed class Race
         if (k.Lanterns > 0) return;
         k.Out = true;
         k.Speed = 0;
+        if (anyHuman) Sfx.Play(Sfx.SmallExplosion);
         if (k.IsHuman) k.Say("OUT", 200, Pal.Red);
     }
 
@@ -466,6 +520,7 @@ public sealed class Race
             {
                 // In the bowl, shots ricochet off the walls a few times; on a course they burst.
                 if (Kind != RaceKind.Battle || ++s.Bounces > 3) return true;
+                if (anyHuman) Sfx.PlayVaried(Sfx.Bounce, 0.4f);
                 if (Track.SurfaceAt(s.X + s.VX, s.Y) == Surface.Wall) s.VX = -s.VX;
                 if (Track.SurfaceAt(s.X, s.Y + s.VY) == Surface.Wall) s.VY = -s.VY;
             }
@@ -526,7 +581,11 @@ public sealed class Race
             {
                 if (k.Out || D2(k.X, k.Y, c.X, c.Y) >= 5.8f) continue;
                 c.Off = Kind == RaceKind.Battle ? 150 : 180;
-                if (k.Item == ItemKind.None && k.Roll == 0) k.Roll = 36;
+                if (k.Item == ItemKind.None && k.Roll == 0)
+                {
+                    k.Roll = 36;
+                    if (Heard(k)) Sfx.Play(Sfx.Pickup, 0.8f);
+                }
                 break;
             }
         }
@@ -538,6 +597,7 @@ public sealed class Race
         if (Track.Def.Key == "storm" && Tick >= nextFlash)
         {
             Flash = 10;
+            if (anyHuman) Sfx.Play(Sfx.Zap, 0.4f, 0.8f);
             nextFlash = Tick + 240 + rng.Next(300);
         }
         if (Track.Def.Key == "cinder" && Tick >= nextRock)
@@ -553,7 +613,7 @@ public sealed class Race
         {
             if (r.Warn > 0)
             {
-                r.Warn--;
+                if (--r.Warn == 0 && anyHuman) Sfx.Play(Sfx.Thud, 0.8f);
                 return false;
             }
             if (--r.Life <= 0) return true;
@@ -598,10 +658,12 @@ public sealed class Race
         recording.Clear();
         k.LapStart = Tick;
         if (k.Lap == Laps && k.IsHuman) k.Say("FINAL LAP", 90, Pal.Gold);
+        if (Heard(k) && k.Lap >= 2 && k.Lap <= Laps) Sfx.Play(k.Lap == Laps ? Sfx.Alarm : Sfx.Coin);
         if (k.Lap > Laps && !k.Finished)
         {
             k.Place = ++finishers;
             k.FinishTick = Tick;
+            if (Heard(k)) Sfx.Play(k.Place <= 3 ? Sfx.LevelUp : Sfx.Clear);
         }
     }
 
@@ -616,7 +678,13 @@ public sealed class Race
     public void UpdateRanks()
     {
         var order = Karts.OrderByDescending(Score).ToList();
-        for (var i = 0; i < order.Count; i++) order[i].Rank = i + 1;
+        for (var i = 0; i < order.Count; i++)
+        {
+            var k = order[i];
+            // Gaining a place on the road is an overtake.
+            if (Heard(k) && Started && k.Rank > i + 1 && !k.Finished && Kind == RaceKind.Race && Tick - GoTick > 60) Sfx.Play(Sfx.Combo, 0.7f);
+            k.Rank = i + 1;
+        }
     }
 
     private void Finish()

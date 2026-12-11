@@ -3,6 +3,7 @@ using System.Drawing;
 using Brinepop;
 using Core;
 using Core.Display;
+using Core.Sounds;
 
 static void Check(bool condition, string message)
 {
@@ -60,6 +61,7 @@ static void Check(bool condition, string message)
     Check(t.Game.Bubbles.Contains(b), "an empty bubble is still there after five seconds");
     t.Wait(5);
     Check(t.Game.Bubbles.Count == 0, "an empty bubble fizzes away after six seconds");
+    Check(Audio.PlayCount("brinepop blow") > 0, "blowing a bubble makes a sound");
 }
 
 // --- Bounce on a bubble while holding jump; pop it otherwise ---

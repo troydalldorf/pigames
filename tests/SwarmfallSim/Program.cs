@@ -6,6 +6,7 @@
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using Swarmfall;
 using Swarmfall.Bits;
 
@@ -140,6 +141,8 @@ foreach (var (mode, start, seed) in runs)
 }
 Check(maxWave >= 3, $"pilots get past the first waves (best wave {maxWave})");
 Check(bosses >= 1, $"the Hive Mother can be beaten ({bosses} beaten)");
+Check(Audio.PlayCount("shoot") > 0, "firing makes a sound");
+Check(Audio.PlayCount("die") > 0, "losing a ship makes a sound");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

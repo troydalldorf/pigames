@@ -4,6 +4,7 @@ using Chess.Bits;
 using Chess.Rules;
 using Core;
 using Core.Effects;
+using Core.Sounds;
 using Core.Inputs;
 
 namespace Chess;
@@ -283,7 +284,12 @@ public partial class ChessGame : IDuoPlayableGameElement, IOwnButtonLights, IDis
         if (dy != seat.HeldDy)
         {
             seat.HeldDy = dy;
-            if (dy != 0) Strength = (Strength)Math.Clamp((int)Strength + dy, 0, 2);
+            if (dy != 0)
+            {
+                var before = Strength;
+                Strength = (Strength)Math.Clamp((int)Strength + dy, 0, 2);
+                if (Strength != before) Sfx.Play(Sfx.Tick, 0.6f);
+            }
         }
         if (seat.PendingGreen)
         {
@@ -351,12 +357,15 @@ public partial class ChessGame : IDuoPlayableGameElement, IOwnButtonLights, IDis
     {
         var x = Math.Clamp(Sq.X(seat.Cursor) + dx, 0, 7);
         var y = Math.Clamp(Sq.Y(seat.Cursor) + dy, 0, 7);
-        seat.Cursor = Sq.At(x, y);
+        var to = Sq.At(x, y);
+        if (to != seat.Cursor) Sfx.Play(Sfx.Tick, 0.6f);
+        seat.Cursor = to;
     }
 
     private void Bump(Seat seat)
     {
         seat.BumpUntil = step + 8;
+        Sfx.Play(Sfx.Error, 0.7f);
         shake.Start(3);
     }
 
@@ -369,12 +378,17 @@ public partial class ChessGame : IDuoPlayableGameElement, IOwnButtonLights, IDis
         if (dx != seat.HeldDx)
         {
             seat.HeldDx = dx;
-            if (dx != 0) seat.PromotionIndex = (seat.PromotionIndex + dx + 4) % 4;
+            if (dx != 0)
+            {
+                seat.PromotionIndex = (seat.PromotionIndex + dx + 4) % 4;
+                Sfx.Play(Sfx.Tick, 0.6f);
+            }
         }
         if (seat.PendingRed)
         {
             seat.PendingRed = false;
             seat.Promotion = null;
+            Sfx.Play(Sfx.Back, 0.8f);
             return;
         }
         if (!seat.PendingGreen) return;
@@ -427,6 +441,7 @@ public partial class ChessGame : IDuoPlayableGameElement, IOwnButtonLights, IDis
     // A piece arrives: whatever it took shatters into its own pixels, and big captures shake the board.
     private void Land(Slide s)
     {
+        Sfx.Play(s.Captured != 0 ? Sfx.Hit : Sfx.Place, pitch: IsComputer(PlayerOf(s.Piece)) ? 0.85f : 1);
         if (s.Captured != 0)
         {
             var (x, y) = TopLeft(s.CapturedSq);
@@ -448,6 +463,7 @@ public partial class ChessGame : IDuoPlayableGameElement, IOwnButtonLights, IDis
         if (s.Promotes)
         {
             Sparkle(s.To, Color.White, 14);
+            Sfx.Play(Sfx.PowerUp, 0.8f);
             shake.Start(4);
         }
 
@@ -458,6 +474,7 @@ public partial class ChessGame : IDuoPlayableGameElement, IOwnButtonLights, IDis
             if (king >= 0)
             {
                 Sparkle(king, Red, 8);
+                Sfx.Play(ChessSounds.Check);
                 var player = checked_ + 1;
                 if (!IsComputer(player) && phase == Phase.Play) Pop(player, king, "CHECK", Red);
             }

@@ -3,6 +3,7 @@ using Core;
 using Core.Display;
 using Core.Fonts;
 using Core.Scores;
+using Core.Sounds;
 using FlappyBird.Bits;
 
 namespace FlappyBird;
@@ -88,6 +89,7 @@ public partial class FlappyBirdGame : IPlayableGameElement, IHighScoreGame
         {
             velocity = FlapSpeed;
             wingAge = 0;
+            Sfx.PlayVaried(Sfx.Flap);
         }
         else wingAge++;
 
@@ -109,13 +111,16 @@ public partial class FlappyBirdGame : IPlayableGameElement, IHighScoreGame
         {
             phase = Phase.Crashed;
             velocity = -1;
+            Sfx.Play(Sfx.Crash, 0.7f);
             return;
         }
 
         if (scorePulse > 0) scorePulse--;
         foreach (var pipe in pipes)
         {
+            var ringBefore = pipe.RingCollected;
             pipe.TryCollectRing(body);
+            if (!ringBefore && pipe.RingCollected) Sfx.Play(Sfx.Pickup);
             if (!pipe.Passed && pipe.Right <= body.Left)
             {
                 pipe.Passed = true;
@@ -123,6 +128,7 @@ public partial class FlappyBirdGame : IPlayableGameElement, IHighScoreGame
                 lastAward = pipe.RingCollected ? 2 : 1;
                 FinalScore += lastAward;
                 scorePulse = 10;
+                Sfx.Play(Sfx.Score, 0.7f, lastAward == 2 ? 1.25f : 1);
             }
         }
 

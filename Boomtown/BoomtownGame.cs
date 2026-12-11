@@ -3,6 +3,7 @@ using System.Drawing;
 using Core;
 using Core.Effects;
 using Core.Inputs;
+using Core.Sounds;
 
 namespace Boomtown;
 
@@ -316,6 +317,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
         dice[0] = 1 + random.Next(6);
         dice[1] = 1 + random.Next(6);
         SetPhase(BoomPhase.Rolling);
+        Sfx.Play(BoomtownSounds.Dice);
         Puff(32, 32, Color.White, 10, 0.9f);
     }
 
@@ -323,6 +325,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
     {
         shownDice[0] = dice[0];
         shownDice[1] = dice[1];
+        Sfx.Play(Sfx.Click);
         var total = dice[0] + dice[1];
         rings.Add(new Ring(32, 32, 1.4f, 12) { Color = PlayerColor(Active), AltColor = Dim(PlayerColor(Active), 0.4f) });
         Say(Active, $"ROLLED {total}", PlayerColor(Active), "", Gold);
@@ -342,6 +345,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
         hopFrom[p] = Board.Position(p);
         hopAt[p] = step;
         var payday = Board.Hop(p);
+        Sfx.Play(Sfx.Step, 1.2f);
         hopsLeft--;
         nextHopAt = step + HopSteps;
         var (x, y) = Centre(Board.Position(p));
@@ -352,6 +356,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
 
     private void PaydayFx(int p)
     {
+        Sfx.Play(Sfx.Coin);
         var (x, y) = Centre(0);
         particles.Burst(x - 3, y - 3, 6, 6, Gold, 14);
         Fling(x, y, CashPoint(p), Gold, 8);
@@ -384,6 +389,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
             case SquareKind.Audit:
             {
                 var fine = Board.Audit(p);
+                Sfx.Play(Sfx.PowerDown);
                 Say(p, "AUDIT!", Red, $"-${fine}", Red);
                 Say(BoomBoard.Rival(p), "AUDITED", Grey, $"-${fine}", Grey);
                 Fling(CashPoint(p).X, CashPoint(p).Y, Centre(index), Red, 6);
@@ -395,6 +401,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
             {
                 var r = BoomBoard.Rival(p);
                 Board.Toll(p);
+                Sfx.Play(Sfx.Coin);
                 Say(p, "TOLL BRIDGE", Cyan, $"+${BoomBoard.TollCash}", Gold);
                 Say(r, "TOLL BRIDGE", Grey, $"-${BoomBoard.TollCash}", Red);
                 Fling(CashPoint(r).X, CashPoint(r).Y, CashPoint(p), Gold, 8);
@@ -404,6 +411,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
             case SquareKind.BoomBust:
                 card = null;
                 SetPhase(BoomPhase.Card);
+                Sfx.Play(Sfx.Card);
                 Say(p, "BOOM/BUST", Purple, "...", Purple);
                 Say(BoomBoard.Rival(p), "BOOM/BUST", Purple, "...", Purple);
                 break;
@@ -438,6 +446,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
         auctionPrice = Board.AuctionPrice(index, 0);
         aiBidAt = -1;
         SetPhase(BoomPhase.Auction);
+        Sfx.Play(Sfx.Pickup, 0.7f);
         var s = Board[index];
         var c = DistrictColor(s.District);
         Say(1, s.Name, c, "", Color.White);
@@ -478,6 +487,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
         }
         if (t >= AuctionSteps)
         {
+            Sfx.Play(Sfx.Miss, 0.7f);
             Say(1, "NO SALE", Grey, Board[auctionLot].Name, Grey);
             Say(2, "NO SALE", Grey, Board[auctionLot].Name, Grey);
             Pause(30, EndTurn);
@@ -491,6 +501,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
         var s = Board[index];
         var set = Board.Buy(buyer, index, price);
         Sales++;
+        Sfx.Play(BoomtownSounds.Cash, pitch: IsComputer(buyer) ? 0.9f : 1);
         var rival = BoomBoard.Rival(buyer);
         var sniped = buyer != Active;
         if (sniped) Snipes++;
@@ -522,6 +533,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
     private void DistrictComplete(int player, int district, Action then)
     {
         var c = DistrictColor(district);
+        Sfx.Play(Sfx.LevelUp, 0.8f);
         foreach (var s in Board.DistrictLots(district))
         {
             var (x, y) = Centre(s.Index);
@@ -546,6 +558,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
         var owner = s.Owner;
         var rent = Board.PayRent(p, index);
         RentsPaid++;
+        Sfx.Play(BoomtownSounds.Rent);
         var c = DistrictColor(s.District);
         Say(p, $"RENT ${rent}", Red, s.Name, c);
         Say(owner, $"RENT +${rent}", PlayerColor(owner), s.Name, c);
@@ -595,6 +608,8 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
         particles.Shatter(tx, ty, 6, 6, PlayerColor(old));
         var set = Board.Buyout(p, index);
         Buyouts++;
+        Sfx.Play(Sfx.Hit);
+        Sfx.Play(BoomtownSounds.Cash);
         Fling(CashPoint(p).X, CashPoint(p).Y, CashPoint(old), Gold, 12);
         rings.Add(new Ring(x, y, 1.5f, 18) { Color = PlayerColor(p), AltColor = Red });
         shake.Start(12, 2);
@@ -618,6 +633,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
         card = Board.DrawCard(p);
         var good = card.CashChange > 0 || card.CashChange == 0 && card.Title is "GRANT" or "LAND GRAB" or "FAST LANE" or "STORM";
         var c = good ? Gold : Red;
+        Sfx.Play(good ? Sfx.PowerUp : Sfx.PowerDown, 0.8f);
         Say(p, card.Title, c, card.Detail, Color.White);
         Say(BoomBoard.Rival(p), card.Title, Purple, card.Detail, Grey);
         var (cx, cy) = Centre(Board.Position(p));
@@ -669,6 +685,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
             }
             if (lots.Count > 0)
             {
+                Sfx.Play(Sfx.Break);
                 Say(p, "SOLD OFF", Red, $"{lots.Count} LOT{(lots.Count > 1 ? "S" : "")}", Grey);
                 shake.Start(10, 1);
             }
@@ -696,6 +713,7 @@ public partial class BoomtownGame : IDuoPlayableGameElement, IOwnButtonLights, I
         Board.Tide++;
         nextTideAt += TideEverySteps;
         tideAt = step;
+        Sfx.Play(Sfx.Bonus, 0.8f);
         flash.Start(3, Dim(Gold, 0.3f));
         Say(1, "BOOM TIMES!", Gold, "RENT +25%", Gold);
         Say(2, "BOOM TIMES!", Gold, "RENT +25%", Gold);

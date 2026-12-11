@@ -8,6 +8,7 @@ using System.Drawing;
 using System.IO.Compression;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using Undercut;
 using Undercut.Bits;
 
@@ -113,6 +114,7 @@ for (var c = 0; c < Circuit.All.Length; c++)
 
 Console.WriteLine();
 foreach (var line in results) Console.WriteLine(line);
+Check(Audio.PlayCount("beat") > 0 && Audio.PlayCount("go") > 0 && Audio.PlayCount("coin") > 0, $"races sound the lights and laps (beat {Audio.PlayCount("beat")}, go {Audio.PlayCount("go")}, lap {Audio.PlayCount("coin")})");
 Console.WriteLine(failures == 0 ? "\nall ok" : $"\n{failures} FAILED");
 return failures == 0 ? 0 : 1;
 

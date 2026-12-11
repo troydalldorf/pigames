@@ -3,6 +3,7 @@ using System.Drawing;
 using Core;
 using Core.Effects;
 using Core.Inputs;
+using Core.Sounds;
 
 namespace Frontline;
 
@@ -242,13 +243,16 @@ public partial class FrontlineGame : IDuoPlayableGameElement, IOwnButtonLights, 
         var seat = seats[1];
         if (seat.Dy != 0 && Repeat(seat))
         {
+            var was = pick;
             pick = Math.Clamp(pick + seat.Dy, 0, 2);
+            if (pick != was) Sfx.Play(Sfx.Tick, 0.6f);
             particles.Add(32, 24 + pick * 7, 0, 0, Color.White, 6);
         }
         if (seat.Dy == 0) seat.HeldSteps = 0;
         if (seat.Red || seat.Green)
         {
             flash.Start(2, Color.FromArgb(20, 30, 40));
+            Sfx.Play(Sfx.Select);
             Begin((FrontLevel)pick);
         }
     }
@@ -274,7 +278,11 @@ public partial class FrontlineGame : IDuoPlayableGameElement, IOwnButtonLights, 
                 if (Repeat(seat)) MoveCursor(seat, seat.Dx, seat.Dy);
             }
             else seat.HeldSteps = 0;
-            if (seat.Blue && seat.Source >= 0) Drop(p);
+            if (seat.Blue && seat.Source >= 0)
+            {
+                Drop(p);
+                Sfx.Play(Sfx.Back, 0.8f);
+            }
             if (seat.Red || seat.Green) Press(p, seat.Green && !seat.Red);
         }
 
@@ -296,6 +304,7 @@ public partial class FrontlineGame : IDuoPlayableGameElement, IOwnButtonLights, 
         foreach (var (x, y, a, b) in events.Clashes)
         {
             Clashes++;
+            Fight(Sfx.Hit, 0.5f);
             Spark(x, y, PlayerColor(a), PlayerColor(b), 5);
         }
 
@@ -326,7 +335,11 @@ public partial class FrontlineGame : IDuoPlayableGameElement, IOwnButtonLights, 
             var score = d * (1 + 2.2f * (1 - cos));
             if (score < bestScore) { bestScore = score; best = k; }
         }
-        if (best >= 0) seat.Cursor = best;
+        if (best >= 0)
+        {
+            seat.Cursor = best;
+            Sfx.Play(Sfx.Tick, 0.5f);
+        }
         else seat.BumpUntil = step + 6;
     }
 
@@ -339,6 +352,7 @@ public partial class FrontlineGame : IDuoPlayableGameElement, IOwnButtonLights, 
             if (World.Owner(t) == p && World.Troops(t) >= 2)
             {
                 seat.Source = t;
+                Sfx.Play(Sfx.Click);
                 var (x, y) = Map.Heart(t);
                 rings.Add(new Ring(x, y, 1.0f, 7) { Color = PlayerColor(p), AltColor = Color.White });
                 if (all) Note(p, "PICK THEN GO", Grey);
@@ -346,6 +360,7 @@ public partial class FrontlineGame : IDuoPlayableGameElement, IOwnButtonLights, 
             else
             {
                 seat.BumpUntil = step + 8;
+                Sfx.Play(Sfx.Error, 0.7f);
                 Note(p, World.Owner(t) == p ? "TOO FEW" : "NOT YOURS", Red);
             }
             return;
@@ -353,11 +368,13 @@ public partial class FrontlineGame : IDuoPlayableGameElement, IOwnButtonLights, 
         if (t == seat.Source)
         {
             Drop(p);
+            Sfx.Play(Sfx.Back, 0.8f);
             return;
         }
         if (!World.CanSend(seat.Source, t))
         {
             seat.BumpUntil = step + 8;
+            Sfx.Play(Sfx.Error, 0.7f);
             Note(p, World.Troops(seat.Source) < 2 ? "TOO FEW" : "NO ROUTE", Red);
             return;
         }
@@ -376,6 +393,7 @@ public partial class FrontlineGame : IDuoPlayableGameElement, IOwnButtonLights, 
         var sent = World.Send(from, to, all);
         if (sent <= 0) return;
         Sends++;
+        Sfx.Play(Sfx.Whoosh, 0.5f, IsComputer(p) ? 0.85f : 1);
         var (x, y) = Map.Heart(from);
         rings.Add(new Ring(x, y, 1.4f, 9) { Color = PlayerColor(p), AltColor = Dim(PlayerColor(p), 0.4f) });
         Puff(x, y, PlayerColor(p), 6, 0.7f);
@@ -393,15 +411,18 @@ public partial class FrontlineGame : IDuoPlayableGameElement, IOwnButtonLights, 
                 break;
             case Arrival.Traded:
                 hitAt[t] = step;
+                Fight(Sfx.Hit, 0.7f);
                 Spark(u.X, u.Y, PlayerColor(u.Owner), OwnerColor(World.Owner(t)), 3);
                 break;
             case Arrival.Blocked:
                 hitAt[t] = step;
+                Fight(Sfx.Clang, 0.6f);
                 Spark(u.X, u.Y, PlayerColor(u.Owner), Gold, 3);
                 break;
             case Arrival.Captured:
             {
                 Captures++;
+                Sfx.Play(IsComputer(u.Owner) ? Sfx.PowerDown : Sfx.Score, 0.9f);
                 var was = lastOwner[t];
                 captureAt[t] = step;
                 captureFrom[t] = (u.X, u.Y);
@@ -418,6 +439,16 @@ public partial class FrontlineGame : IDuoPlayableGameElement, IOwnButtonLights, 
         }
     }
 
+    // Fights come thick and fast, so they share a short cooldown.
+    private int lastFightSound = -100;
+
+    private void Fight(Sound sound, float gain)
+    {
+        if (step - lastFightSound < 5) return;
+        lastFightSound = step;
+        Sfx.PlayVaried(sound, gain);
+    }
+
     // Who held each territory at the start of the step, for the colour wipe of a capture.
     private readonly int[] lastOwner = new int[FrontMap.Count];
 
@@ -429,6 +460,7 @@ public partial class FrontlineGame : IDuoPlayableGameElement, IOwnButtonLights, 
         if (capitalFell && who != 0)
         {
             var (x, y) = Map.Heart(World.CapitalOf(FrontWorld.Rival(who)));
+            Sfx.Play(Sfx.Explosion, 0.7f);
             shake.Start(24, 2);
             hitStop.Trigger(8);
             flash.Start(4, Dim(PlayerColor(who), 0.5f));

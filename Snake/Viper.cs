@@ -1,6 +1,7 @@
 using System.Drawing;
 using Core;
 using Core.Effects;
+using Core.Sounds;
 
 namespace Snake;
 
@@ -55,6 +56,7 @@ internal sealed class Viper
         {
             Boost = 12;
             Recharge = RechargeTicks;
+            Sfx.Play(Sfx.Dash);
         }
         heldGreen = green;
         var ready = racing && Recharge == 0;

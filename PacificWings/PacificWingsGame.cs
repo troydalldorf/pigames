@@ -3,6 +3,7 @@ using Core;
 using Core.Display;
 using Core.Fonts;
 using Core.Scores;
+using Core.Sounds;
 using PacificWings.Bits;
 
 namespace PacificWings;
@@ -79,6 +80,7 @@ public sealed class PacificWingsGame : IPlayableGameElement, IHighScoreGame
         if (player.Vulnerable && (wave.Touches(player) || hostileFire.Exists(b => player.Hitbox.Contains(b.X, b.Y))))
         {
             bursts.Add(new Burst(player.X, player.Y, tick));
+            Sfx.Play(Sfx.Die);
             player.Hit();
             hostileFire.Clear();
             phase = Phase.Crashed;
@@ -91,6 +93,7 @@ public sealed class PacificWingsGame : IPlayableGameElement, IHighScoreGame
         else
         {
             FinalScore += 500 * mission;
+            Sfx.Play(Sfx.BigClear);
             phase = Phase.Cleared;
             timer = 54;
             player.Bullets.Clear();
@@ -103,6 +106,7 @@ public sealed class PacificWingsGame : IPlayableGameElement, IHighScoreGame
     {
         FinalScore += enemy.Points;
         bursts.Add(new Burst(enemy.X, enemy.Y, tick));
+        Sfx.PlayVaried(enemy.Kind == EnemyKind.Flagship ? Sfx.BigExplosion : Sfx.SmallExplosion, 0.7f);
         if (enemy.HasUpgrade)
             supplies.Add(new Pickup { X = Math.Clamp(enemy.X, 3, 60), Y = enemy.Y });
     }
@@ -117,6 +121,7 @@ public sealed class PacificWingsGame : IPlayableGameElement, IHighScoreGame
             if (Math.Abs(p.X - player.X) <= 6 && Math.Abs(p.Y - player.Y) <= 5)
             {
                 player.Upgrade();
+                Sfx.Play(Sfx.PowerUp);
                 FinalScore += 100;
                 supplies.RemoveAt(i);
             }

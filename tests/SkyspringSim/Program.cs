@@ -6,6 +6,7 @@
 using System.Drawing;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using Skyspring;
 using Skyspring.Bits;
 
@@ -93,6 +94,7 @@ foreach (var width in new[] { 64, 32 })
     for (var i = 0; i < 30; i++) { clock += 33.3; game.Update(); }
     var at33 = game.Ticks;
     for (var i = 0; i < 15; i++) { clock += 66.6; game.Update(); }
+    Check(Audio.PlayCount("skyspring boing") > 0, "bouncing makes a boing");
     Check(Math.Abs(game.Ticks - at33 * 2) <= 2, $"ticks follow the clock ({at33}, then {game.Ticks - at33})");
 }
 
