@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Drawing;
 using Core;
 using Core.Scores;
+using Core.Sounds;
 using Skyspring.Bits;
 
 namespace Skyspring;
@@ -186,7 +187,11 @@ public partial class SkyspringGame : IDuoPlayableGameElement, IHighScoreGame, IO
 
         var t = c.Tower;
         events.Clear();
+        var wasFlying = t.Flying;
+        var pebbles = t.Pebbles.Count;
         t.Step(input.Value, events);
+        if (wasFlying && !t.Flying) Sfx.Play(Sfx.Die);
+        if (t.Pebbles.Count > pebbles) Sfx.PlayVaried(Sfx.Shoot, 0.7f);
         foreach (var (e, x, y) in events) OnEvent(c, e, x, y);
 
         if (t.Rocket > 0)
@@ -213,22 +218,27 @@ public partial class SkyspringGame : IDuoPlayableGameElement, IHighScoreGame, IO
         {
             case TowerEvent.Bounce:
                 c.Squash = 5;
+                Sfx.PlayVaried(SkyspringSounds.Boing, 0.55f);
                 for (var i = 0; i < 5; i++) c.Fx.Add(x + Rand(-2.5f, 2.5f), y - 0.5f, Rand(-0.4f, 0.4f), -Rand(0, 0.3f), Puff, 10 + random.Next(8), 0.02f);
                 break;
             case TowerEvent.Spring:
                 c.Squash = 5;
                 c.Trail = 40;
+                Sfx.PlayVaried(SkyspringSounds.Spring);
                 c.Fx.AddRing(x, y, 12, SpringRed, Color.White);
                 break;
             case TowerEvent.CloudBreak:
+                Sfx.PlayVaried(Sfx.Break, 0.6f);
                 var ledge = t.Ledges.FirstOrDefault(l => l.Falling && Math.Abs(l.Center - x) < 0.5f);
                 var w = ledge?.W ?? 6;
                 for (var i = 0; i < 10; i++) c.Fx.Add(x - w / 2f + Rand(0, w), y + Rand(0, 2), Rand(-0.3f, 0.3f), Rand(0, 0.4f), Cream, 24, 0.06f);
                 break;
             case TowerEvent.Flutter:
+                Sfx.PlayVaried(Sfx.Flap);
                 for (var i = 0; i < 6; i++) c.Fx.Add(x, y, Rand(-0.7f, 0.7f), Rand(0, 0.6f), Feather, 16, 0.02f);
                 break;
             case TowerEvent.Rocket:
+                Sfx.Play(SkyspringSounds.Rocket);
                 c.Fx.AddRing(x, y, 16, Cyan, Color.White);
                 c.Shake = 4;
                 break;
@@ -236,9 +246,11 @@ public partial class SkyspringGame : IDuoPlayableGameElement, IHighScoreGame, IO
                 c.Fx.Burst(random, x, y + 3, 6, Flame, 1.2f, 16);
                 break;
             case TowerEvent.Star:
+                Sfx.PlayVaried(Sfx.Pickup);
                 c.Fx.Burst(random, x, y, 10, StarLight, 1.4f);
                 break;
             case TowerEvent.RocketReady:
+                Sfx.Play(SkyspringSounds.Star);
                 c.Fx.Burst(random, x, y, 12, StarLight, 1.6f);
                 c.Fx.Say("ROCKET", x, y - 6, Cyan);
                 break;
@@ -249,10 +261,12 @@ public partial class SkyspringGame : IDuoPlayableGameElement, IHighScoreGame, IO
                 c.Fx.Say(e == TowerEvent.CrowStomped ? "STOMP" : e == TowerEvent.CrowShot ? "POP" : "SMASH", x, y - 6, Color.White, 36);
                 if (e == TowerEvent.CrowStomped) c.Squash = 5;
                 c.Shake = Math.Max(c.Shake, 3);
+                Sfx.PlayVaried(e == TowerEvent.CrowShot ? Sfx.Pop : Sfx.Hit);
                 if (Duel) SendClouds(c);
                 break;
             case TowerEvent.Hit:
                 c.Stop = 8;
+                Sfx.Play(Sfx.Hurt);
                 c.Shake = 12;
                 c.Flash = 4;
                 c.FlashColor = Color.White;
@@ -260,6 +274,7 @@ public partial class SkyspringGame : IDuoPlayableGameElement, IHighScoreGame, IO
                 break;
             case TowerEvent.Fogged:
                 c.Stop = 6;
+                Sfx.Play(Sfx.Hurt, 0.8f);
                 c.Shake = 8;
                 c.Flash = 6;
                 c.FlashColor = FogColor;
@@ -275,6 +290,7 @@ public partial class SkyspringGame : IDuoPlayableGameElement, IHighScoreGame, IO
         if (rival.Tower.Sabotage(SabotageLedges) == 0) return;
         cloudAttacks[rival.Id]++;
         rival.Warn = 60;
+        Sfx.Play(Sfx.Warning);
         from.Fx.Say("CLOUDS!", from.Tower.PipX + 2, from.Tower.PipY - 12, Cream, 40);
     }
 
@@ -284,6 +300,7 @@ public partial class SkyspringGame : IDuoPlayableGameElement, IHighScoreGame, IO
         c.BannerText = Tower.Zones[zone].Name;
         c.Banner = Duel ? 50 : 100;
         if (zone == 0) return;
+        Sfx.Play(Sfx.LevelUp);
         c.Flash = 4;
         c.FlashColor = Color.White;
     }

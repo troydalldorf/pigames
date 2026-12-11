@@ -38,6 +38,7 @@ public sealed partial class BrinepopGame : IHighScoreGame
             if (Hearts >= MaxHearts) continue;
             Hearts++;
             heartFlash = 45;
+            Core.Sounds.Sfx.Play(Core.Sounds.Sfx.ExtraLife);
             foreach (var p in Players) Note(p, "1UP", p.X, p.Y - 4, Gold);
         }
     }

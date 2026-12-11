@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Core;
 using Core.Scores;
+using Core.Sounds;
 
 namespace Scaffold;
 
@@ -69,6 +70,7 @@ public sealed partial class ScaffoldGame : IDuoPlayableGameElement, IHighScoreGa
     private double previousMs, accumulated;
     private readonly bool versus;
     private float craneX;
+    private int rungAt = -99;
     private int craneMove, score;
     private bool rollPressed, dropPressed;
     private Buttons craneHeld;
@@ -212,7 +214,11 @@ public sealed partial class ScaffoldGame : IDuoPlayableGameElement, IHighScoreGa
         if (climbing is Ladder rail)
         {
             y += dy * 0.52f;
-            if (dy != 0) walkFrame++;
+            if (dy != 0)
+            {
+                walkFrame++;
+                if (tick - rungAt >= 5) { rungAt = tick; Sfx.PlayVaried(ScaffoldSounds.Rung); }
+            }
             var upper = Girders[rail.Row + 1].Surface(x) - 1;
             var lower = Girders[rail.Row].Surface(x) - 1;
             if (y > upper && y < lower) return;
@@ -232,6 +238,7 @@ public sealed partial class ScaffoldGame : IDuoPlayableGameElement, IHighScoreGa
         {
             vy = -1.42f;
             airborne = true;
+            Sfx.Play(Sfx.Jump);
         }
 
         var surface = Girders[row].Surface(x) - 1;
@@ -247,6 +254,7 @@ public sealed partial class ScaffoldGame : IDuoPlayableGameElement, IHighScoreGa
             {
                 y = surface;
                 airborne = false;
+                Sfx.Play(Sfx.Land, 0.6f);
             }
             if (y > surface + 1) falling = true;
             if (y > surface + 8) Hit();
@@ -264,6 +272,7 @@ public sealed partial class ScaffoldGame : IDuoPlayableGameElement, IHighScoreGa
             removed |= 1 << rivet;
             safeRivet = rivet;  // Give the player footing until they step off the loose bolt.
             score += 100;
+            Sfx.PlayVaried(ScaffoldSounds.Rivet);
             if (removed == 0xff) ClearStage();
         }
         if (!Rivets && row == 4 && x >= 48) ClearStage();
@@ -284,12 +293,14 @@ public sealed partial class ScaffoldGame : IDuoPlayableGameElement, IHighScoreGa
             target.X = ladderX;
             target.Row--;
             target.Dropping = true;
+            Sfx.Play(Sfx.Thud, 0.7f);
         }
         if (throwIn > 0) throwIn--;
         if (throwIn == 0 && (!versus || rollPressed))
         {
             var startX = craneX + 6;
             spools.Add(new Spool { X = startX, Y = Girders[3].Surface(startX) - 1 });
+            Sfx.PlayVaried(ScaffoldSounds.Roll);
             throwIn = versus ? 70 : 96 - 7 * Difficulty;
         }
         var speed = 0.58f + 0.045f * Difficulty;
@@ -304,6 +315,7 @@ public sealed partial class ScaffoldGame : IDuoPlayableGameElement, IHighScoreGa
                 {
                     b.Y = Girders[b.Row].Surface(b.X) - 1;
                     b.Dropping = false;
+                    if (Math.Abs(b.X - x) < 24) Sfx.Play(Sfx.Thud, 0.35f);
                 }
             }
             else
@@ -328,6 +340,7 @@ public sealed partial class ScaffoldGame : IDuoPlayableGameElement, IHighScoreGa
             {
                 b.Scored = true;
                 score += 100;
+                Sfx.Play(Sfx.Score);
             }
         }
     }
@@ -362,6 +375,7 @@ public sealed partial class ScaffoldGame : IDuoPlayableGameElement, IHighScoreGa
     private void Hit()
     {
         lives--;
+        Sfx.Play(Sfx.Die);
         phase = Phase.Hit;
         countdown = 30;
     }
@@ -369,6 +383,7 @@ public sealed partial class ScaffoldGame : IDuoPlayableGameElement, IHighScoreGa
     private void ClearStage()
     {
         score += 500 * (Difficulty + 1);
+        Sfx.Play(Sfx.LevelUp);
         phase = Phase.Cleared;
         countdown = 54;
     }

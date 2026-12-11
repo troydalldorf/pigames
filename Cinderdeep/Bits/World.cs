@@ -1,3 +1,5 @@
+using Core.Sounds;
+
 namespace Cinderdeep.Bits;
 
 /// <summary>One tick of a player's controls, held state only: the world works out presses itself.</summary>
@@ -78,6 +80,7 @@ public sealed class World
     public bool RetryRequested { get; private set; }
 
     private bool jumpWas, flaskWas;
+    private int hoverSoundAt = -99, flaskSoundAt = -99, goldSoundAt = -99, blastSoundAt = -99;
     private readonly Rng fx;
 
     public World(int seed, int depth = 1)
@@ -142,6 +145,20 @@ public sealed class World
 
     private float R() => fx.F();
 
+    private void CoinSound()
+    {
+        if (Ticks - goldSoundAt < 4) return;
+        goldSoundAt = Ticks;
+        Sfx.PlayVaried(Sfx.Coin, 0.7f);
+    }
+
+    private void FlaskSound(float pitch)
+    {
+        if (Ticks - flaskSoundAt < 5) return;
+        flaskSoundAt = Ticks;
+        Sfx.Play(CinderdeepSounds.Flask, 0.7f, pitch);
+    }
+
     // ---------- Bodies ----------
 
     private bool Free(float x, float y, int w, int h) => Cave.Free(Grid, x, y, w, h);
@@ -180,6 +197,7 @@ public sealed class World
     {
         if (P.Dead) return;
         P.Hp -= amount;
+        if (amount >= 5 && P.Hp > 0) Sfx.Play(Sfx.Hurt);
         P.Cause = cause;
         if (P.Hp <= 0) Die();
     }
@@ -187,6 +205,7 @@ public sealed class World
     private void Die()
     {
         P.Dead = true;
+        Sfx.Play(Sfx.Die);
         P.DeadTicks = 0;
         P.Hp = 0;
         Message = P.Cause;
@@ -241,6 +260,7 @@ public sealed class World
             {
                 Grid.M[j] = Mat.Empty;
                 Gold++;
+                CoinSound();
                 Grid.Add(x, y, 0, -.6f, Mat.Gold, ParticleMode.Spark, 10);
                 continue;
             }
@@ -265,12 +285,14 @@ public sealed class World
         {
             p.VY = -1.55f;
             p.SinceJump = 0;
+            Sfx.Play(Sfx.Jump, 0.8f);
         }
         if (inLiquid && input.Jump) p.VY = MathF.Max(p.VY - .12f, -.75f);
         else if (input.Jump && !g && p.SinceJump > 6 && p.Fuel > 0)
         {
             if (p.VY > -.9f) p.VY = MathF.Max(p.VY - .26f, -.9f);
             p.Fuel -= Tinker.HoverCost;
+            if (Ticks - hoverSoundAt >= 4) { hoverSoundAt = Ticks; Sfx.Play(CinderdeepSounds.Hover, 0.6f); }
             if (R() < .7f) Grid.Add(p.X + .5f + R() * 2, p.Y + 5, (R() - .5f) * .3f, .4f + R() * .3f, Mat.Lava, ParticleMode.Spark, 5);
         }
         p.SinceJump++;
@@ -325,6 +347,7 @@ public sealed class World
         if (input.Spark && p.Cooldown == 0)
         {
             p.Cooldown = 8;
+            Sfx.PlayVaried(CinderdeepSounds.Spark);
             Bolts.Add(new Bolt { X = p.CenterX + p.AimX * 2, Y = p.Y + 2 + p.AimY * 2.6f, VX = p.AimX * 2.8f, VY = p.AimY * 2.8f });
         }
 
@@ -345,6 +368,7 @@ public sealed class World
         if (!p.Dead && p.X + 3 > PortalX && p.X < PortalX + 5 && p.Y + 5 > PortalY && p.Y < PortalY + 7)
         {
             Clearing = ClearTicks;
+            Sfx.Play(CinderdeepSounds.Portal);
             Message = "DEPTH CLEAR";
             MessageTicks = ClearTicks;
             for (var k = 0; k < 30; k++)
@@ -382,6 +406,7 @@ public sealed class World
                 {
                     Grid.M[j] = Mat.Empty;
                     Gold++;
+                    CoinSound();
                     Grid.Add(x, y, 0, 0, t, ParticleMode.Suck, 30);
                     got++;
                     continue;
@@ -389,6 +414,7 @@ public sealed class World
                 if (p.FlaskCount != 0 && t != p.FlaskMat) continue;
                 p.FlaskMat = t;
                 p.FlaskCount++;
+                FlaskSound(1.1f);
                 Grid.M[j] = Mat.Empty;
                 Grid.Add(x, y, 0, 0, t, ParticleMode.Suck, 30);
                 got++;
@@ -396,6 +422,7 @@ public sealed class World
             }
         }
         if (p.FlaskMode != 2 || p.FlaskCount <= 0) return;
+        FlaskSound(0.8f);
         for (var k = 0; k < 2 && p.FlaskCount > 0; k++)
         {
             var sp = 1.5f + R() * .4f;
@@ -414,6 +441,7 @@ public sealed class World
         if (m.Dead) return;
         m.Dead = true;
         MitesKilled++;
+        Sfx.PlayVaried(Sfx.Pop);
         for (var k = 0; k < 3; k++) Grid.Add(m.X + 1, m.Y, (R() - .5f) * 1.4f, -1 - R(), Mat.Gold, ParticleMode.Debris);
         for (var k = 0; k < 8; k++)
         {
@@ -496,6 +524,7 @@ public sealed class World
         foreach (var b in Grid.Blasts)
         {
             Shake = MathF.Max(Shake, b.Power * 3);
+            if (b.Power >= 2 && Ticks - blastSoundAt >= 3) { blastSoundAt = Ticks; Sfx.PlayVaried(CinderdeepSounds.Blast); }
             foreach (var m in Mites)
                 if (!m.Dead && MathF.Sqrt(Sq(m.X + 1.5f - b.X) + Sq(m.Y + 1 - b.Y)) < b.Radius + 1.5f)
                     KillMite(m);

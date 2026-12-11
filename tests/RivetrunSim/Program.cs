@@ -8,6 +8,7 @@ using System.Drawing;
 using System.IO.Compression;
 using Core;
 using Core.Display;
+using Core.Sounds;
 using Rivetrun;
 using Rivetrun.Bits;
 
@@ -149,6 +150,7 @@ void Check(bool ok, string what)
     Check(game.Count("CLEAR") == 1, "the bot reaches the exit sign");
     Check(game.Deaths.Count <= 1, $"losing at most one life ({game.Deaths.Count})");
     Check(game.Count("OVERDRIVE") >= 1, "hitting Overdrive on the way");
+    Check(Audio.PlayCount("rivetrun rivet") > 0 && Audio.PlayCount("rivetrun overdrive") >= 1 && Audio.PlayCount("die") == game.Deaths.Count, "the rivet gun, Overdrive and deaths make sounds");
     Check(game.Count("KILL") >= 5 && game.Count("CRATE") >= 2, "shooting foes and opening crates");
     Check(game.State == GameOverState.EndOfGame && game.FinalScore > 2000, $"the game ends with a score for the table ({game.State}, {game.FinalScore})");
     Check(run.OffScreen == 0, $"nothing drawn off screen ({run.OffScreen})");
