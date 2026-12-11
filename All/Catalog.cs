@@ -27,6 +27,7 @@ using Lanternfall;
 using Loosestone;
 using Skyspring;
 using Shatterbelt;
+using Slingwake;
 using Topple;
 using Tidecoil;
 using Skyburst;
@@ -145,6 +146,8 @@ public static class Catalog
         Game("Shatterbelt", Shelf.Shooters, M("1P", () => new ShatterbeltGame()), M("CO-OP", () => new ShatterbeltGame(ShatterbeltMode.Coop)), M("2P", () => new ShatterbeltGame(ShatterbeltMode.Duel))),
         Game("Swarmfall", Shelf.Shooters, M("1P", () => new SwarmfallGame()), M("CO-OP", () => new SwarmfallGame(SwarmfallMode.Coop)), M("2P", () => new SwarmfallGame(SwarmfallMode.Versus))),
         Game("Geometry Wars", Shelf.Shooters, M("1P", () => new GeometryWarsGame(), steps: 12.5)),
+        Game("Slingwake", Shelf.Shooters, M("1P", () => new SlingwakeGame()), M("CO-OP", () => new SlingwakeGame(SlingwakeMode.Coop)), M("2P", () => new SlingwakeGame(SlingwakeMode.Versus))),
+        Game("Shred Trials", Shelf.Shooters, M("1P", () => new SlingwakeGame(SlingwakeMode.Trials))),
         Game("Pacific Wings", Shelf.Shooters, M("1P", () => new PacificWingsGame(fonts), steps: 20.2)),
         Game("Sunstrike", Shelf.Shooters, M("1P", () => new SunstrikeGame())),
         Game("Counterfire", Shelf.Shooters, M("1P", () => new CounterfireGame()), M("CPU", () => new CounterfireGame(CounterfireMode.Cpu)), M("2P", () => new CounterfireGame(CounterfireMode.Versus))),
