@@ -24,6 +24,7 @@ using Jaywalker;
 using Lanternfall;
 using Loosestone;
 using Skyspring;
+using Tidecoil;
 using Skyburst;
 using Brinkrun;
 using LunarLander;
@@ -60,6 +61,7 @@ using TicTacToe;
 using Undercut;
 using Stormhold;
 using Sunstrike;
+using Lifeline;
 
 namespace All;
 
@@ -158,6 +160,7 @@ public static class Catalog
         Game("Kartwheel", Shelf.DriveAndFly, M("GP", () => new KartwheelGame(), play: PlayStyle.Solo), M("TIME", () => new KartwheelGame(KartwheelMode.TimeTrial), play: PlayStyle.Solo),
             M("2P", () => new KartwheelGame(KartwheelMode.Versus))),
         Game("Undercut", Shelf.DriveAndFly, M("1P", () => new UndercutGame()), M("2P", () => new UndercutGame(UndercutMode.Versus)), M("CO-OP", () => new UndercutGame(UndercutMode.Coop))),
+        Game("Lifeline", Shelf.DriveAndFly, M("1P", () => new LifelineGame())),
         Game("Rally-X", Shelf.DriveAndFly, M("1P", () => new RallyXGame())),
         Game("Lunar Lander", Shelf.DriveAndFly, M("1P", () => new LunarLanderGame()), M("2P", () => new LunarLanderGame(LunarLanderMode.Versus))),
         Game("Flappy Bird", Shelf.DriveAndFly, M("1P", () => new FlappyBirdGame(fonts), 50)),
@@ -170,6 +173,7 @@ public static class Catalog
         Game("Tinmarch", Shelf.Puzzle, M("1P", () => new TinmarchGame()), M("CO-OP", () => new TinmarchGame(TinmarchMode.Coop))),
         Game("Patchbay", Shelf.Puzzle, M("1P", () => new PatchbayGame()), M("2P", () => new PatchbayGame(PatchbayMode.Race)),
             M("CLAIM", () => new PatchbayGame(PatchbayMode.Claim), play: PlayStyle.Versus)),
+        Game("Tidecoil", Shelf.Puzzle, M("1P", () => new TidecoilGame()), M("2P", () => new TidecoilGame(TidecoilMode.Duel))),
         // 1P is Rush; DROP is the endless clearing game; 2P is Claim, both players on one board.
         Game("Ninefold", Shelf.Puzzle, M("1P", () => new NinefoldGame()), M("DROP", () => new NinefoldGame(NinefoldMode.Drop)),
             M("2P", () => new NinefoldGame(NinefoldMode.Claim))),
