@@ -14,15 +14,43 @@ public static class Icons
     private static readonly Dictionary<string, Action<PixelCanvas, double>> All = new()
     {
         // ---- Shooters
-        ["Asteroid"] = (g, t) =>
+        ["Shatterbelt"] = (g, t) =>
         {
-            g.C(15, 8, 6, "#5f5a6b"); g.C(13, 6, 2, "#8d889a"); g.C(4, 19, 3, "#5f5a6b"); g.S(3, 18, "#8d889a");
-            var a = t * 1.6; double x = 15, y = 18;
-            double tx = x + 5 * Cos(a), ty = y + 5 * Sin(a);
-            g.L(tx, ty, x + 4 * Cos(a + 2.5), y + 4 * Sin(a + 2.5), "#e8f0ff");
-            g.L(tx, ty, x + 4 * Cos(a - 2.5), y + 4 * Sin(a - 2.5), "#e8f0ff");
-            var k = t * 2 % 1;
-            g.S(tx + Cos(a) * k * 10, ty + Sin(a) * k * 10, "#ffffff");
+            // A ship fires at a stone rock; it shatters into two halves and a spray of gold ore.
+            g.S(3, 4, "#3a3f58"); g.S(20, 21, "#3a3f58"); g.S(9, 15, "#2a2e40");
+            g.O(19, 5, 2, "#6ee1ff");
+            var p = t % 2.4;
+            double sx = 5, sy = 19;
+            g.L(sx + 3, sy - 3, sx - 2, sy - 1, "#dce8ff"); g.L(sx + 3, sy - 3, sx + 1, sy + 2, "#dce8ff");
+            g.S(sx + 3, sy - 3, "#ffffff");
+            double rx = 15, ry = 9;
+            if (p < 1.3)
+            {
+                var k = p / 1.3;
+                double[] v = { 4.6, 3.8, 4.8, 3.6, 4.4, 4.0, 4.9, 3.7 };
+                for (var i = 0; i < 8; i++)
+                {
+                    double a0 = i * PI / 4 + t * 0.6, a1 = (i + 1) * PI / 4 + t * 0.6;
+                    g.L(rx + Cos(a0) * v[i], ry + Sin(a0) * v[i], rx + Cos(a1) * v[(i + 1) % 8], ry + Sin(a1) * v[(i + 1) % 8], "#af9170");
+                }
+                if (k > 0.35)
+                {
+                    var b = (k - 0.35) / 0.65;
+                    g.S(sx + 3 + (rx - sx - 6) * b, sy - 3 + (ry - sy + 6) * b, "#ffffff");
+                }
+            }
+            else
+            {
+                var k = (p - 1.3) / 1.1;
+                var d = 1.5 + k * 6;
+                g.O(rx - d, ry - d * 0.4, 2, "#af9170"); g.O(rx + d, ry + d * 0.5, 2, "#af9170");
+                if (k < 0.2) g.C(rx, ry, 2, "#ffffff");
+                for (var i = 0; i < 5; i++)
+                {
+                    var a = i * 1.3 + 0.4;
+                    g.S(rx + Cos(a) * k * 8, ry + Sin(a) * k * 8, k < 0.8 ? "#ffcd5a" : "#7a5c1e");
+                }
+            }
         },
         ["Swarmfall"] = (g, t) =>
         {

@@ -10,7 +10,6 @@ public static class GameDates
 {
     public static readonly IReadOnlyDictionary<string, DateTimeOffset> Added = new Dictionary<string, DateTimeOffset>
     {
-        ["Asteroid"] = DateTimeOffset.Parse("2026-12-10T09:55:26-06:00"),
         ["Swarmfall"] = DateTimeOffset.Parse("2026-12-10T09:55:26-06:00"),
         ["Geometry Wars"] = DateTimeOffset.Parse("2026-12-10T09:55:26-06:00"),
         ["Pacific Wings"] = DateTimeOffset.Parse("2026-12-10T09:55:26-06:00"),
@@ -80,5 +79,6 @@ public static class GameDates
         ["Tidecoil"] = DateTimeOffset.Parse("2026-12-11T09:31:19-06:00"),
         ["Lifeline"] = DateTimeOffset.Parse("2026-12-11T09:31:53-06:00"),
         ["Counterfire"] = DateTimeOffset.Parse("2026-12-11T09:46:53-06:00"),
+        ["Shatterbelt"] = DateTimeOffset.Parse("2026-12-11T10:15:00-06:00"),
     };
 }
