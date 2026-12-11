@@ -117,6 +117,8 @@ public sealed partial class Round42Game
         boss.Pos = new(32 + 19 * MathF.Sin(orbit), 21 + 4 * MathF.Sin(orbit * 2));
         if (LaserTick == 54) laserX = (int)MathF.Round(ship.X);
         if (LaserTick == 88) laserX = -1;
+        if (LaserTick == 78 && laserX >= 0) LaserFireFx();
+        if (LaserFiring) LaserBurnFx();
         if (LaserFiring && ship.Y >= boss.Pos.Y && MathF.Abs(ship.X - laserX) <= 2) HitShip();
         if (MathF.Abs(ship.X - boss.Pos.X) < 8 && MathF.Abs(ship.Y - boss.Pos.Y) < 5) HitShip();
         int interval = enraged ? 24 : 35;
@@ -162,6 +164,7 @@ public sealed partial class Round42Game
             if (Math.Abs(ship.X - gate.Center) <= gate.HalfWidth - 2)
             {
                 Award(gate.Exit ? 300 : 65);
+                GatePassFx(gate);
                 if (gate.Exit) ClearRound();
             }
             else
