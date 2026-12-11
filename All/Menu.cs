@@ -29,7 +29,7 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
     // Seconds.
     public const double LaunchZoom = 0.35, LaunchHold = 0.9, LaunchEnd = 1.4, ReturnTime = 0.3;
     public const double AttractAfter = 45, AttractStep = 2.4;
-    public const double InstallDelay = 0.8, AutoInstallAfter = 600, FailedShown = 4;
+    public const double InstallDelay = 0.8, AutoInstallAfter = 600, FailedShown = 4, SettingsTimeout = 60;
     private const double RepeatDelay = 0.35, RepeatInterval = 0.12;
     // Green must read pressed this many frames in a row, so one glitched read can't start a game.
     private const int GreenConfirmReads = 2;
@@ -204,11 +204,20 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
     private void SettingsInput(IPlayerConsole console, Buttons buttons, double now)
     {
         var screen = settingsScreen!;
+        // Green counts only after GreenConfirmReads reads in a row, as on the shelves, so one
+        // glitched read can't change a setting.
         var green = buttons.IsGreenPushed();
-        if (green && !greenHeld && greenArmed) screen.GreenPressed(now);
+        greenReads = green ? greenReads + 1 : 0;
+        var confirmed = greenReads >= GreenConfirmReads;
+        if (confirmed && !greenHeld && greenArmed)
+        {
+            lastInput = now;
+            screen.GreenPressed(now);
+        }
         if (!green) greenArmed = true;
-        greenHeld = green;
-        screen.Hold(green && greenArmed, now);
+        greenHeld = confirmed;
+        if (confirmed) lastInput = now;
+        screen.Hold(confirmed && greenArmed, now);
         if (!green) Stick(console.ReadJoystick(), now);
         var red = buttons.IsRedPushed();
         if (red && !redDown && !screen.PoweringOff)
@@ -398,7 +407,12 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
         launch(game, game.Modes[mode]);
         memory.PlayedFor(game.Name, clock() - started);
         RebuildRecent();
-        cursor[(int)Shelf.MostPlayed] = Wrap(cursor[(int)Shelf.MostPlayed], Math.Max(1, shelves[(int)Shelf.MostPlayed].Count));
+        // Top Plays re-sorts as counts change: keep the cursor on the game just played.
+        if (shelf == (int)Shelf.MostPlayed)
+        {
+            var at = shelves[shelf].IndexOf(game);
+            cursor[shelf] = at >= 0 ? at : Wrap(cursor[shelf], Math.Max(1, shelves[shelf].Count));
+        }
 
         // Back from the game: ignore anything still held until it's released, and don't let the
         // time spent playing count as menu time.
@@ -476,6 +490,13 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
                 greenArmed = false; // A Green already on its way down to start a game doesn't install.
                 greenReads = 0;
             }
+        }
+
+        // Settings left open go back to the shelves, so the cabinet can still idle, dim and update.
+        if (phase == Phase.Settings && !settingsScreen!.PoweringOff && now - lastInput >= SettingsTimeout)
+        {
+            phase = Phase.Browse;
+            settingsScreen = null;
         }
 
         if (phase == Phase.Browse && !attract && now - lastInput >= AttractAfter)

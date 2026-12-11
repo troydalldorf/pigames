@@ -264,18 +264,37 @@ Check(!menu.IsAttract && !menu.IsArmed && launches.Count == before, "the first p
     var top = menu.ShelfGames(Shelf.MostPlayed).Select(g => g.Name).ToList();
     Check(top.SequenceEqual(new[] { "Tetris", "Snake" }), $"Top Plays lists games started twice or more, most first ({string.Join(", ", top)})");
     Check(new MenuMemory(topTemp).Plays["Tetris"] == 3, "play counts survive a reboot");
+    // Playing the second game until it passes the first re-sorts the shelf; the cursor follows it.
+    for (var i = 0; i < 6 && menu.CurrentShelf != Shelf.MostPlayed; i++) Stick(JoystickDirection.Down);
+    Stick(JoystickDirection.Right);
+    for (var round = 0; round < 2; round++)
+    {
+        Check(menu.Selected.Name == "Snake", $"Top Plays: on Snake ({menu.Selected.Name})");
+        Press(Buttons.Green);
+        for (var i = 0; i < 40 && !menu.IsBusy; i++) Frame();
+        for (var i = 0; i < 60 && menu.IsBusy; i++) Frame();
+        Frames(3);
+    }
+    Check(menu.ShelfGames(Shelf.MostPlayed)[0].Name == "Snake" && menu.Selected.Name == "Snake",
+        $"after Snake overtakes Tetris the cursor stays on Snake ({menu.Selected.Name})");
     File.Delete(topTemp);
 
     // Settings: the SYSTEM shelf's one tile.
     for (var i = 0; i < Catalog.Shelves.Count && menu.CurrentShelf != Shelf.System; i++) Stick(JoystickDirection.Up);
     Check(menu.CurrentShelf == Shelf.System && menu.Selected.Name == Catalog.SettingsName, $"up from the first shelf wraps to SYSTEM and its Settings tile ({menu.CurrentShelf})");
+    var launched = launches.Count;
     Press(Buttons.Green);
     Frames(2);
-    Check(menu.InSettings && launches.Count == before, "Green opens settings and starts no game");
+    Check(menu.InSettings && launches.Count == launched, "Green opens settings and starts no game");
     Snap("8-settings");
     var screen = menu.Settings!;
     Check(screen.Selected == SettingsScreen.Row.Volume, "settings open on the volume");
     var volume = settings.Volume;
+    console.Held = Buttons.Green; // One glitched read.
+    Frame();
+    console.Held = Buttons.None;
+    Frames(2);
+    Check(settings.Volume == volume, "a single glitched Green read changes nothing");
     Stick(JoystickDirection.Left);
     Check(settings.Volume == volume - 1 && Math.Abs(Audio.Volume - ArcadeSettings.VolumeLevel(volume - 1)) < 1e-6,
         $"left turns the volume down, and the mixer follows ({settings.Volume}, {Audio.Volume:0.00})");
@@ -320,6 +339,11 @@ Check(!menu.IsAttract && !menu.IsArmed && launches.Count == before, "the first p
 
     Stick(JoystickDirection.Down);
     Check(screen.Selected == SettingsScreen.Row.PowerOff, "the last row powers off");
+    for (var i = 0; i < (int)(Menu.SettingsTimeout / 0.078) + 5; i++) Frame();
+    Check(!menu.InSettings, "settings left alone for a minute go back to the shelves, so the cabinet can idle");
+    for (var i = 0; i < 12 && menu.CurrentShelf != Shelf.System; i++) Stick(JoystickDirection.Up);
+    Press(Buttons.Green);
+    Frames(2);
     Press(Buttons.Red);
     Frames(2);
     Check(!menu.InSettings && menu.CurrentShelf == Shelf.System, "Red goes back to the shelves");

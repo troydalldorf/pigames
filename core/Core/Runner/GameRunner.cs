@@ -66,7 +66,7 @@ public class GameRunner : IDisposable
                 DisposeGame(playing.Element);
                 playing.Element = createGame();
                 WaitForButtonsReleased();
-                Sfx.Play(Sfx.Arcade.GameStart);
+                if (canPause) Sfx.Play(Sfx.Arcade.GameStart);
             })
             .AddTransition(exit, _ => gameOverElement.GameOverAction == GameOverAction.Exit);
         leaderboard
@@ -80,7 +80,8 @@ public class GameRunner : IDisposable
         WaitForButtonsReleased();
         var current = playing;
         Console.WriteLine($"Running {name} with initial state, {current.Name}...");
-        Sfx.Play(Sfx.Arcade.GameStart);
+        // The menu runs here too (it can't pause); only real games get the start jingle.
+        if (canPause) Sfx.Play(Sfx.Arcade.GameStart);
         var started = System.Diagnostics.Stopwatch.StartNew();
         var timing = new FrameTiming(name) { Extra = PollRate() };
         while (current.State != GameState.Exit)

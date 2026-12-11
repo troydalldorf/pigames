@@ -9,6 +9,8 @@ public class LedDisplay : IDisplay, IDirectCanvasAccess, IAdjustableBrightness
     private readonly RgbLedMatrix matrix;
     private RgbLedCanvas canvas;
     private readonly Stopwatch stopwatch;
+    private byte brightness;
+    private int brightnessSwaps;
     
     /// <summary>
     /// Panel brightness in percent. At 100 a bright frame pulls enough current to sag the shared
@@ -27,14 +29,20 @@ public class LedDisplay : IDisplay, IDirectCanvasAccess, IAdjustableBrightness
             Brightness = Math.Clamp(brightnessPercent, 1, MaxBrightnessPercent),
         });
         canvas = matrix.CreateOffscreenCanvas();
+        brightness = (byte)Math.Clamp(brightnessPercent, 1, MaxBrightnessPercent);
         stopwatch = new Stopwatch();
     }
 
     /// <summary>The panel's brightness, which can change between frames; capped at <see cref="MaxBrightnessPercent"/>.</summary>
     public int BrightnessPercent
     {
-        get => matrix.Brightness;
-        set => matrix.Brightness = (byte)Math.Clamp(value, 1, MaxBrightnessPercent);
+        get => brightness;
+        set
+        {
+            brightness = (byte)Math.Clamp(value, 1, MaxBrightnessPercent);
+            matrix.Brightness = brightness;
+            brightnessSwaps = 2;
+        }
     }
 
     public int Width => 64;
@@ -54,6 +62,13 @@ public class LedDisplay : IDisplay, IDirectCanvasAccess, IAdjustableBrightness
             Thread.Sleep(frameIntervalMs.Value - (int)elapsed);
         }
         canvas = matrix.SwapOnVsync(canvas);
+        // Some versions of the matrix library keep brightness per framebuffer and set only the
+        // one on show; set it again after the next swaps so both buffers have it.
+        if (brightnessSwaps > 0)
+        {
+            brightnessSwaps--;
+            matrix.Brightness = brightness;
+        }
         stopwatch.Restart();
     }
 

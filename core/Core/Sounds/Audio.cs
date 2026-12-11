@@ -136,6 +136,10 @@ public static class Audio
             if (streaming)
             {
                 var target = (long)((now - startedAt + Lead) * Sound.Rate);
+                // After a stall (a GC pause, a busy CPU), skip the missed time instead of writing
+                // it all at once: the player would queue it, and every later sound would be late.
+                var lead = (long)(Lead * Sound.Rate);
+                if (target - written > 2 * lead) written = target - lead;
                 while (written < target)
                 {
                     MixBlock(voices, mix);
