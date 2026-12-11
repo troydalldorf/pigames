@@ -58,6 +58,7 @@ using Tinmarch;
 using TicTacToe;
 using Undercut;
 using Stormhold;
+using Sunstrike;
 
 namespace All;
 
@@ -117,6 +118,7 @@ public static class Catalog
         Game("Swarmfall", Shelf.Shooters, M("1P", () => new SwarmfallGame()), M("CO-OP", () => new SwarmfallGame(SwarmfallMode.Coop)), M("2P", () => new SwarmfallGame(SwarmfallMode.Versus))),
         Game("Geometry Wars", Shelf.Shooters, M("1P", () => new GeometryWarsGame())),
         Game("Pacific Wings", Shelf.Shooters, M("1P", () => new PacificWingsGame(fonts))),
+        Game("Sunstrike", Shelf.Shooters, M("1P", () => new SunstrikeGame())),
         Game("Buck Rogers", Shelf.Shooters, M("1P", () => new BuckRogersGame())),
         Game("Round 42", Shelf.Shooters, M("1P", () => new Round42Game())),
         Game("Blindside", Shelf.Shooters, M("2P", () => new BlindsideGame())),

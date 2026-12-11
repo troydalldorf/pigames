@@ -49,6 +49,30 @@ public static class Icons
                 g.S(x - 1, y - 1, c); g.S(x + 1, y - 1, c); g.S(x - 1, y + 1, c); g.S(x + 1, y + 1, c);
             }
         },
+        ["Sunstrike"] = (g, t) =>
+        {
+            // Sunset over the sea, the horizon rocking as the jet banks, an enemy growing out of the haze.
+            var tilt = Sin(t * 1.3) * 0.35;
+            for (var y = 0; y < 24; y++)
+            for (var x = 0; x < 24; x++)
+            {
+                var h = 11 + (x - 12) * Tan(tilt);
+                var above = h - y;
+                var dsun = Sqrt((x - 7) * (x - 7) + (y - (h - 3)) * (y - (h - 3)));
+                string c;
+                if (above > 0) c = dsun < 3 ? "#ffd27a" : above < 2 ? "#b04e34" : above < 5 ? "#7a2c3e" : "#2a1036";
+                else c = ((int)(y * 1.0 + t * 9) % 3 == 0) ? "#1a2a60" : "#0e163c";
+                g.S(x, y, c);
+            }
+            var k = t * 0.8 % 1;
+            var ex = 15 + (int)Round(k * 3);
+            var ey = 9 - (int)Round(k * 4);
+            if (k < 0.5) g.S(ex, ey, "#ff4a3a");
+            else { g.R(ex - 1, ey, 3, 1, "#ff4a3a"); g.S(ex, ey - 1, "#ffd25a"); }
+            g.R(6, 17, 13, 1, "#bcc2d2"); g.R(9, 16, 7, 1, "#bcc2d2"); g.S(12, 15, "#6ed2ff");
+            g.R(8, 18, 9, 1, "#636a80"); g.S(10, 19, F(t * 8) % 2 == 0 ? "#ff9628" : "#ffdc5a"); g.S(14, 19, F(t * 8) % 2 == 0 ? "#ff9628" : "#ffdc5a");
+            g.S(11, 13, "#ffe9a0"); g.S(13, 11, "#ffe9a0");
+        },
         ["Pacific Wings"] = (g, t) =>
         {
             g.R(0, 0, 24, 24, "#0b3157");
