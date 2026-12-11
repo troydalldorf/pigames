@@ -14,6 +14,70 @@ public static class Icons
     private static readonly Dictionary<string, Action<PixelCanvas, double>> All = new()
     {
         // ---- Shooters
+        ["Slingwake"] = (g, t) =>
+        {
+            // A ship swings a mine round on its tether, the rope going hot magenta, then lets go:
+            // the mine sails into a drone and both go up in a ring.
+            g.S(3, 20, "#3a3f58"); g.S(21, 3, "#3a3f58"); g.S(13, 22, "#2a2e40");
+            var p = t % 3.0;
+            double sx = 9, sy = 14;
+            double dx = 18, dy = 5;
+            if (p < 2.4 || p > 2.95) { g.O(dx, dy, 2, "#ff5ca8"); g.S(dx, dy, "#ffffff"); }
+            var swing = Min(p, 1.6);
+            var a = swing * 6.5 - 1.2;
+            var hot = p > 1.0 && p < 1.6;
+            double mx, my;
+            if (p < 1.6)
+            {
+                (mx, my) = (sx + Cos(a) * 8, sy + Sin(a) * 8);
+                var rope = hot && F(t * 12) % 2 == 0 ? "#ff3cdc" : hot ? "#a040ff" : "#6a8ab0";
+                g.L(sx, sy, mx, my, rope);
+            }
+            else
+            {
+                double ax = sx + Cos(a) * 8, ay = sy + Sin(a) * 8;
+                var k = Min(1, (p - 1.6) / 0.8);
+                (mx, my) = (ax + (dx - ax) * k, ay + (dy - ay) * k);
+            }
+            var ship = (int)Round(Atan2(my - sy, mx - sx) / (PI / 4));
+            // The ship: a dart pointing along the rope, wings swept back.
+            var h = ship * PI / 4;
+            g.L(sx - Cos(h + 0.7) * 2.5, sy - Sin(h + 0.7) * 2.5, sx + Cos(h) * 3, sy + Sin(h) * 3, "#6ee1ff");
+            g.L(sx - Cos(h - 0.7) * 2.5, sy - Sin(h - 0.7) * 2.5, sx + Cos(h) * 3, sy + Sin(h) * 3, "#6ee1ff");
+            g.S(sx + Cos(h) * 3, sy + Sin(h) * 3, "#ffffff");
+            if (p < 2.4) { g.C(mx, my, 2, "#ff8a3c"); g.S(mx, my, "#ffd27a"); }
+            else
+            {
+                var k = (p - 2.4) / 0.6;
+                g.O(dx, dy, (int)Round(1 + k * 4), k < 0.5 ? "#ffffff" : "#ff8a3c");
+                for (var i = 0; i < 5; i++) g.S(dx + Cos(i * 1.26) * k * 7, dy + Sin(i * 1.26) * k * 7, "#ffcd5a");
+            }
+        },
+        ["Shred Trials"] = (g, t) =>
+        {
+            // A clock ticks at the top; a drone flung into the charged wall is shredded to sparks.
+            for (var i = 0; i < 24; i++) g.S(23, i, F(t * 8 + i) % 3 == 0 ? "#b26bff" : "#4a2a7a");
+            g.O(6, 6, 4, "#5a6080");
+            var hand = t * 2;
+            g.L(6, 6, 6 + Sin(hand) * 3, 6 - Cos(hand) * 3, "#ffcd5a");
+            var p = t % 2.0;
+            if (p < 1.3)
+            {
+                var k = p / 1.3;
+                double x = 4 + k * 17, y = 18 - k * 4;
+                g.L(x - 4, y + 1, x - 1, y, "#3a2a58");
+                g.R(x - 1, y - 1, 3, 3, "#ff5ca8"); g.S(x, y, "#ffffff");
+            }
+            else
+            {
+                var k = (p - 1.3) / 0.7;
+                for (var i = 0; i < 6; i++)
+                {
+                    var a = PI * 0.6 + i * 0.32;
+                    g.S(21 + Cos(a) * k * 8, 14 + Sin(a) * k * 8, k < 0.6 ? "#ffffff" : "#ff5ca8");
+                }
+            }
+        },
         ["Shatterbelt"] = (g, t) =>
         {
             // A ship fires at a stone rock; it shatters into two halves and a spray of gold ore.
