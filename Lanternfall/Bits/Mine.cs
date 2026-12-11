@@ -4,10 +4,11 @@ namespace Lanternfall.Bits;
 
 /// <summary>One room of the mine as built: its name, stone colours and 16x14 tile map.</summary>
 /// <remarks>
-/// Tiles: # rock, % cracked rock (the pick breaks it), H ladder, | rope, &gt; &lt; conveyor belts, ~ crumbling
+/// Tiles: # rock, % cracked rock (the pick breaks it), &amp; rubble (only a firedamp blast shifts it), x firedamp
+/// (gas: a flare or a blaze sets it off), a lava, w a steam vent (a floor grate that scalds on a cycle), H ladder, | rope, &gt; &lt; conveyor belts, ~ crumbling
 /// floor, ^ spikes, R B Y doors (need the red, blue or yellow key), L brazier, = an overhead cable. Things
 /// placed in a room: S start (where the lift sets you down), c beetle, e ember, f eel (swims at the water's
-/// surface and leaps), o oil can, g gem, r b y keys, p the pick, k cork boots, l a sluice lever (or a pull
+/// surface and leaps), o oil can, n a bundle of flares, g gem, r b y keys, p the pick, k cork boots, j the grapple, l a sluice lever (or a pull
 /// chain, hung from the roof), u an ore bucket on its cable, v the lift down (the end of the depth), * the Heartstone. Rooms meet edge to edge: an opening on one side lines up with the
 /// neighbour's, and a ladder through a floor carries on down from the top of the room below.
 /// </remarks>
@@ -441,10 +442,216 @@ public static class Mine
             "..|L...f...%.g.#",
             "################",
         }, Depth: 2, WaterLow: 12, WaterHigh: 2),
+
+        // ---------- Depth 3: the Ember Seam ----------
+        new("CINDER GATE", 0, 0, Rgb(0x6a3a2a), Rgb(0xb06a4a), Rgb(0x341a12), Rgb(0x1e0e0a), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#.......g......#",
+            "#...............",
+            "#...............",
+            "#...............",
+            "#.S.L.........o.",
+            "#######aa###H###",
+        }, Depth: 3),
+        new("VENT HALL", 1, 0, Rgb(0x6e4430), Rgb(0xb4785a), Rgb(0x361e14), Rgb(0x200f0a), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#......g.......#",
+            "#.....###......#",
+            "#..............#",
+            "................",
+            "................",
+            "................",
+            "..L.............",
+            "####w###w###w###",
+        }, Depth: 3),
+        new("HOOK STORE", 2, 0, Rgb(0x5e4634), Rgb(0xa07e60), Rgb(0x2e2018), Rgb(0x1a120c), new[]
+        {
+            "################",
+            "#...............",
+            "#...............",
+            "#...............",
+            "#...........####",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "...............#",
+            "...............#",
+            "...............#",
+            "...j..L..c.....#",
+            "################",
+        }, Depth: 3),
+        new("FLUE", 3, 0, Rgb(0x70402c), Rgb(0xb87a58), Rgb(0x381c12), Rgb(0x200e08), new[]
+        {
+            "################",
+            "...............#",
+            "...............#",
+            "............g..#",
+            "######H#########",
+            "#.....H........#",
+            "#.....H........#",
+            "#.....H..e.....#",
+            "#.....H........#",
+            "#.....H........#",
+            "#.....H........#",
+            "#.....H........#",
+            "#..L..H...r..o.#",
+            "##########H#####",
+        }, Depth: 3),
+        new("CINDER WELL", 0, 1, Rgb(0x643828), Rgb(0xaa6a50), Rgb(0x321a10), Rgb(0x1c0e08), new[]
+        {
+            "############H###",
+            "#...........H..#",
+            "#...........H..#",
+            "#...........H..#",
+            "#...........H..#",
+            "#...........H..#",
+            "#.....e.....H..#",
+            "#...........H..#",
+            "#...........H..#",
+            "#...........H..#",
+            "#...........H..#",
+            "#...........H..#",
+            "#.g.n..L....H.o#",
+            "#########w######",
+        }, Depth: 3),
+        new("GAS GALLERY", 1, 1, Rgb(0x4e5030), Rgb(0x8c9058), Rgb(0x262816), Rgb(0x16170c), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#.........e....#",
+            "#..&xxx.........",
+            "#..&xxx.........",
+            "#b.&xxx.L.......",
+            "##########H#####",
+        }, Depth: 3),
+        new("LAVA RUN", 2, 1, Rgb(0x683024), Rgb(0xb06048), Rgb(0x341610), Rgb(0x1e0c08), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#...........####",
+            "#..............#",
+            "#......g.......#",
+            "#.....e........#",
+            "#.##########...#",
+            "#..............#",
+            "................",
+            "................",
+            "..L.............",
+            "###aaaaaaaaa####",
+        }, Depth: 3),
+        new("FURNACE", 3, 1, Rgb(0x743a26), Rgb(0xc07450), Rgb(0x3a1c12), Rgb(0x220e08), new[]
+        {
+            "##########H#####",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            ".R........H....#",
+            ".R........H....#",
+            ".R...L....H.c..#",
+            "###aa###w####H##",
+        }, Depth: 3),
+        new("ASH LIFT", 0, 2, Rgb(0x50443e), Rgb(0x8e7c72), Rgb(0x28201c), Rgb(0x161210), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#......e.......#",
+            "#...........B...",
+            "#...........B...",
+            "#.v.L.......B...",
+            "######aa########",
+        }, Depth: 3),
+        new("SEAM FACE", 1, 2, Rgb(0x603a2e), Rgb(0xa8705c), Rgb(0x301c16), Rgb(0x1c0e0a), new[]
+        {
+            "##########H#####",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "#....g....H....#",
+            "#.........H....#",
+            "#.........H....#",
+            "..........H.....",
+            "..........H.....",
+            "...L......H.....",
+            "##aa##w#~~######",
+        }, Depth: 3),
+        new("ASH CELLAR", 2, 2, Rgb(0x584840), Rgb(0x988478), Rgb(0x2c2420), Rgb(0x181412), new[]
+        {
+            "################",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#..............#",
+            "#......g.......#",
+            "#..............#",
+            "................",
+            "................",
+            "..n...L....o....",
+            "####w####w######",
+        }, Depth: 3),
+        new("SLAG PIT", 3, 2, Rgb(0x6a3c2c), Rgb(0xb07658), Rgb(0x341e14), Rgb(0x1e100a), new[]
+        {
+            "#############H##",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            "#............H.#",
+            ".g....&xx....H.#",
+            "......&xx....H.#",
+            "..L...&xx..c.H.#",
+            "###aa###########",
+        }, Depth: 3),
     };
 
     /// <summary>The depths, top down. The lift at the foot of the last one ends the game until the next is dug.</summary>
-    public static readonly DepthDef[] Depths = { new(1, "OLD WORKS"), new(2, "GALLERIES") };
+    public static readonly DepthDef[] Depths = { new(1, "OLD WORKS"), new(2, "GALLERIES"), new(3, "EMBER SEAM") };
 
     public static DepthDef Depth(int number) => Depths[number - 1];
     public static IEnumerable<RoomDef> RoomsOf(int depth) => Rooms.Where(r => r.Depth == depth);
