@@ -89,7 +89,7 @@ public class Menu : IPlayableGameElement, IOwnButtonLights
     private Menu(GameRunner runner, IReadOnlyList<GameEntry> games)
         : this(games,
             (game, mode) => runner.Run(mode.Create, mode.DisplayInterval, name: $"{game.Name} {mode.Label}",
-                play: mode.Play, title: game.Name),
+                play: mode.Play, title: game.Name, stepsPerSecond: mode.StepsPerSecond),
             StopwatchClock(), new MenuMemory(MenuMemory.DefaultPath), new StagedUpdates(games.Select(g => g.Name).ToList()),
             ArcadeSettings.Current)
     {

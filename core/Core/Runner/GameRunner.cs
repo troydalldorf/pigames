@@ -37,8 +37,14 @@ public class GameRunner : IDisposable
 
     /// <param name="play">Who is playing, so the game-over screen only says "lose" when someone beat you.</param>
     /// <param name="title">The game's name, shown at the top of the pause and game-over screens.</param>
+    /// <param name="stepsPerSecond">
+    /// For a game that moves a fixed amount each Update (one that isn't <see cref="IClockTimed"/>): how many
+    /// Updates a second it gets, whatever the frame rate. Its controllers are then read in the background,
+    /// as for a clock-timed game, so frames don't wait on the bus and its speed no longer depends on how
+    /// long the reads take. Set it to the speed the game used to run at, measured on the cabinet.
+    /// </param>
     public void Run(Func<IPlayableGameElement> createGame, int? frameIntervalMs = 33, bool canPause = true, string name = "game",
-        PlayStyle play = PlayStyle.Solo, string? title = null)
+        PlayStyle play = PlayStyle.Solo, string? title = null, double? stepsPerSecond = null)
     {
         Console.WriteLine($"Starting {name}...");
         var playing = new RunnerState("playing", createGame(), GameState.Playing);
@@ -83,12 +89,16 @@ public class GameRunner : IDisposable
         // The menu runs here too (it can't pause); only real games get the start jingle.
         if (canPause) Sfx.Play(Sfx.Arcade.GameStart);
         var started = System.Diagnostics.Stopwatch.StartNew();
-        var timing = new FrameTiming(name) { Extra = PollRate() };
+        var stepClock = System.Diagnostics.Stopwatch.StartNew();
+        var stepper = stepsPerSecond > 0 ? new FixedStep(stepsPerSecond.Value) : null;
+        long steps = 0;
+        var timing = new FrameTiming(name) { Extra = PollRate(() => steps) };
         while (current.State != GameState.Exit)
         {
             timing.Begin();
             // A clock-timed game, while playing, reads the controllers from the background poller.
-            var background = current == playing && current.Element is IClockTimed;
+            var fixedStep = current == playing && stepsPerSecond > 0;
+            var background = current == playing && (current.Element is IClockTimed || fixedStep);
             var lightOnPress = current.Element is not IOwnButtonLights;
             // While polling, only the poller writes lights: the real consoles mustn't light on their reads too.
             p1Console.LightButtonOnPress = lightOnPress && !background;
@@ -105,12 +115,37 @@ public class GameRunner : IDisposable
             }
             else if (!background && poller.Running) poller.Stop();
 
-            current.Element.HandleInput(background ? polled1 : p1Console);
-            if (current.Element is IDuoPlayableGameElement p2GameElement)
-                p2GameElement.Handle2PInput(background ? polled2 : p2Console);
-            timing.Mark(FrameTiming.Input);
-            current.Element.Update();
-            timing.Mark(FrameTiming.Update);
+            if (fixedStep)
+            {
+                // As many steps as the clock says are due (at most a few, after a stall), each with its
+                // own input, so the game runs at its own pace however fast frames come. With none due,
+                // the input isn't read, and the poller keeps any tap for the next step.
+                var due = stepper!.Due(stepClock.Elapsed.TotalSeconds);
+                stepClock.Restart();
+                for (var i = 0; i < due; i++)
+                {
+                    steps++;
+                    current.Element.HandleInput(polled1);
+                    if (current.Element is IDuoPlayableGameElement duoGame) duoGame.Handle2PInput(polled2);
+                    current.Element.Update();
+                    if (current.Element.State != GameOverState.None) break;
+                }
+                timing.Mark(FrameTiming.Input);
+                timing.Mark(FrameTiming.Update);
+            }
+            else
+            {
+                // Not stepping (paused, game over, or a game without a step rate): the step clock
+                // starts afresh, so time spent here isn't caught up in a burst afterwards.
+                stepClock.Restart();
+                stepper?.Reset();
+                current.Element.HandleInput(background ? polled1 : p1Console);
+                if (current.Element is IDuoPlayableGameElement p2GameElement)
+                    p2GameElement.Handle2PInput(background ? polled2 : p2Console);
+                timing.Mark(FrameTiming.Input);
+                current.Element.Update();
+                timing.Mark(FrameTiming.Update);
+            }
             display.Clear();
             current.Element.Draw(display);
             timing.Mark(FrameTiming.Draw);
@@ -142,18 +177,23 @@ public class GameRunner : IDisposable
         }
     }
 
-    // Reports the poller's polls per second alongside the frame timing, while it's running.
-    private Func<string> PollRate()
+    // Reports the poller's polls per second alongside the frame timing, while it's running, and a
+    // fixed-step game's steps per second.
+    private Func<string> PollRate(Func<long> steps)
     {
-        long lastPolls = poller.Polls;
+        long lastPolls = poller.Polls, lastSteps = steps();
         var since = System.Diagnostics.Stopwatch.StartNew();
         return () =>
         {
+            var seconds = Math.Max(0.001, since.Elapsed.TotalSeconds);
             var polls = poller.Polls;
-            var rate = (polls - lastPolls) / Math.Max(0.001, since.Elapsed.TotalSeconds);
+            var rate = (polls - lastPolls) / seconds;
+            var stepRate = (steps() - lastSteps) / seconds;
             lastPolls = polls;
+            lastSteps = steps();
             since.Restart();
-            return rate > 0 ? $"; controllers polled {rate:0}/s in the background" : "";
+            return (rate > 0 ? $"; controllers polled {rate:0}/s in the background" : "") +
+                   (stepRate > 0 ? $"; {stepRate:0.0} steps/s" : "");
         };
     }
 
