@@ -9,6 +9,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\Shatterbelt\Shatterbelt.csproj" />
+      <ProjectReference Include="..\Topple\Topple.csproj" />
       <ProjectReference Include="..\Blitz\Blitz.csproj" />
       <ProjectReference Include="..\BomberMan\BomberMan.csproj" />
       <ProjectReference Include="..\Boomtown\Boomtown.csproj" />

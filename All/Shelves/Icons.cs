@@ -166,6 +166,52 @@ public static class Icons
             g.R(8, 18, 9, 1, "#636a80"); g.S(10, 19, F(t * 8) % 2 == 0 ? "#ff9628" : "#ffdc5a"); g.S(14, 19, F(t * 8) % 2 == 0 ? "#ff9628" : "#ffdc5a");
             g.S(11, 13, "#ffe9a0"); g.S(13, 11, "#ffe9a0");
         },
+        ["Topple"] = (g, t) =>
+        {
+            // Night: Ridgeback hugs a tower's corner while the top half, its floor punched out, tips over
+            // away from the gorilla and crashes down beside the next tower, then it all stands again.
+            g.R(0, 0, 24, 22, "#08040e");
+            g.S(4, 2, "#5a5070"); g.S(17, 4, "#5a5070"); g.S(10, 1, "#5a5070");
+            g.R(0, 22, 24, 2, "#2a2630");
+            void Tower(double x0, double y0, int w, int h, string wall, bool lit)
+            {
+                for (var y = 0; y < h; y++)
+                for (var x = 0; x < w; x++)
+                    g.S(x0 + x, y0 + y, x % 3 == 1 && y % 3 == 1 ? (lit ? "#ffcd6e" : "#16121a") : wall);
+            }
+            Tower(17, 8, 6, 14, "#46344a", true);
+            g.S(18, 7, "#46e6d7"); g.S(19, 7, "#46e6d7");
+            var p = t % 3.2;
+            Tower(7, 19, 6, 3, "#5c2822", true);
+            var a = p < 0.6 ? 0 : Math.Min(1.45, (p - 0.6) * (p - 0.6) * 1.6);
+            if (p < 2.6)
+            {
+                // The top, pivoting on its right corner at (13, 18).
+                double c = Math.Cos(a), sn = Math.Sin(a);
+                for (var y = 0.0; y < 12; y += 0.5)
+                for (var x = 0.0; x < 6; x += 0.5)
+                {
+                    double lx = x - 6, ly = y - 12;
+                    var lit = (int)x % 3 == 1 && (int)y % 3 == 1;
+                    g.S(13 + lx * c - ly * sn, 18 + lx * sn + ly * c, lit ? "#ffcd6e" : "#5c2822");
+                }
+                if (p > 0.3 && p < 0.6) g.S(6 + (F(t * 20) % 2), 18, "#ffe6aa");
+            }
+            else
+            {
+                var k = (p - 2.6) / 0.6;
+                for (var i = 0; i < 8; i++) g.S(12 + i * 1.3 + k * (i % 3 - 1), 21 - k * 3 * ((i * 7) % 4) + k * k * 4, i % 2 == 0 ? "#78645f" : "#ffbe5a");
+            }
+            // Ridgeback, hugging the corner (the 10-wide climbing pose, its silver saddle glowing).
+            string[] hug = { ".....hh...", "..hhh.hh..", ".#hhh#hh..", ".#SS#hE...", "#SSSS##h..", "#SSSS####.", "#SSS###hh.", ".###.#hh..", ".##..##...", "..##..hh.." };
+            for (var y = 0; y < 10; y++)
+            for (var x = 0; x < 10; x++)
+            {
+                var ch = hug[y][x];
+                if (ch == '.') continue;
+                g.S(x, 12 + y, ch switch { 'h' => "#927064", 'S' => "#d2d6f0", 'E' => "#ff9628", _ => "#543e3a" });
+            }
+        },
         ["Lifeline"] = (g, t) =>
         {
             // Night: a helicopter hovering over dark hills, its searchlight sweeping the ground, a prisoner's torch blinking.

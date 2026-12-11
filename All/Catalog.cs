@@ -27,6 +27,7 @@ using Lanternfall;
 using Loosestone;
 using Skyspring;
 using Shatterbelt;
+using Topple;
 using Tidecoil;
 using Skyburst;
 using Brinkrun;
@@ -155,6 +156,7 @@ public static class Catalog
 
         Game("Bomber Man", Shelf.Action, M("1P", () => new BombermanGame(solo: true), play: PlayStyle.VsComputer), M("2P", () => new BombermanGame(fonts))),
         Game("Dig Dug", Shelf.Action, M("1P", () => new DigDugGame(), steps: 12.0)),
+        Game("Topple", Shelf.Action, M("1P", () => new ToppleGame())),
         Game("Loosestone", Shelf.Action, M("1P", () => new LoosestoneGame()), M("RACE", () => new LoosestoneGame(LoosestoneMode.Race))),
         Game("Pac-Man", Shelf.Action, M("2P", () => new PacManGame(), steps: 20.8)),
         Game("Metro Rush", Shelf.Action, M("1P", () => new MetroRush.MetroRushGame(), 25)),
