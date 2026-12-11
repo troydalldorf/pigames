@@ -490,6 +490,33 @@ public static class Icons
             var hy = 14 + (int)Round(Sin((14 - t * 8) / 2.5) * 3);
             g.S(18, hy, "#7cff9c"); g.S(18, hy - 1, "#000000");
         },
+        ["Delvebound"] = (g, t) =>
+        {
+            // Two heroes in a torch-lit cellar: teal swings at a gnawer, coral shoots, the Kinlight braid between them, a loot beam rising.
+            for (var y = 0; y < 24; y++) for (var x = 0; x < 24; x++) if ((x + (y / 4 % 2) * 2) % 5 == 0 || y % 4 == 0) g.S(x, y, "#141016");
+            g.R(0, 0, 24, 4, "#120c0c"); g.R(0, 4, 24, 2, "#5a3c2c"); g.R(0, 4, 24, 1, "#7a5a44");
+            var fl = F(t * 8) % 2;
+            g.S(5, 3 - fl, "#ffd060"); g.S(5, 4, "#ff7020"); g.S(18, 3 - (1 - fl), "#ffd060"); g.S(18, 4, "#ff7020");
+            var p = t % 2.4;
+            // Loot beam, epic purple, over a dropped gem.
+            for (var j = 0; j < 7; j++) g.S(20, 18 - j, j < 3 ? "#c864ff" : j < 5 ? "#7a3aa0" : "#40204e");
+            g.S(20, 19, "#ffffff");
+            // Teal hero with a sword arc.
+            g.R(6, 13, 3, 2, "#8cffeb"); g.R(6, 15, 3, 3, "#1e8c84"); g.S(6, 18, "#3c2a22"); g.S(8, 18, "#3c2a22");
+            var swing = F(t * 3) % 2 == 0;
+            if (swing) { g.S(10, 13, "#ffffff"); g.S(11, 14, "#e0f8ff"); g.S(11, 16, "#80e0d0"); } else g.L(9, 15, 11, 13, "#c0c8d4");
+            // Gnawer, red eyes, flinching on the hit.
+            var gx = swing ? 13 : 12;
+            g.R(gx, 15, 3, 2, "#6c5080"); g.S(gx + 2, 15, "#ff2010");
+            // Coral hero far side, arrows flying.
+            g.R(15, 7, 3, 2, "#ffc090"); g.R(15, 9, 3, 3, "#d8603a"); g.S(15, 12, "#3c2a22"); g.S(17, 12, "#3c2a22");
+            var a = p % 0.8 / 0.8;
+            g.S(16 - a * 3, 12 + a * 4, "#ffffff");
+            // The Kinlight braid between them.
+            for (var k = 1; k < 7; k++) { var w = Sin(k * 1.1 - t * 6) > 0; g.S(8 + k * 1.1, 14 - k * 0.6, w ? "#46ebd2" : "#ff8454"); }
+            // Health bar along the bottom.
+            g.R(1, 22, 9, 1, "#d82820"); g.R(10, 22, 3, 1, "#3a0a08");
+        },
         ["Emberhold"] = (g, t) =>
         {
             // A hammer-and-shield hero swings at a club fighter on a road at night, a roof burning behind, embers rising.
