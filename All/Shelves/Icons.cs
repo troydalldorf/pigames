@@ -777,6 +777,28 @@ public static class Icons
                 if (k == 0) { g.S(x, y - 4, "#ffffff"); g.S(x - 1, y - 5, "#ffffff"); g.S(x + 1, y - 5, "#ffffff"); }
             }
         },
+        ["Tidecoil"] = (g, t) =>
+        {
+            // Sea pearls drift along a winding channel toward the Maw; the bell below fires one up.
+            g.R(0, 0, 24, 24, "#03191d");
+            string[] cs = { "#ff2a24", "#ffc400", "#1eff50", "#14c8ff", "#ff32c8" };
+            g.O(6, 14, 2, Sin(t * 5) > 0 ? "#ff5a3c" : "#28c8b4");
+            const double top = 4, row = 14, r = 5, arc = PI * r;
+            var offset = t * 2 % 30 + 18;
+            for (var k = F((offset - 50) / 3); k <= F(offset / 3); k++)
+            {
+                var s = offset - k * 3;
+                if (s < 0 || s > 20 + arc + 11) continue;
+                double x, y;
+                if (s < 20) { x = s; y = top; }
+                else if (s < 20 + arc) { var a = (s - 20) / r - PI / 2; x = 20 + r * Cos(a); y = top + r + r * Sin(a); }
+                else { x = 20 - (s - 20 - arc); y = row; }
+                g.C(x, y, 1, cs[((k * 7 + 3) % 5 + 5) % 5]);
+            }
+            g.R(10, 22, 5, 1, "#28787f"); g.R(11, 21, 3, 1, "#5ac8c8");
+            var shot = t * 18 % 8;
+            g.S(12, 19 - shot, cs[F(t * 18 / 8) % 5]);
+        },
         ["Patchbay"] = (g, t) =>
         {
             // A 4x4 board of 6-pixel cells: three wires laid, the yellow one being drawn, current on the red.

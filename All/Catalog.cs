@@ -24,6 +24,7 @@ using Jaywalker;
 using Lanternfall;
 using Loosestone;
 using Skyspring;
+using Tidecoil;
 using Skyburst;
 using Brinkrun;
 using LunarLander;
@@ -172,6 +173,7 @@ public static class Catalog
         Game("Tinmarch", Shelf.Puzzle, M("1P", () => new TinmarchGame()), M("CO-OP", () => new TinmarchGame(TinmarchMode.Coop))),
         Game("Patchbay", Shelf.Puzzle, M("1P", () => new PatchbayGame()), M("2P", () => new PatchbayGame(PatchbayMode.Race)),
             M("CLAIM", () => new PatchbayGame(PatchbayMode.Claim), play: PlayStyle.Versus)),
+        Game("Tidecoil", Shelf.Puzzle, M("1P", () => new TidecoilGame()), M("2P", () => new TidecoilGame(TidecoilMode.Duel))),
         // 1P is Rush; DROP is the endless clearing game; 2P is Claim, both players on one board.
         Game("Ninefold", Shelf.Puzzle, M("1P", () => new NinefoldGame()), M("DROP", () => new NinefoldGame(NinefoldMode.Drop)),
             M("2P", () => new NinefoldGame(NinefoldMode.Claim))),
