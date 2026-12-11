@@ -4,7 +4,7 @@
 // the far player's buttons, powers, rounds, sudden death and waves), then plays whole games through
 // the controllers with computer players on both sticks: 2P duels, the CPU mode and Waves. Fails
 // loudly if anything throws, a game never ends, or frames get too bright for the cabinet's supply.
-// COUNTERFIRE_SNAP=<dir> saves PNG frames.
+// COUNTERFIRE_SNAP=<dir> saves PNG frames. "probe" prints a bot-vs-bot match every 10 s instead.
 using System.Drawing;
 using System.IO.Compression;
 using Core;
