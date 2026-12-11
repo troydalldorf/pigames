@@ -60,6 +60,7 @@ using TicTacToe;
 using Undercut;
 using Stormhold;
 using Sunstrike;
+using Lifeline;
 
 namespace All;
 
@@ -158,6 +159,7 @@ public static class Catalog
         Game("Kartwheel", Shelf.DriveAndFly, M("GP", () => new KartwheelGame(), play: PlayStyle.Solo), M("TIME", () => new KartwheelGame(KartwheelMode.TimeTrial), play: PlayStyle.Solo),
             M("2P", () => new KartwheelGame(KartwheelMode.Versus))),
         Game("Undercut", Shelf.DriveAndFly, M("1P", () => new UndercutGame()), M("2P", () => new UndercutGame(UndercutMode.Versus)), M("CO-OP", () => new UndercutGame(UndercutMode.Coop))),
+        Game("Lifeline", Shelf.DriveAndFly, M("1P", () => new LifelineGame())),
         Game("Rally-X", Shelf.DriveAndFly, M("1P", () => new RallyXGame())),
         Game("Lunar Lander", Shelf.DriveAndFly, M("1P", () => new LunarLanderGame()), M("2P", () => new LunarLanderGame(LunarLanderMode.Versus))),
         Game("Flappy Bird", Shelf.DriveAndFly, M("1P", () => new FlappyBirdGame(fonts), 50)),
