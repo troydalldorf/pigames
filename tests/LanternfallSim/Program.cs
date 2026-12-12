@@ -286,6 +286,81 @@ if (Environment.GetEnvironmentVariable("LANTERNFALL_TOUR") is { } tourDir)
     }
 }
 
+// Ladders, in every room of every depth: holding down from a ladder's top, even standing partly off it, climbs
+// down without a fall; and beetles never patrol onto the top of a ladder coming up from the room below.
+{
+    var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+    Route In(RoomDef def)
+    {
+        var run = new Route(LanternfallMode.Solo, null) { Verbose = false };
+        run.Frame(Route.Idle);
+        typeof(LanternfallGame).GetField("depth", flags)!.SetValue(run.Game, def.Depth);
+        typeof(LanternfallGame).GetMethod("Enter", flags)!.Invoke(run.Game, new object[] { def });
+        return run;
+    }
+    bool Solidish(char t) => "#%&<>~RBYa".Contains(t);
+    var splats = new List<string>();
+    var tried = 0;
+    foreach (var def in Mine.Rooms)
+    for (var tx = 0; tx < Mine.Cols; tx++)
+    for (var ty = 1; ty < Mine.Rows; ty++)
+    {
+        if (def.Map[ty][tx] != 'H' || def.Map[ty - 1][tx] == 'H') continue;
+        foreach (var dx in new[] { -1.5f, 0.5f, 2f })
+        foreach (var stick in new[] { JoystickDirection.Down, JoystickDirection.Down | JoystickDirection.Left, JoystickDirection.Down | JoystickDirection.Right })
+        {
+            var x = tx * 4 + dx;
+            var y = ty * 4 - Caver.Tall;
+            var blocked = false;
+            for (var r = (int)MathF.Floor(y / 4); r <= (int)MathF.Floor((y + Caver.Tall - 0.01f) / 4); r++)
+            for (var col = (int)MathF.Floor(x / 4); col <= (int)MathF.Floor((x + Caver.Wide - 0.01f) / 4); col++)
+                if (r >= 0 && col is >= 0 and < 16 && Solidish(def.Map[r][col])) blocked = true;
+            if (blocked) continue;
+            var run = In(def);
+            var g = run.Game;
+            g.Room.Creatures.Clear();
+            var c = g.Active;
+            (c.X, c.Y, c.FallTop, c.Vy, c.Climbing, c.Safe) = (x, y, y, 0, false, 100000);
+            run.Frame(Route.Idle);
+            if (!c.Grounded) continue;   // Not a place to stand.
+            tried++;
+            var key = g.Room.Key;
+            run.Do(() => new(stick), () => c.Down || g.Room.Key != key || (c.Grounded && !c.Climbing && c.Y > y + 1), 900, "climb down");
+            if (g.Count("SPLAT") > 0) splats.Add($"{def.Name} col {tx} x{dx:+0.0;-0.0} {stick}");
+        }
+    }
+    Check(tried > 100 && splats.Count == 0, $"holding down from every ladder top, standing on or partly off it, never splats ({tried} tries" + (splats.Count > 0 ? "; splat: " + string.Join(", ", splats.Take(8)) : "") + ")");
+
+    var bitten = new List<string>();
+    foreach (var def in Mine.Rooms)
+    {
+        if (Mine.At(def.Depth, def.Col, def.Row + 1) is null) continue;
+        for (var tx = 0; tx < Mine.Cols; tx++)
+        {
+            if (def.Map[13][tx] != 'H') continue;
+            var run = In(def);
+            var g = run.Game;
+            var c = g.Active;
+            (c.X, c.Y, c.Climbing, c.Safe) = (tx * 4 + 0.5f, 50, true, 100000);
+            var close = 99f;
+            for (var i = 0; i < 2400; i++)
+            {
+                run.Frame(Route.Idle);
+                foreach (var e in g.Room.Creatures.Where(e => e.Kind == 'c' && e.Y > 40 && !e.Out))
+                {
+                    var d = Math.Max(e.X - (tx * 4 + 4), tx * 4 - (e.X + e.Width));
+                    if (d < close && Environment.GetEnvironmentVariable("TRACE_BUGS") != null) Console.WriteLine($"       {def.Name} beetle x {e.X:0.0} y {e.Y:0.0} dir {e.Dir} caver {c.X:0.0},{c.Y:0.0} {g.Room.Key}");
+                    close = Math.Min(close, d);
+                }
+                foreach (var e in g.Room.Creatures.Where(e => e.Kind == 'e' && e.Y > 36))
+                    close = Math.Min(close, Math.Max(e.X - (tx * 4 + 4), tx * 4 - (e.X + 3)));
+            }
+            if (close < 2) bitten.Add($"{def.Name} col {tx} ({close:0.0} px)");
+        }
+    }
+    Check(bitten.Count == 0, "no beetle or ember comes within 2 px of a ladder top that comes up from the room below" + (bitten.Count > 0 ? ": " + string.Join(", ", bitten) : ""));
+}
+
 // Wanderers: random play, start to finish.
 var totals = new Dictionary<string, int>();
 var names = new[] { "SPLAT", "OUCH", "BITTEN", "BURNT", "LOST", "KEY", "DOOR", "GEM", "OIL", "FLARE", "STUN", "BLAZE", "BRAZIER", "CRUMBLE", "ROOM", "TURN" };
@@ -576,7 +651,7 @@ class Route
         if (!Do(() => new(R), () => On("3,0"), 400, "cross the stope on the water")) return false;
         // Grotto: along the top, past the beetle, down the ladder into the flooded Cistern.
         if (!Do(Careful(1), () => Tx == 13, 600, "cross the grotto")) return false;
-        if (!Do(() => new(D), () => On("3,1") && c().Y > 0, 600, "climb down into the cistern")) return false;
+        if (!Do(() => new(D), () => On("3,1") && c().Y > 5, 600, "climb down into the cistern")) return false;   // Low enough that the leap stays in the room.
         if (!Do(Tap(L, Buttons.Green), () => c().Grounded && !c().Climbing, 120, "step off onto the cistern water")) return false;
         if (!Do(() => new(L), () => Tx == 6, 300, "walk the water to the chain")) return false;
         if (!Do(Tap(U, Buttons.None), () => true, 1, "pull the chain")) return false;
@@ -651,9 +726,12 @@ class Route
         if (!Do(() => Idle, () => flueEmber.Y < 26 && flueEmber.Vy < 0, 400, "wait for the flue ember")) return false;
         if (!Do(() => new(R), () => g.Keys('r') == 1 && Tx == 10, 200, "take the red key")) return false;
         if (!Do(() => new(D), () => On("3,1"), 300, "climb down to the furnace")) return false;
-        if (!Do(() => new(D), () => !c().Climbing, 600, "climb down the furnace")) return false;
-        // Furnace: past the vent and the lava, through the red door.
-        if (!WaitVent(8, "wait for the furnace vent")) return false;
+        // Furnace: wait on the ladder for the vent to go quiet and the beetle to head off right, then past the
+        // vent and the lava, through the red door.
+        if (!Do(() => new(D), () => c().Y > 42.5f, 600, "climb down the furnace")) return false;   // Just above a beetle's bite.
+        var furnaceBeetle = g.Room.Creatures.First(e => e.Kind == 'c');
+        if (!Do(() => Idle, () => g.VentQuietFor(8, 13) > 60 && furnaceBeetle.Dir > 0 && furnaceBeetle.X > 43, 1500, "wait for the furnace vent and beetle")) return false;
+        if (!Do(() => new(D | L), () => !c().Climbing, 200, "down to the furnace floor")) return false;
         if (!Do(Careful(-1), () => On("2,1"), 600, "cross the furnace")) return false;
         // Lava Run: rope up from the landing onto the walkway, along it, drop to the far side.
         if (!Do(() => new(L), () => Tx == 12, 200, "walk to the landing's edge")) return false;
