@@ -388,13 +388,13 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         {
             var at = -1;
             if (c.Up && Climbable(cx, Row(c.Y + 5)) && (c.Grounded || c.Vy > -0.5f || (hasBoots && c.Y + H > waterY))) at = cx;
-            else if (c.DownHeld && c.Grounded && Climbable(cx, Row(c.Y + H + 0.5f))) at = cx;
+            else if (c.DownHeld && c.Grounded && LadderUnder(c) is { } under) at = under;
             else if (c.DownHeld && c.Grounded && RopeBeside(c) is { } step)
             {
                 at = step.Col;
                 c.Y = step.Y;
             }
-            else if (!c.Grounded && c.Vy > -0.5f && (c.Up || c.DownHeld || FallKills(c)) && RopeInReach(c) is { } grab)
+            else if (!c.Grounded && c.Vy > -0.5f && (c.Up || c.DownHeld || FallKills(c)) && InReach(c) is { } grab)
             {
                 at = grab.Col;
                 c.Y = grab.Y;
@@ -791,7 +791,9 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
                 var nx = e.X + e.Dir * 0.3f;
                 var ty = Row(e.Y + 1);
                 var ax = Col(e.Dir > 0 ? nx + 3.99f : nx);
-                if (nx < 0 || nx + 4 > Mine.Width || Solid(ax, ty) || !Solid(ax, ty + 1)) e.Dir = -e.Dir;
+                // They turn at a drop, and a tile short of a ladder coming up through their floor, so a caver
+                // climbing in isn't bitten as they arrive.
+                if (nx < 0 || nx + 4 > Mine.Width || Solid(ax, ty) || !Solid(ax, ty + 1) || room[ax + e.Dir, ty + 1] == 'H') e.Dir = -e.Dir;
                 else e.X = nx;
             }
             else
@@ -1299,16 +1301,27 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
 
     private bool RopeAt(int tx, int ty) => ty is >= 0 and < Mine.Rows && room[tx, ty] == '|';
 
-    /// <summary>A rope in the air by the caver's chest or hands, or whose top is just under their feet: where to
-    /// hang on it, the nearest column first; null if none.</summary>
-    private (int Col, float Y)? RopeInReach(Caver c)
+    /// <summary>Standing on a ladder (even partly): its column, the one under the caver's middle first; null if none.</summary>
+    private int? LadderUnder(Caver c)
+    {
+        var cx = (int)MathF.Floor((c.X + 1.5f) / T);
+        var (a, b) = FeetTiles(c);
+        var ty = Row(c.Y + H + 0.5f);
+        foreach (var tx in new[] { cx, a, b }.Distinct())
+            if (Climbable(tx, ty) && !BoxSolid(tx * T + 0.5f, c.Y, W, H)) return tx;
+        return null;
+    }
+
+    /// <summary>A rope or ladder in the air by the caver's chest or hands, or whose top is just under their feet:
+    /// where to hang on it, the nearest column first; null if none.</summary>
+    private (int Col, float Y)? InReach(Caver c)
     {
         var cx = (int)MathF.Floor((c.X + 1.5f) / T);
         var (a, b) = FeetTiles(c);
         foreach (var tx in new[] { cx, a, b }.Distinct())
         {
             if (tx < 0 || tx >= Mine.Cols || (c.RopeGrace > 0 && tx == c.RopeLeft)) continue;
-            if (Hang(tx, c.Y, Row(c.Y + 3), Row(c.Y + H + 3)) is { } y) return (tx, y);
+            if (Hang(tx, c.Y, Row(c.Y + 3), Row(c.Y + H + 3), ladders: true) is { } y) return (tx, y);
         }
         return null;
     }
@@ -1335,13 +1348,13 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         return null;
     }
 
-    /// <summary>The topmost rope tile in column tx between rows from and to: the caver's Y holding it (no higher
-    /// than now, hands on that tile), if the column is open there; otherwise null.</summary>
-    private float? Hang(int tx, float y, int from, int to)
+    /// <summary>The topmost rope tile (or ladder tile too) in column tx between rows from and to: the caver's Y
+    /// holding it (no higher than now, hands on that tile), if the column is open there; otherwise null.</summary>
+    private float? Hang(int tx, float y, int from, int to, bool ladders = false)
     {
         for (var ty = from; ty <= to; ty++)
         {
-            if (!RopeAt(tx, ty)) continue;
+            if (!RopeAt(tx, ty) && !(ladders && ty is >= 0 and < Mine.Rows && room[tx, ty] == 'H')) continue;
             var at = Math.Max(y, ty * T - 5);
             return BoxSolid(tx * T + 0.5f, at, W, H) ? null : at;
         }
