@@ -40,6 +40,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     public const int TicksPerSecond = 60;
     private const double TickMs = 1000.0 / TicksPerSecond;
     public const float WalkSpeed = 0.6f, BeltSpeed = 0.4f, Gravity = 0.16f, MaxFall = 2.6f;
+    private const int RopeGraceTicks = 15;
     public const float JumpSpeed = -2.0f, LeapSpeed = -1.8f, ClimbSpeed = 0.55f, DeadlyFall = 26;
     private const int DeathTicks = 100, HitStopTicks = 8, CrumbleTicks = 26, OilEvery = 50, BlazeTicks = 170, BlazeOil = 10;
     private const int FlareTicks = 420, OverTicks = 300, DigTicks = 24, MapTicks = 24, SafeTicks = 100, LiftTicks = 120, BrazierOil = 30;
@@ -377,26 +378,45 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     }
 
     /// <summary>Ladders and ropes. Returns true if the caver climbed (or hung on) this tick.</summary>
+    /// <remarks>Ropes are forgiving, for an on/off stick: up or down grabs one in the air, a fall that would kill
+    /// grabs one by itself, and down on a ledge steps onto a rope hanging beside it or just below it.</remarks>
     private bool Climb(Caver c)
     {
         var cx = (int)MathF.Floor((c.X + 1.5f) / T);
+        if (c.RopeGrace > 0) c.RopeGrace--;
         if (!c.Climbing)
         {
-            if (c.Up && Climbable(cx, Row(c.Y + 5)) && (c.Grounded || c.Vy > -0.5f || (hasBoots && c.Y + H > waterY))) c.Climbing = true;
-            else if (c.DownHeld && c.Grounded && Climbable(cx, Row(c.Y + H + 0.5f))) c.Climbing = true;
-            if (c.Climbing)
+            var at = -1;
+            if (c.Up && Climbable(cx, Row(c.Y + 5)) && (c.Grounded || c.Vy > -0.5f || (hasBoots && c.Y + H > waterY))) at = cx;
+            else if (c.DownHeld && c.Grounded && Climbable(cx, Row(c.Y + H + 0.5f))) at = cx;
+            else if (c.DownHeld && c.Grounded && RopeBeside(c) is { } step)
             {
+                at = step.Col;
+                c.Y = step.Y;
+            }
+            else if (!c.Grounded && c.Vy > -0.5f && (c.Up || c.DownHeld || FallKills(c)) && RopeInReach(c) is { } grab)
+            {
+                at = grab.Col;
+                c.Y = grab.Y;
+            }
+            if (at >= 0)
+            {
+                cx = at;
+                c.Climbing = true;
                 c.X = cx * T + 0.5f;
                 c.Vy = 0;
             }
         }
         if (!c.Climbing) return false;
-        var rope = room[cx, Math.Clamp(Row(c.Y + 3), 0, Mine.Rows - 1)] == '|';
+        if (c.Left || c.Right) c.Face = c.Left ? -1 : 1;
+        // Held by the hands (the tile the climb checks) or the chest: at a rope's top the chest is already above it.
+        var rope = RopeAt(cx, Row(c.Y + 5)) || RopeAt(cx, Row(c.Y + 3));
         if (c.JumpPressed && (c.Left || c.Right))
         {
             c.Climbing = false;
             c.Vy = LeapSpeed;
             c.FallTop = c.Y;
+            (c.RopeLeft, c.RopeGrace) = (cx, RopeGraceTicks);   // Don't catch the rope just jumped from.
             c.Face = c.Left ? -1 : 1;
             Sfx.Play(Sfx.Jump, 0.7f);
             return false;
@@ -1275,6 +1295,71 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
             default:
                 return false;
         }
+    }
+
+    private bool RopeAt(int tx, int ty) => ty is >= 0 and < Mine.Rows && room[tx, ty] == '|';
+
+    /// <summary>A rope in the air by the caver's chest or hands, or whose top is just under their feet: where to
+    /// hang on it, the nearest column first; null if none.</summary>
+    private (int Col, float Y)? RopeInReach(Caver c)
+    {
+        var cx = (int)MathF.Floor((c.X + 1.5f) / T);
+        var (a, b) = FeetTiles(c);
+        foreach (var tx in new[] { cx, a, b }.Distinct())
+        {
+            if (tx < 0 || tx >= Mine.Cols || (c.RopeGrace > 0 && tx == c.RopeLeft)) continue;
+            if (Hang(tx, c.Y, Row(c.Y + 3), Row(c.Y + H + 3)) is { } y) return (tx, y);
+        }
+        return null;
+    }
+
+    /// <summary>Standing on a ledge: a rope within a tile of the caver's side, hanging level with the floor or
+    /// starting just below it, that down can step onto. Where to hang on it, or null.</summary>
+    private (int Col, float Y)? RopeBeside(Caver c)
+    {
+        var cx = (int)MathF.Floor((c.X + 1.5f) / T);
+        var floor = Row(c.Y + H + 0.5f);
+        var toward = c.Left ? -1 : c.Right ? 1 : 0;
+        var cols = Enumerable.Range(cx - 2, 5).OrderBy(tx => toward != 0 && Math.Sign(tx - cx) == toward ? 0 : 1)
+                                               .ThenBy(tx => MathF.Abs(tx * T + 2 - (c.X + 1.5f)));
+        foreach (var tx in cols)
+        {
+            if (tx < 0 || tx >= Mine.Cols) continue;
+            var gap = tx < cx ? c.X - (tx + 1) * T : tx > cx ? tx * T - (c.X + W) : 0;
+            if (gap > T) continue;
+            var clear = true;
+            for (var k = Math.Min(tx, cx); k <= Math.Max(tx, cx); k++)
+                if (BoxSolid(k * T + 0.5f, c.Y, W, H)) clear = false;
+            if (clear && Hang(tx, c.Y, floor, floor + 1) is { } y) return (tx, y);
+        }
+        return null;
+    }
+
+    /// <summary>The topmost rope tile in column tx between rows from and to: the caver's Y holding it (no higher
+    /// than now, hands on that tile), if the column is open there; otherwise null.</summary>
+    private float? Hang(int tx, float y, int from, int to)
+    {
+        for (var ty = from; ty <= to; ty++)
+        {
+            if (!RopeAt(tx, ty)) continue;
+            var at = Math.Max(y, ty * T - 5);
+            return BoxSolid(tx * T + 0.5f, at, W, H) ? null : at;
+        }
+        return null;
+    }
+
+    /// <summary>Whether the caver, falling now, would hit the ground hard enough to die (water breaks a fall).</summary>
+    private bool FallKills(Caver c)
+    {
+        if (c.Vy <= 0) return false;
+        var (a, b) = FeetTiles(c);
+        for (var ty = Row(c.Y + H); ty < Mine.Rows; ty++)
+        {
+            if (ty * T >= waterY) return false;
+            for (var tx = a; tx <= b; tx++)
+                if (Solid(tx, ty) || LadderTop(tx, ty)) return ty * T - H - c.FallTop > DeadlyFall;
+        }
+        return waterY > Mine.Height;   // Out of the bottom of the room, onto who knows what.
     }
 
     private bool Climbable(int tx, int ty) => room[tx, ty] is 'H' or '|';
