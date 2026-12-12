@@ -55,6 +55,7 @@ using RicochetTanks;
 using RootBeerTapper;
 using Round42;
 using Kartwheel;
+using Breakaway;
 using Scaffold;
 using Snake;
 using Overspeed;
@@ -195,6 +196,7 @@ public static class Catalog
         // 2P's track list ends with the battle bowl, so four ways to play fit in three chips.
         Game("Kartwheel", Shelf.DriveAndFly, M("GP", () => new KartwheelGame(), play: PlayStyle.Solo), M("TIME", () => new KartwheelGame(KartwheelMode.TimeTrial), play: PlayStyle.Solo),
             M("2P", () => new KartwheelGame(KartwheelMode.Versus))),
+        Game("Breakaway", Shelf.DriveAndFly, M("1P", () => new BreakawayGame(), play: PlayStyle.Solo), M("2P", () => new BreakawayGame(BreakawayMode.Versus))),
         Game("Undercut", Shelf.DriveAndFly, M("1P", () => new UndercutGame()), M("2P", () => new UndercutGame(UndercutMode.Versus)), M("CO-OP", () => new UndercutGame(UndercutMode.Coop))),
         Game("Lifeline", Shelf.DriveAndFly, M("1P", () => new LifelineGame())),
         Game("Rally-X", Shelf.DriveAndFly, M("1P", () => new RallyXGame(), steps: 12.1)),

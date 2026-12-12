@@ -88,5 +88,6 @@ public static class GameDates
         ["Delvebound"] = DateTimeOffset.Parse("2026-12-11T17:10:00-06:00"),
         ["Hot Pass"] = DateTimeOffset.Parse("2026-12-11T22:00:00-06:00"),
         ["Last Orders"] = DateTimeOffset.Parse("2026-12-11T23:00:00-06:00"),
+        ["Breakaway"] = DateTimeOffset.Parse("2026-12-11T23:30:00-06:00"),
     };
 }
