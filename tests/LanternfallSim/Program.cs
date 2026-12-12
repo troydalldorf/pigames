@@ -127,15 +127,15 @@ void Check(bool ok, string what)
     Check(fresh.Depth == 3 && fresh.HasPick && fresh.HasBoots && !fresh.HasGrapple, "or straight to the seam, with the pick and the boots");
 }
 
-// A long fall kills: walk off the blue key's ledge in the Ember Shaft instead of taking the rope down.
+// A long fall kills: walk off the far (rope-less) end of the blue key's ledge in the Ember Shaft.
 {
     var run = new Route(LanternfallMode.Solo, null);
     run.Play(toBlueKeyOnly: true);
     var g = run.Game;
     var lives = g.Active.Lives;
     var bug = g.Room.Creatures.First(e => e.Kind == 'c');
-    run.Do(() => Route.Idle, () => bug.X < 14, 900, "wait for the beetle to be well away");
-    run.Do(() => g.Active.Grounded ? new(JoystickDirection.Right) : Route.Idle, () => g.Active.Down, 200, "walk off the ledge");
+    run.Do(() => Route.Idle, () => bug.X > 24, 900, "wait for the beetle to be well away");
+    run.Do(() => g.Active.Grounded ? new(JoystickDirection.Left) : Route.Idle, () => g.Active.Down, 200, "walk off the ledge");
     Check(g.Count("SPLAT") == 1 && g.Active.Lives == lives - 1, $"a nine-block fall kills ({g.Count("SPLAT")} splat)");
     run.Do(() => Route.Idle, () => !g.Active.Down, 300, "come back");
     Check(!g.Active.Down && g.Room.Key == "1:2,1" && g.Keys('b') == 1, "and Wick comes back at the room's door, still holding the key");
@@ -233,6 +233,56 @@ if (Environment.GetEnvironmentVariable("LANTERNFALL_TOUR") is { } tourDir)
         var px = new PixelDisplay();
         game.Draw(px);
         px.SavePng(Path.Combine(tourDir, $"d{def.Depth}-{def.Col}{def.Row}-{def.Name.Replace(' ', '_')}{(high ? "-HIGH" : "")}.png"));
+    }
+}
+
+// Ropes in the Rope Hall, the way a player with an on/off stick meets them: walking off a ledge beside a rope,
+// holding down beside the top of one, and jumping from the top of one back up onto the ledge.
+{
+    Route Hall(float x, float y)
+    {
+        var run = new Route(LanternfallMode.Solo, null) { Verbose = false };
+        run.Frame(Route.Idle);
+        var g = run.Game;
+        typeof(LanternfallGame).GetMethod("Enter", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .Invoke(g, new object[] { Mine.At(1, 1, 0)! });
+        g.Room.Creatures.Clear();
+        var c = g.Active;
+        (c.X, c.Y, c.FallTop, c.Vy, c.Climbing) = (x, y, y, 0, false);
+        for (var i = 0; i < 5; i++) run.Frame(Route.Idle);
+        return run;
+    }
+    const float OnLedge = 6, OnFloor = 46;
+    var D = JoystickDirection.Down;
+    var L = JoystickDirection.Left;
+    var R = JoystickDirection.Right;
+    var U = JoystickDirection.Up;
+
+    var walk = Hall(13, OnLedge);
+    var c1 = walk.Game.Active;
+    walk.Do(() => new(L), () => c1.Climbing || c1.Down || c1.Y > 40, 200, "walk off the ledge by the rope");
+    Check(c1.Climbing && !c1.Down, $"walking off a ledge beside a rope catches the rope instead of splatting (climbing {c1.Climbing}, down {c1.Down}, y {c1.Y:0.0})");
+
+    foreach (var (stick, x, how) in new[] { (D, 13f, "down"), (D, 14.5f, "down, a step back from the edge"), (D | L, 14f, "down and toward it") })
+    {
+        var run = Hall(x, OnLedge);
+        var c = run.Game.Active;
+        run.Do(() => new(stick), () => c.Climbing || c.Down, 30, "hold down by the rope");
+        var got = c.Climbing;
+        run.Do(() => new(stick), () => c.Grounded || c.Down, 300, "climb down the rope");
+        Check(got && !c.Down && c.Grounded && MathF.Abs(c.Y - OnFloor) < 0.1f && !run.Game.MapOpen && run.Game.Active.Lives == Caver.StartLives,
+            $"holding {how} beside a rope's top takes Wick onto it and down to the floor (on rope {got}, y {c.Y:0.0}, down {c.Down})");
+    }
+
+    foreach (var (tap, how) in new[] { (R, "right and Green"), (U | R, "up-right and Green") })
+    {
+        var run = Hall(8.5f, OnFloor);
+        var c = run.Game.Active;
+        run.Do(() => new(U), () => c.Climbing, 30, "grab the rope");
+        run.Do(() => new(U), () => c.Y <= 11.01f, 200, "climb to the top");   // The rope's top tile is row 4.
+        var first = true;
+        run.Do(() => { var i = first ? new Input(tap, Buttons.Green) : new Input(R); first = false; return i; }, () => c.Grounded || c.Down, 120, "jump and land");
+        Check(!c.Down && c.Grounded && MathF.Abs(c.Y - OnLedge) < 0.1f, $"from the top of a rope, {how} lands on the ledge beside it (y {c.Y:0.0}, x {c.X:0.0}, down {c.Down})");
     }
 }
 
@@ -411,8 +461,7 @@ class Route
         if (!Do(Tap(L, Buttons.Green), () => c().Grounded, 100, "jump to the ledge")) return false;
         if (!Do(() => new(L), () => g.Keys('b') == 1, 200, "take the blue key")) return false;
         if (toBlueKeyOnly) return true;
-        if (!Do(() => new(R), () => c().X > 34, 200, "walk back to the rope")) return false;
-        if (!Do(() => new(R | U), () => c().Climbing, 60, "grab the rope")) return false;
+        if (!Do(() => new(R), () => c().Climbing, 200, "walk back off the ledge onto the rope")) return false;
         if (!Do(() => new(D), () => c().Y > 30, 400, "climb down a way")) return false;
         var beetle = g.Room.Creatures.First(e => e.Kind == 'c');
         if (!Do(() => Idle, () => beetle.Dir < 0 && beetle.X < 18, 900, "wait for the beetle")) return false;
