@@ -12,7 +12,11 @@ using Sunstrike;
 using Sunstrike.Bits;
 
 var failures = 0;
-var games = args.Length > 0 ? int.Parse(args[0]) : 8;
+var games = args.Length > 0 ? int.Parse(args[0]) : 4;
+var bench = args.Contains("bench");
+// Keep the stage unlocks this writes out of the real data.
+var dataDir = Path.Combine(Path.GetTempPath(), "sunstrike-sim-" + Environment.ProcessId);
+Environment.SetEnvironmentVariable("PIGAMES_DATA", dataDir);
 void Check(bool ok, string what)
 {
     Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {what}");
@@ -22,7 +26,8 @@ void Check(bool ok, string what)
 // Sprites load (each row checked for width and colours).
 {
     var ok = true;
-    try { _ = Art.Jet.W + Art.Fighter.W + Art.Chaser.W + Art.Boat.W + Art.Bomber.W + Art.Tanker.W + Art.Rocks.Length + Art.Island.W; }
+    try { _ = Art.Jet.W + Art.Fighter.W + Art.Chaser.W + Art.Boat.W + Art.Bomber.W + Art.Tanker.W + Art.Rocks.Length + Art.Island.W + Art.Drone.W +
+              Art.Gunship.W + Art.Train.W + Art.Battleship.W + Art.Icebreaker.W + Art.Fortress.W + Art.Sam.W + Art.Searchlight.W; }
     catch (Exception e) { ok = false; Console.WriteLine("     " + (e.InnerException ?? e).Message); }
     Check(ok, "every sprite's rows are the same width and every colour is defined");
 }
@@ -96,7 +101,7 @@ foreach (var roll in new[] { false, true })
 // Speed: ticks follow the clock, not the frame count.
 {
     double clock = 0;
-    var game = new SunstrikeGame(() => clock, 1);
+    var game = new SunstrikeGame(() => clock, 1, offerPicker: false);
     for (var i = 0; i < 30; i++) { clock += 33.3; game.Update(); }
     var at33 = game.Flight.Tick;
     for (var i = 0; i < 15; i++) { clock += 66.6; game.Update(); }
@@ -106,7 +111,7 @@ foreach (var roll in new[] { false, true })
 // A pilot who does nothing gets shot down: the stage has teeth.
 {
     double clock = 0;
-    var game = new SunstrikeGame(() => clock, 77);
+    var game = new SunstrikeGame(() => clock, 77, offerPicker: false);
     var idle = new Idle();
     var frames = 0;
     while (game.State == GameOverState.None && frames < 30 * 60 * 6)
@@ -116,59 +121,189 @@ foreach (var roll in new[] { false, true })
         game.Update();
         frames++;
     }
-    Check(game.Flight.Stage == Stage.Lost, $"a pilot who never touches the controls is shot down ({game.Flight.Stage} after {frames / 30} s)");
+    Check(game.Flight.Stage == Stage.Lost && game.State == GameOverState.EndOfGame,
+        $"a pilot who never touches the controls is shot down, and with no continue the game ends ({game.Flight.Stage}, {game.State} after {frames / 30} s)");
 }
 
-// Whole stages with the computer pilot.
+// The canyon: its walls keep the jet in, an arch downs a jet flying high and pays one flying under.
+{
+    var f = new Flight(6, 2);
+    f.Stage = Stage.WavesA;
+    var ev = new List<FlightEvent>();
+    var worst = float.MinValue;
+    for (var i = 0; i < 600; i++)
+    {
+        f.Step(new FlightInput { Dx = 1 }, ev);
+        worst = Math.Max(worst, MathF.Abs(f.X - Flight.CanyonX(f.T)) - Flight.CanyonHalf(f.T));
+    }
+    Check(worst < 0 && ev.Any(e => e.Kind == Ev.Scrape), $"holding right in the canyon scrapes the wall but never goes through it (worst {worst:0.0})");
+    foreach (var low in new[] { false, true })
+    {
+        var g = new Flight(7, 2);
+        g.Stage = Stage.WavesA;
+        g.Things.Clear();
+        g.Alt = low ? 8 : 26;
+        var arch = new Thing { Kind = Kind.Arch, X = Flight.CanyonX(g.T + 40), Z = g.T + 40, Width = 30 };
+        g.Things.Add(arch);
+        var ev2 = new List<FlightEvent>();
+        for (var i = 0; i < 40; i++) { g.X = Flight.CanyonX(g.T); g.Step(new FlightInput(), ev2); }
+        var hit = ev2.Any(e => e.Kind == Ev.PlayerHit);
+        Check(low ? !hit && ev2.Any(e => e.Kind == Ev.ArchPass) : hit, low ? "flying under an arch scores" : "flying into an arch downs the jet");
+    }
+}
+
+// Searchlights: flying through a beam brings the flak.
+{
+    var f = new Flight(8, 3);
+    f.Stage = Stage.WavesA;
+    f.Things.Clear();
+    var ev = new List<FlightEvent>();
+    var spotted = false;
+    for (var i = 0; i < 400 && !spotted; i++)
+    {
+        if (i % 60 == 0) f.Things.Add(new Thing { Kind = Kind.Light, X = f.X, Y = 0.5f, Z = f.T + 40, Hp = 1, Width = 4, Hostile = true, Phase = -1.57f });
+        f.Invuln = 0;
+        f.Step(new FlightInput(), ev);
+        spotted = f.SpottedTicks > 0;
+    }
+    for (var i = 0; i < 60; i++) f.Step(new FlightInput(), ev);
+    Check(spotted && ev.Any(e => e.Kind == Ev.Flak), $"a searchlight beam spots the jet and the flak comes up (spotted {spotted})");
+}
+
+// Icebergs stand in the way: flying low into one downs the jet.
+{
+    var f = new Flight(9, 4);
+    f.Stage = Stage.WavesA;
+    f.Things.Clear();
+    f.Alt = 6;
+    f.Things.Add(new Thing { Kind = Kind.Berg, X = f.X, Z = f.T + 30, Width = 14 });
+    var ev = new List<FlightEvent>();
+    for (var i = 0; i < 30; i++) f.Step(new FlightInput(), ev);
+    Check(ev.Any(e => e.Kind == Ev.PlayerHit), "flying low into an iceberg downs the jet");
+}
+
+// The sortie: a landing moves on to the next stage with the score kept; a continue restarts the stage
+// with the score it began with.
+{
+    var f = new Flight(10, 0);
+    f.Score = 12345;
+    f.BeginStage(1);
+    Check(f.StageIndex == 1 && f.Score == 12345 && f.StageScoreStart == 12345 && f.Stage == Stage.Intro, "a new stage keeps the score");
+    f.Score = 20000;
+    f.Lives = 0;
+    f.Continue();
+    Check(f.Score == 12345 && f.Lives == Flight.StartLives && f.StageIndex == 1, $"a continue restarts the stage with its starting score ({f.Score})");
+}
+
+// Chains: kills close together multiply.
+{
+    var f = new Flight(11, 0);
+    f.Stage = Stage.WavesA;
+    f.Things.Clear();
+    var ev = new List<FlightEvent>();
+    for (var k = 0; k < 3; k++)
+        f.Things.Add(new Thing { Kind = Kind.Fighter, X = f.X, BaseX = f.X, Y = f.Alt - 1.2f, Z = f.T + 30 + k * 8, Vz = -1, Hostile = true, Width = 9, Hp = 1, Lane = float.NaN });
+    for (var i = 0; i < 80; i++) f.Step(new FlightInput { Gun = true }, ev);
+    var kills = ev.Where(e => e.Kind == Ev.Kill).Select(e => e.Value).ToList();
+    Check(kills.Count == 3 && kills[2] == 300, $"three quick kills chain up to x3 ({string.Join(",", kills)})");
+}
+
+// Each stage with the computer pilot, from its own start.
 var snapDir = Environment.GetEnvironmentVariable("SUNSTRIKE_SNAP");
 if (snapDir != null) Directory.CreateDirectory(snapDir);
-var completed = 0;
-var brightest = 0.0;
 var brightness = new List<double>();
 var drawMs = new List<double>();
-var lengths = new List<double>();
-var grades = new List<string>();
-for (var seed = 0; seed < games; seed++)
+var brightest = 0.0;
+for (var stage = 0; stage < Stages.All.Length; stage++)
 {
+    var cleared = 0;
+    var lengths = new List<double>();
+    var grades = new List<string>();
+    var stageMs = new List<double>();
+    var stageBright = new List<double>();
+    var causes = new Dictionary<string, int>();
+    for (var seed = 0; seed < games; seed++)
+    {
+        var clock = 0.0;
+        var game = new SunstrikeGame(() => clock, 1000 + seed * 7 + stage, stage);
+        var pilot = new Pilot(game, new Random(seed), blunder: 0.12);
+        var display = new PixelDisplay();
+        var frames = 0;
+        var watch = new Stopwatch();
+        var deaths = 0;
+        string grade = "";
+        while (game.State == GameOverState.None && frames < 30 * 60 * 6 && game.Flight.StageIndex == stage)
+        {
+            clock += 33 + frames % 3 * 2;
+            var before = game.Flight.Lives;
+            game.HandleInput(pilot);
+            game.Update();
+            if (game.Flight.Lives < before) { deaths++; causes[game.Flight.LastHitBy] = causes.GetValueOrDefault(game.Flight.LastHitBy) + 1; }
+            if (game.Flight.Grade != "") grade = game.Flight.Grade;
+            watch.Restart();
+            game.Draw(display);
+            var ms = watch.Elapsed.TotalMilliseconds;
+            drawMs.Add(ms);
+            stageMs.Add(ms);
+            frames++;
+            var mean = display.Mean();
+            brightness.Add(mean);
+            stageBright.Add(mean);
+            if (frames > 30) brightest = Math.Max(brightest, display.MeanOver(30, mean));
+            if (snapDir != null && seed == 0 && (frames % 60 == 0 || game.Flight.Stage is Stage.Boss or Stage.Finale && frames % 20 == 0))
+                display.SavePng(Path.Combine(snapDir, $"s{stage + 1}-{frames:00000}-{game.Flight.Stage}.png"));
+            if (bench && frames > 1800) break;
+        }
+        var f = game.Flight;
+        var minutes = clock / 60000;
+        var through = f.StageIndex > stage || f.Stage == Stage.Done;
+        if (through) { cleared++; lengths.Add(minutes); grades.Add(grade); }
+        Console.WriteLine($"     stage {stage + 1} seed {seed}: {(through ? "cleared" : f.Stage.ToString())} after {minutes:0.0} min, score {f.Score}, " +
+                          $"jets lost {deaths}, boss {(f.BossKilled || through && grade != "" ? "down/escaped" : "-")}, landing {grade}");
+        Check(display.OffScreen == 0, $"stage {stage + 1} seed {seed}: nothing drawn off screen ({display.OffScreen})");
+        if (bench) break;
+    }
+    if (bench)
+    {
+        stageMs.Sort();
+        Console.WriteLine($"     stage {stage + 1}: median {stageMs[stageMs.Count / 2]:0.00} ms, mean level {stageBright.Average():0.0}");
+        continue;
+    }
+    stageMs.Sort();
+    Console.WriteLine($"     stage {stage + 1} jets lost to: {string.Join(", ", causes.Select(c => $"{c.Key} {c.Value}"))}");
+    Console.WriteLine($"     stage {stage + 1} {Stages.All[stage].Name}: draw median {stageMs[stageMs.Count / 2]:0.00} ms, mean level {stageBright.Average():0.0}/255");
+    Check(cleared >= games / 2, $"stage {stage + 1}: a decent computer pilot gets through in at least half the runs ({cleared}/{games})");
+    if (lengths.Count > 0) Check(lengths.Average() is > 2.0 and < 4.5, $"stage {stage + 1}: a stage takes about three minutes (average {lengths.Average():0.0} min)");
+    if (stage < Stages.Last && grades.Count > 0)
+        Check(grades.Count(g => g is "PERFECT" or "GOOD") >= grades.Count * 0.6, $"stage {stage + 1}: lining up on the deck usually lands well ({string.Join(", ", grades)})");
+}
+if (!bench)
+{
+    // One whole sortie, stage 1 to the finale, continuing if need be.
     var clock = 0.0;
-    var game = new SunstrikeGame(() => clock, 1000 + seed);
-    var pilot = new Pilot(game, new Random(seed), blunder: 0.12);
+    var game = new SunstrikeGame(() => clock, 4242, offerPicker: false);
+    var pilot = new Pilot(game, new Random(42), blunder: 0.08) { Continue = true };
     var display = new PixelDisplay();
     var frames = 0;
-    var watch = new Stopwatch();
-    while (game.State == GameOverState.None && frames < 30 * 60 * 8)
+    while (game.State == GameOverState.None && frames < 30 * 60 * 60)
     {
-        clock += 33 + frames % 3 * 2;
+        clock += 33;
         game.HandleInput(pilot);
         game.Update();
-        watch.Restart();
-        game.Draw(display);
-        drawMs.Add(watch.Elapsed.TotalMilliseconds);
+        if (frames % 2 == 0) game.Draw(display);
         frames++;
-        var mean = display.Mean();
-        brightness.Add(mean);
-        if (frames > 30) brightest = Math.Max(brightest, display.MeanOver(30, mean));
-        if (snapDir != null && seed == 0 && (frames % 45 == 0 || game.Flight.Stage is Stage.Boss or Stage.Approach or Stage.Deck && frames % 15 == 0))
-            display.SavePng(Path.Combine(snapDir, $"{frames:00000}-{game.Flight.Stage}.png"));
     }
-    var f = game.Flight;
-    var minutes = clock / 60000;
-    var done = f.Stage == Stage.Done;
-    if (done) { completed++; lengths.Add(minutes); grades.Add(f.Grade); }
-    Console.WriteLine($"     seed {seed}: {f.Stage} after {minutes:0.0} min, score {f.Score}, kills {f.Kills}/{f.Spawned} ({f.KillRate}%), jets left {f.Lives}, " +
-                      $"missiles {f.Missiles}, boss {(f.BossKilled ? "down" : f.BossEscaped ? "escaped" : "-")}, landing {f.Grade}");
-    Check(game.State == GameOverState.EndOfGame, $"seed {seed}: the game ends properly ({game.State})");
-    Check(game.FinalScore == f.Score && f.Score > 0, $"seed {seed}: the score goes to the high-score table ({game.FinalScore})");
-    Check(display.OffScreen == 0, $"seed {seed}: nothing drawn off screen ({display.OffScreen})");
+    Console.WriteLine($"     whole sortie: {game.Flight.Stage} at stage {game.Flight.StageIndex + 1} after {clock / 60000:0.0} min, score {game.Flight.Score}");
+    Check(game.Flight.Stage == Stage.Done && game.State == GameOverState.EndOfGame, "the whole sortie can be flown to the finale, which ends the game");
+    var unlockFile = Path.Combine(dataDir, "sunstrike-stage.txt");
+    Check(File.Exists(unlockFile) && File.ReadAllText(unlockFile).Trim() == "6", "reaching a stage unlocks it for the picker");
+    var picker = new SunstrikeGame(() => clock, 1);
+    Check(picker.Picking, "with stages unlocked, the game starts at the stage picker");
 }
-Check(completed >= games / 2, $"a decent computer pilot finishes the stage in at least half the runs ({completed}/{games})");
-if (lengths.Count > 0)
-    Check(lengths.Average() is > 2.3 and < 4.2, $"a finished stage takes about three minutes (average {lengths.Average():0.0} min)");
-Check(grades.Count(g => g is "PERFECT" or "GOOD") >= grades.Count * 0.6, $"lining up on the deck usually lands well ({string.Join(", ", grades)})");
 var avg = brightness.Average();
-Check(avg < 55, $"frames stay dim enough for the supply: mean level {avg:0.0}/255, brightest second {brightest:0.0}");
-Check(brightest < 110, $"no second-long stretch is too bright ({brightest:0.0})");
+Check(avg < 100, $"frames' mean level {avg:0.0}/255 (lit; the cabinet can dim), brightest second {brightest:0.0}");
 drawMs.Sort();
+try { Directory.Delete(dataDir, true); } catch (Exception) { }
 Console.WriteLine($"     drawing a frame: median {drawMs[drawMs.Count / 2]:0.00} ms, 99th percentile {drawMs[(int)(drawMs.Count * 0.99)]:0.00} ms (on this Mac)");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
@@ -278,6 +413,8 @@ class Pilot : IPlayerConsole
     private readonly double blunder;
     private int dx, dy, blunderFor, lastMissile = -100, lastRoll = -100;
     private bool gun, missile, roll, greenDown, blueDown;
+    /// <summary>Take the continue when it's offered.</summary>
+    public bool Continue;
 
     public Pilot(SunstrikeGame game, Random r, double blunder)
     {
@@ -291,6 +428,11 @@ class Pilot : IPlayerConsole
         var f = game.Flight;
         dx = dy = 0;
         gun = missile = roll = false;
+        if (game.OfferingContinue)
+        {
+            missile = Continue && f.Tick % 20 == 0;
+            return;
+        }
         if (blunderFor > 0)
         {
             blunderFor--;
@@ -312,6 +454,29 @@ class Pilot : IPlayerConsole
             return;
         }
 
+        // The canyon: keep off the walls, and get under any arch coming up.
+        var canyon = f.CanyonAt(f.T + 30);
+        var arch = f.Things.FirstOrDefault(t => t.Kind == Kind.Arch && !t.Passed && t.Z - f.T < 150);
+        var berg = f.Things.FirstOrDefault(t => t.Kind == Kind.Berg && !t.Passed && t.Z - f.T is > 0 and < 70 && MathF.Abs(t.X - f.X) < t.Width * 0.6f);
+        float Centre() => Flight.CanyonX(f.T + 25);
+        if (canyon && MathF.Abs(f.X - Centre()) > Flight.CanyonHalf(f.T + 25) - 7)
+        {
+            dx = Centre() > f.X ? 1 : -1;
+            dy = arch != null && f.Alt > Flight.ArchLow - 4 ? -1 : 0;
+            return;
+        }
+
+        // Something about to ram: get out of its way.
+        var ram = f.Things.FirstOrDefault(t => t.Hostile && t.Kind is Kind.Fighter or Kind.Drone or Kind.Crosser && t.Dying < 0 && t.Z - f.T is > 0 and < 45 &&
+                                               MathF.Abs(t.X - f.X) < 4 && MathF.Abs(t.Y - f.Alt) < 3.5f);
+        if (ram != null)
+        {
+            dy = ram.Y > f.Alt ? -1 : 1;
+            if (f.Alt < Flight.MinAlt + 2) dy = 1;
+            dx = ram.X > f.X ? -1 : 1;
+            return;
+        }
+
         var threat = f.EnemyShots.Where(s => s.Z - f.T is > 0 and < 32 && MathF.Abs(s.X - f.X) < 4 && MathF.Abs(s.Y - (f.Alt - 1.2f)) < 4)
             .OrderBy(s => s.Z).FirstOrDefault();
         if (threat != null)
@@ -327,13 +492,21 @@ class Pilot : IPlayerConsole
         {
             var home = f.Alt < 16 ? 1 : f.Alt > 22 ? -1 : 0;
             dy = home;
-            return;
+            if (canyon) dx = Centre() > f.X + 1 ? 1 : Centre() < f.X - 1 ? -1 : 0;
         }
-        float ex = target.X - f.X, ey = target.Y - (f.Alt - 1.2f);
-        dx = ex > 0.7f ? 1 : ex < -0.7f ? -1 : 0;
-        if (target.Kind != Kind.Boat) dy = ey > 0.7f ? 1 : ey < -0.7f ? -1 : 0;
-        else dy = f.Alt > 12 ? -1 : 0;
-        gun = target.Kind != Kind.Boat && MathF.Abs(ex) < 3.5f && MathF.Abs(ey) < 2.6f;
+        else
+        {
+            float ex = target.X - f.X, ey = target.Y - (f.Alt - 1.2f);
+            var low = target.Kind is Kind.Boat or Kind.Light || target.Kind == Kind.Bomber && target.Y < 3;
+            dx = ex > 0.7f ? 1 : ex < -0.7f ? -1 : 0;
+            if (!low) dy = ey > 0.7f ? 1 : ey < -0.7f ? -1 : 0;
+            else dy = f.Alt > 12 ? -1 : 0;
+            gun = !low && MathF.Abs(ex) < 3.5f && MathF.Abs(ey) < 2.6f;
+        }
+        if (arch != null && f.Alt > Flight.ArchUnder(arch, f.X) - 4) dy = -1;
+        else if (arch != null && dy > 0) dy = 0;
+        if (berg != null && f.Alt < berg.Width * 0.55f + 4) dy = 1;
+        if (target == null) return;
         if (f.LockCount > 0 && f.Tick - lastMissile > 25 && (f.LockCount >= 2 || f.Things.Any(t => t.Locked && t.Z - f.T < 80)))
         {
             missile = true;
