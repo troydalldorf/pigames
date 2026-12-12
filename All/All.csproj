@@ -33,6 +33,7 @@
       <ProjectReference Include="..\GeometryWars\GeometryWars.csproj" />
       <ProjectReference Include="..\Jaywalker\Jaywalker.csproj" />
       <ProjectReference Include="..\Lanternfall\Lanternfall.csproj" />
+      <ProjectReference Include="..\LastOrders\LastOrders.csproj" />
       <ProjectReference Include="..\Runback\Runback.csproj" />
       <ProjectReference Include="..\Morris\Morris.csproj" />
       <ProjectReference Include="..\Skyspring\Skyspring.csproj" />

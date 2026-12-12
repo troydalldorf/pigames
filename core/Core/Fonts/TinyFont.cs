@@ -5,7 +5,7 @@ namespace Core.Fonts;
 
 /// <summary>
 /// A 3×5 pixel font drawn with <see cref="IDisplay.SetPixel"/>, so it works through any display
-/// wrapper (screen shake, for example). Upper-case letters, digits and a few symbols; anything
+/// wrapper (screen shake, for example). Upper-case letters, digits and a few symbols (apostrophe and comma included); anything
 /// else draws as a space. Characters are 3 pixels wide with a 1-pixel gap.
 /// </summary>
 public static class TinyFont
@@ -29,6 +29,7 @@ public static class TinyFont
         [':'] = "000010000010000", ['?'] = "111001010000010", ['/'] = "001001010100100", ['^'] = "010101000000000",
         ['<'] = "001010100010001", ['>'] = "100010001010100", [' '] = "000000000000000",
         ['&'] = "010101010101011", ['$'] = "011110010011110", ['%'] = "101001010100101",
+        ['\''] = "010010000000000", [','] = "000000000010100",
     };
 
     /// <summary>Width in pixels of <paramref name="text"/> at the given scale.</summary>
