@@ -9,9 +9,12 @@ public sealed class Sprite
     public readonly Color?[] Pixels;
     /// <summary>Characters whose colour the caller picks each frame (flames, blinking lights).</summary>
     public readonly char[] Codes;
+    /// <summary>Characters that give off light (lamps, flames, lit windows): drawn bright enough to bloom, not shaded.</summary>
+    public readonly string Glow;
 
-    public Sprite(string[] rows, Dictionary<char, Color> palette)
+    public Sprite(string[] rows, Dictionary<char, Color> palette, string glow = "fFB")
     {
+        Glow = glow;
         H = rows.Length;
         W = rows[0].Length;
         Pixels = new Color?[W * H];
@@ -65,7 +68,7 @@ public static class Art
     }, new()
     {
         ['r'] = Rgb(50, 205, 235), ['L'] = Rgb(190, 250, 255), ['d'] = Rgb(20, 110, 150), ['y'] = Rgb(255, 230, 120), ['k'] = Rgb(8, 30, 44),
-    });
+    }, "y");
 
     /// <summary>An enemy fighter seen from behind, afterburners lit, as it overtakes.</summary>
     public static readonly Sprite Chaser = new(new[]
@@ -168,5 +171,129 @@ public static class Art
     }, new()
     {
         ['B'] = Rgb(255, 60, 60), ['k'] = Rgb(150, 150, 162), ['s'] = Rgb(86, 88, 100), ['w'] = Rgb(255, 200, 100),
+    }, "Bw");
+
+    // ---------- The new stages ----------
+
+    /// <summary>A small fast drone, head-on: launched in strings, weaving.</summary>
+    public static readonly Sprite Drone = new(new[]
+    {
+        "....y....",
+        "rrrrLrrrr",
+        ".dd...dd.",
+    }, new()
+    {
+        ['r'] = Rgb(50, 205, 235), ['L'] = Rgb(190, 250, 255), ['d'] = Rgb(20, 110, 150), ['y'] = Rgb(255, 230, 120),
+    }, "y");
+
+    /// <summary>Stormwall's boss: a heavy gunship from behind, gun pods under the wings.</summary>
+    public static readonly Sprite Gunship = new(new[]
+    {
+        "..........t..........",
+        ".........ttt.........",
+        "...bbbbbbbbbbbbbbb...",
+        "bbbbbbbbbbbbbbbbbbbbb",
+        ".dddddBdddddddBddddd.",
+        "..gg.ff.......ff.gg..",
+    }, new()
+    {
+        ['t'] = Rgb(60, 66, 80), ['b'] = Rgb(84, 92, 108), ['d'] = Rgb(50, 56, 68), ['B'] = Rgb(255, 60, 50), ['g'] = Rgb(30, 30, 36),
+        ['f'] = Rgb(255, 150, 40),
     });
+
+    /// <summary>Red Canyon's boss: an armoured train on the canyon floor, its rear turret toward you.</summary>
+    public static readonly Sprite Train = new(new[]
+    {
+        "......kkk......",
+        "....kktttkk....",
+        ".sssssssssssss.",
+        "hhhhhhBhBhhhhhh",
+        "hhhhhhhhhhhhhhh",
+        "w.w.w.w.w.w.w.w",
+    }, new()
+    {
+        ['k'] = Rgb(40, 40, 44), ['t'] = Rgb(110, 100, 80), ['s'] = Rgb(150, 130, 96), ['h'] = Rgb(90, 74, 56), ['B'] = Rgb(255, 70, 50),
+        ['w'] = Rgb(30, 30, 30),
+    });
+
+    /// <summary>Night Harbour's boss: a battleship from astern, turrets either side, its wake behind.</summary>
+    public static readonly Sprite Battleship = new(new[]
+    {
+        "...........kkk...........",
+        "..........sssss..........",
+        "....t.....sswss.....t....",
+        "...ttt..sssssssss..ttt...",
+        "hhhhhhhhhhhhhhhhhhhhhhhhh",
+        ".hhhhhhhhhhBhBhhhhhhhhhh.",
+        "...WWWWWWWWWWWWWWWWWWW...",
+    }, new()
+    {
+        ['k'] = Rgb(180, 180, 190), ['s'] = Rgb(130, 134, 146), ['w'] = Rgb(255, 200, 100), ['t'] = Rgb(70, 74, 84), ['h'] = Rgb(58, 60, 72),
+        ['B'] = Rgb(255, 60, 50), ['W'] = Rgb(200, 210, 230),
+    }, "Bw");
+
+    /// <summary>Aurora Reach's boss: a red icebreaker with glowing drone pads either side.</summary>
+    public static readonly Sprite Icebreaker = new(new[]
+    {
+        "..........k..........",
+        ".........sss.........",
+        "........swsws........",
+        "....d..sssssss..d....",
+        "rrrrrrrrrrrrrrrrrrrrr",
+        ".rrrrrrrrBrBrrrrrrrr.",
+        "...WWWWWWWWWWWWWWW...",
+    }, new()
+    {
+        ['k'] = Rgb(200, 200, 210), ['s'] = Rgb(210, 214, 222), ['w'] = Rgb(255, 210, 120), ['d'] = Rgb(120, 255, 200), ['r'] = Rgb(150, 40, 36),
+        ['B'] = Rgb(255, 80, 60), ['W'] = Rgb(200, 215, 235),
+    }, "Bwd");
+
+    /// <summary>Thin Air's boss: a flying fortress, six engines and a glowing bomb bay.</summary>
+    public static readonly Sprite Fortress = new(new[]
+    {
+        "................t................",
+        "...............ttt...............",
+        "......bbb.....bbbbb.....bbb......",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        ".ddddBdddddddddLLLdddddddddBdddd.",
+        "...ee..ee..ee.......ee..ee..ee...",
+        "...ff..ff..ff.......ff..ff..ff...",
+    }, new()
+    {
+        ['t'] = Rgb(90, 96, 110), ['b'] = Rgb(110, 116, 132), ['d'] = Rgb(64, 68, 80), ['B'] = Rgb(255, 60, 50), ['L'] = Rgb(255, 220, 150),
+        ['e'] = Rgb(30, 30, 36), ['f'] = Rgb(255, 150, 40),
+    }, "fFBL");
+
+    /// <summary>A missile launcher on a canyon ledge.</summary>
+    public static readonly Sprite Sam = new(new[]
+    {
+        "..k.k..",
+        ".sssss.",
+        "sssBsss",
+        "hhhhhhh",
+    }, new()
+    {
+        ['k'] = Rgb(220, 220, 220), ['s'] = Rgb(120, 116, 96), ['B'] = Rgb(255, 60, 50), ['h'] = Rgb(80, 64, 50),
+    });
+
+    /// <summary>A searchlight's housing; the beam is drawn as light.</summary>
+    public static readonly Sprite Searchlight = new(new[]
+    {
+        ".LLL.",
+        "sssss",
+    }, new()
+    {
+        ['L'] = Rgb(255, 250, 220), ['s'] = Rgb(60, 60, 70),
+    }, "L");
+
+    /// <summary>The sprite for a boss.</summary>
+    public static Sprite Boss(BossType type) => type switch
+    {
+        BossType.Gunship => Gunship,
+        BossType.Train => Train,
+        BossType.Battleship => Battleship,
+        BossType.Icebreaker => Icebreaker,
+        BossType.Fortress => Fortress,
+        _ => Bomber,
+    };
 }
