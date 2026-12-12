@@ -22,6 +22,8 @@ public class Caver
     public int Safe;
     /// <summary>Ticks spent with their head under water, without the cork boots.</summary>
     public int Breath;
+    /// <summary>The rope column just leapt from, and ticks left before it can catch the caver again.</summary>
+    public int RopeLeft = -1, RopeGrace;
 
     public int Lives = StartLives, Score, Oil = FullOil, Flares = StartFlares, Blaze;
 
