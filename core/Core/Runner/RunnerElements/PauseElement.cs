@@ -127,6 +127,11 @@ public class PauseElement : IDuoPlayableGameElement, IOwnButtonLights
         }
         if (buttons.IsGreenPushed() || buttons.IsYellowPushed())
             StartCountdown();
+        else if (buttons.IsBluePushed() && game is IPauseHint hint)
+        {
+            hint.TakeHint();
+            StartCountdown();
+        }
         else
             redDown[player] = buttons.IsRedPushed();
     }
@@ -222,7 +227,7 @@ public class PauseElement : IDuoPlayableGameElement, IOwnButtonLights
                 else
                 {
                     var play = PlayTurn;
-                    want = (!play, play, false, play);
+                    want = (!play, play, play && game is IPauseHint, play);
                 }
                 break;
         }
@@ -370,6 +375,8 @@ public class PauseElement : IDuoPlayableGameElement, IOwnButtonLights
             var fade = (float)Math.Min(1, (hintUntilMs - nowMs) / 300);
             TinyFont.DrawCentered(display, 32, HintY, ColorFx.Dim(Color.FromArgb(230, 170, 170), fade), "HOLD RED TO QUIT");
         }
+        else if (game is IPauseHint hint && Since >= ChoicesMs)
+            TinyFont.DrawCentered(display, 32, HintY, Color.FromArgb(90, 140, 255), hint.HintLabel);
     }
 
     private void DrawChoices(IDisplay display)

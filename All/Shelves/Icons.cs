@@ -1012,6 +1012,37 @@ public static class Icons
             g.R(12, 12, 5, 5, lit ? "#ff2a1e" : "#6e160e"); g.R(13, 13, 3, 3, "#14141a");
             g.S(14, 12, "#d7d7e1"); g.S(12, 14, "#d7d7e1"); g.S(16, 14, "#d7d7e1"); g.S(14, 16, "#d7d7e1");
         },
+        ["Last Orders"] = (g, t) =>
+        {
+            // The Greasy Moon: Pim the cook holds out a glowing Nova burger to a wobbling, blinking Glorb under the EAT neon.
+            g.R(0, 0, 24, 24, "#1a0812");
+            g.R(0, 17, 24, 7, "#1c1620");
+            for (var x = 0; x < 24; x += 4) g.R(x + (x / 4 % 2) * 2, 17 + (x / 4 % 2), 2, 1, "#2c2630");
+            var neon = F(t * 3) % 7 != 0;
+            g.L(14, 1, 22, 1, neon ? "#ff4d63" : "#4a1020"); g.L(14, 5, 22, 5, neon ? "#ff4d63" : "#4a1020");
+            g.S(15, 3, "#ff4d63"); g.S(18, 3, neon ? "#ff4d63" : "#4a1020"); g.S(21, 3, "#ff4d63");
+            // Pim: chef's hat, face, red shirt.
+            var bob = F(t * 4) % 2;
+            g.R(3, 8 - bob, 4, 1, "#ffffff"); g.R(2, 9 - bob, 6, 2, "#ffffff");
+            g.R(3, 11 - bob, 4, 2, "#f2b48a"); g.S(5, 11 - bob, "#2a1a10");
+            g.R(2, 13 - bob, 6, 3, "#e8283c"); g.R(3, 14 - bob, 4, 2, "#f4ecdc");
+            g.S(3, 16, "#3a4a9a"); g.S(6, 16, "#3a4a9a");
+            // The Nova burger, glowing.
+            var hot = F(t * 6) % 2 == 0;
+            g.R(9, 11, 3, 1, "#e8a040"); g.R(9, 12, 3, 1, hot ? "#ff3020" : "#ff8040"); g.R(9, 13, 3, 1, "#e8a040");
+            if (hot) g.S(10, 10, "#ffd23f");
+            // The Glorb.
+            var wob = Sin(t * 5);
+            for (var r = 0; r < 9; r++)
+            {
+                var half = (int)Round(Sin(r / 9.0 * 3) * 4.5 + 1 + Sin(t * 5 + r * 0.6) * 0.5);
+                g.L(18 - half, 8 + r, 18 + half, 8 + r, r == 0 ? "#1f8a3a" : "#3fdc6a");
+            }
+            var blink = t % 3.2 < 0.15;
+            if (blink) { g.L(15, 12, 16, 12, "#111111"); g.L(19, 12, 20, 12, "#111111"); }
+            else { g.R(15, 11, 2, 2, "#ffffff"); g.R(19, 11, 2, 2, "#ffffff"); g.S(15, 12, "#111111"); g.S(19, 12, "#111111"); }
+            g.L(17, 14, 18 + (wob > 0.3 ? 1 : 0), 14, "#0b3a18");
+        },
         ["Tinmarch"] = (g, t) =>
         {
             // Tin walkers marching up a stair to the door; the selected one blinks under its caret.

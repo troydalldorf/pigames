@@ -26,6 +26,7 @@ using Frontline;
 using GeometryWars;
 using Jaywalker;
 using Lanternfall;
+using LastOrders;
 using Loosestone;
 using Skyspring;
 using Shatterbelt;
@@ -202,6 +203,7 @@ public static class Catalog
         Game("Blitz", Shelf.DriveAndFly, M("1P", () => new BlitzGame())),
 
         Game("Tetris", Shelf.Puzzle, M("1P", () => new TetrisGame()), M("BLITZ", () => new TetrisGame(TetrisMode.Blitz)), M("2P", () => new DuoTetrisGame())),
+        Game("Last Orders", Shelf.Puzzle, M("1P", () => new LastOrdersGame())),
         Game("Stacker", Shelf.Puzzle, M("1P", () => new StackerGame()), M("2P", () => new StackerGame(StackerMode.Duel))),
         Game("Mine Sweeper", Shelf.Puzzle, M("1P", () => new MinesweeperGame()), M("2P", () => new MinesweeperGame(MinesweeperMode.Hunt))),
         // 1P opens on Patchbay's own picker (Ladder or Surge); 2P is Race; CLAIM shares one board.
