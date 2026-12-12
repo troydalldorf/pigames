@@ -490,6 +490,28 @@ public static class Icons
             var hy = 14 + (int)Round(Sin((14 - t * 8) / 2.5) * 3);
             g.S(18, hy, "#7cff9c"); g.S(18, hy - 1, "#000000");
         },
+        ["Hot Pass"] = (g, t) =>
+        {
+            // A kitchen from above: a teal cook chops greens at a board, a coral cook carries a plate to the glowing hatch, a grill flares.
+            for (var y = 0; y < 24; y++) for (var x = 0; x < 24; x++) g.S(x, y, ((x / 3 + y / 3) & 1) == 0 ? "#0c0a08" : "#120e0b");
+            g.R(0, 0, 24, 3, "#2a1c12"); g.R(0, 21, 24, 3, "#2a1c12"); g.R(0, 0, 3, 24, "#2a1c12");
+            var pulse = F(t * 3) % 2 == 0;
+            g.R(17, 0, 4, 3, pulse ? "#ffc84c" : "#c8901c");
+            // Grill on the bottom edge, flames licking up when the sizzle peaks.
+            g.R(15, 21, 5, 3, "#1a1010"); g.R(15, 22, 5, 1, "#a02a08"); g.R(16, 21, 2, 1, "#9c5020");
+            for (var i = 0; i < 4; i++) { var h = 1 + F(t * 9 + i * 1.7) % 3; for (var k = 0; k < h; k++) g.S(15 + i + (i > 1 ? 1 : 0), 20 - k, k == 0 ? "#ffd060" : "#ff6a10"); }
+            // Board with greens, teal cook chopping.
+            g.R(0, 9, 3, 4, "#6a5030"); var chop = F(t * 6) % 2 == 0;
+            g.S(1, 10, "#7cff5a"); g.S(1, 11, chop ? "#3a8a28" : "#7cff5a");
+            g.R(4, 9, 4, 4, "#1e8c84"); g.R(5, 9, 2, 4, "#46ebd2"); g.R(4, 10, 4, 2, "#46ebd2"); g.R(5, 10, 2, 2, "#ffffff");
+            if (chop) { g.S(3, 9, "#ffffff"); g.S(2, 8, "#a0ff80"); }
+            // Coral cook walking to the hatch with a finished salad.
+            var p = t % 2.0 / 2.0; var cy = 15 - (int)(p * 9);
+            g.R(15, cy, 4, 4, "#a04a2a"); g.R(16, cy, 2, 4, "#ff8a5c"); g.R(15, cy + 1, 4, 2, "#ff8a5c"); g.R(16, cy + 1, 2, 2, "#ffffff");
+            g.R(16, cy - 4, 4, 3, "#8c8c96"); g.S(17, cy - 3, "#ff4a30"); g.S(18, cy - 3, "#7cff5a");
+            // Ticket rail tick: one ticket with its two parts and a draining bar.
+            g.R(5, 3, 8, 5, "#2a2214"); g.R(6, 4, 2, 2, "#ff4a30"); g.R(9, 4, 2, 2, "#7cff5a"); g.R(6, 6, 6 - F(t * 2) % 6, 1, F(t * 2) % 6 > 3 ? "#ff3020" : "#50e050");
+        },
         ["Delvebound"] = (g, t) =>
         {
             // Two heroes in a torch-lit cellar: teal swings at a gnawer, coral shoots, the Kinlight braid between them, a loot beam rising.
