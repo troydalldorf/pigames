@@ -61,6 +61,7 @@
       <ProjectReference Include="..\PacMan\PacMan.csproj" />
       <ProjectReference Include="..\PacificWings\PacificWings.csproj" />
       <ProjectReference Include="..\Kartwheel\Kartwheel.csproj" />
+      <ProjectReference Include="..\Breakaway\Breakaway.csproj" />
       <ProjectReference Include="..\Undercut\Undercut.csproj" />
       <ProjectReference Include="..\Pong\Pong.csproj" />
       <ProjectReference Include="..\Rallyquake\Rallyquake.csproj" />

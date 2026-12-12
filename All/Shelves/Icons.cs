@@ -926,6 +926,42 @@ public static class Icons
             g.S(kx - 2, ky + 5 - spark % 2, sc); g.S(kx + 9, ky + 5 - (spark + 1) % 2, sc);
             g.R(10, 2, 4, 4, F(t * 4) % 2 == 0 ? "#ffd23f" : "#ff8a2a"); g.S(11, 3, "#fff6c8");
         },
+        ["Breakaway"] = (g, t) =>
+        {
+            // A sky highway at sunset running into the distance, neon edges streaming past, the car
+            // racing ahead; every couple of seconds a slab of the right lane breaks off and drops.
+            for (var y = 0; y < 9; y++) g.L(0, y, 23, y, y < 3 ? "#1a0a34" : y < 6 ? "#4a1650" : "#8a2a5a");
+            g.R(9, 6, 6, 2, "#ffb050"); g.R(10, 5, 4, 1, "#ffd27a"); g.L(8, 8, 15, 8, "#ff7a3c");
+            g.R(0, 9, 24, 15, "#0c0818");
+            var p = t % 2.4;
+            for (var y = 9; y < 24; y++)
+            {
+                var half = 1 + (y - 9) * 0.75;
+                var edge = F(y * 0.5 - t * 7) % 2 == 0 ? "#ff3c96" : "#32d2ff";
+                g.L(12 - half, y, 12 + half, y, (y & 2) == 0 ? "#3a3450" : "#302b44");
+                g.S(12 - half, y, edge); g.S(12 + half, y, edge);
+                if ((y + F(t * 9)) % 4 == 0) g.S(12, y, "#9696af");
+            }
+            // the slab: cracks glow, then it falls away into the dark
+            if (p > 0.8)
+            {
+                var drop = p < 1.3 ? 0 : (p - 1.3) * (p - 1.3) * 14;
+                var col = p < 1.3 ? (F(t * 10) % 2 == 0 ? "#e61928" : "#ff7828") : "#a04070";
+                for (var y = 16; y < 20; y++)
+                {
+                    var half = 1 + (y - 9) * 0.75;
+                    if (drop > 0) g.L(12 + 1, y, 12 + half - 1, y, "#0c0818");
+                    var yy = y + drop;
+                    if (yy < 24) g.L(12 + 1, yy, 12 + half, yy, col);
+                }
+            }
+            var sway = (int)Round(Sin(t * 1.5) * 2);
+            int cx = 9 + sway, cy = 18;
+            g.R(cx + 1, cy, 4, 1, "#8ab0e0");
+            g.R(cx, cy + 1, 6, 2, "#ff6e1e");
+            g.S(cx, cy + 2, "#ff2838"); g.S(cx + 5, cy + 2, "#ff2838");
+            g.R(cx, cy + 3, 2, 1, "#101018"); g.R(cx + 4, cy + 3, 2, 1, "#101018");
+        },
         ["Undercut"] = (g, t) =>
         {
             for (var y = 0; y < 4; y++)
