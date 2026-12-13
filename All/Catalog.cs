@@ -72,6 +72,7 @@ using Undercut;
 using Stormhold;
 using Sunstrike;
 using Lifeline;
+using LaserLab;
 
 namespace All;
 
@@ -211,6 +212,8 @@ public static class Catalog
         Game("Mine Sweeper", Shelf.Puzzle, M("1P", () => new MinesweeperGame()), M("2P", () => new MinesweeperGame(MinesweeperMode.Hunt))),
         // 1P opens on Patchbay's own picker (Ladder or Surge); 2P is Race; CLAIM shares one board.
         Game("Tinmarch", Shelf.Puzzle, M("1P", () => new TinmarchGame()), M("CO-OP", () => new TinmarchGame(TinmarchMode.Coop))),
+        Game("Laser Lab", Shelf.Puzzle, M("1P", () => new LaserLabGame(), steps: LaserLabGame.StepsPerSecond),
+            M("CO-OP", () => new LaserLabGame(coop: true), steps: LaserLabGame.StepsPerSecond)),
         Game("Patchbay", Shelf.Puzzle, M("1P", () => new PatchbayGame()), M("2P", () => new PatchbayGame(PatchbayMode.Race)),
             M("CLAIM", () => new PatchbayGame(PatchbayMode.Claim), play: PlayStyle.Versus)),
         // 1P opens on Shunt's own picker (Shift rooms or Night Run); CO-OP shares one room; 2P is the duel, a race on a split yard.

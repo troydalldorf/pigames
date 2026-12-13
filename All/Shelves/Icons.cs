@@ -1121,6 +1121,26 @@ public static class Icons
             var shot = t * 18 % 8;
             g.S(12, 19 - shot, cs[F(t * 18 / 8) % 5]);
         },
+        ["Laser Lab"] = (g, t) =>
+        {
+            // An optical bench: a hot ruby beam climbs a pair of angled mirrors into a receiver.
+            for (var y = 2; y < 24; y += 4)
+            for (var x = 2; x < 24; x += 4) g.S(x, y, "#18313d");
+            g.R(1, 15, 4, 5, "#263543");
+            g.S(4, 17, "#ffbccd");
+            g.L(5, 17, 13, 17, "#69203c"); g.L(5, 16, 13, 16, "#411830");
+            g.L(5, 17, 13, 17, "#ff3365"); g.L(13, 17, 13, 5, "#ff3365");
+            g.L(12, 17, 12, 5, "#69203c"); g.L(14, 17, 14, 5, "#69203c");
+            g.L(13, 5, 20, 5, "#ff3365"); g.L(13, 6, 20, 6, "#69203c");
+            g.L(11, 19, 15, 15, "#c6eaff"); g.L(11, 7, 15, 3, "#c6eaff");
+            g.O(21, 5, 2, "#ff3365"); g.S(21, 5, "#ffffff");
+            var p = (t * 21) % 27;
+            if (p < 8) g.S(5 + p, 17, "#ffffff");
+            else if (p < 20) g.S(13, 17 - (p - 8), "#ffffff");
+            else g.S(13 + (p - 20), 5, "#ffffff");
+            if (p > 23) g.O(21, 5, 3, "#ff8cab");
+            g.S(8, 10, "#77eecc"); g.S(7, 9, "#77eecc"); g.S(19, 19, "#345066");
+        },
         ["Patchbay"] = (g, t) =>
         {
             // A 4x4 board of 6-pixel cells: three wires laid, the yellow one being drawn, current on the red.
