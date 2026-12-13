@@ -71,6 +71,7 @@ using TicTacToe;
 using Undercut;
 using Stormhold;
 using Sunstrike;
+using Starfall;
 using Lifeline;
 using LaserLab;
 
@@ -156,6 +157,7 @@ public static class Catalog
         Game("Shred Trials", Shelf.Shooters, M("1P", () => new SlingwakeGame(SlingwakeMode.Trials))),
         Game("Pacific Wings", Shelf.Shooters, M("1P", () => new PacificWingsGame(fonts), steps: 20.2)),
         Game("Sunstrike", Shelf.Shooters, M("1P", () => new SunstrikeGame())),
+        Game("Starfall", Shelf.Shooters, M("1P", () => new StarfallGame())),
         Game("Counterfire", Shelf.Shooters, M("1P", () => new CounterfireGame()), M("CPU", () => new CounterfireGame(CounterfireMode.Cpu)), M("2P", () => new CounterfireGame(CounterfireMode.Versus))),
         Game("Buck Rogers", Shelf.Shooters, M("1P", () => new BuckRogersGame(), steps: 18.8)),
         Game("Round 42", Shelf.Shooters, M("1P", () => new Round42Game())),

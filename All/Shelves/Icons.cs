@@ -206,6 +206,28 @@ public static class Icons
                 g.S(x - 1, y - 1, c); g.S(x + 1, y - 1, c); g.S(x - 1, y + 1, c); g.S(x + 1, y + 1, c);
             }
         },
+        ["Starfall"] = (g, t) =>
+        {
+            g.R(0, 0, 24, 24, "#080d21");
+            for (int i = 0; i < 12; i++)
+            {
+                var x = (i * 13 + 3) % 24; var y = (i * 7 + F(t * (2 + i % 3))) % 24;
+                g.S(x, y, "#53678f");
+            }
+            for (int i = 0; i < 3; i++)
+            {
+                var k = (t * .7 + i / 3.0) % 1;
+                var x = i == 1 ? 18 : 4 + i * 2; var y = 3 + F(k * 18);
+                var r = 1 + F(k * 3);
+                g.R(x-r, y-r, r*2+1, r*2+1, "#654535");
+                g.R(x-r, y-r, r*2, 1, "#c69561");
+                g.S(x-r, y, "#9d6e4a");
+            }
+            g.R(8, 17, 9, 1, "#a9c8e0"); g.R(10, 16, 5, 1, "#d6e8f4");
+            g.S(12,15,"#e4edf7");g.S(12,17,"#3a7199");
+            g.S(10,18,"#63deff");g.S(14,18,"#63deff");g.S(10,19,"#2689d7");g.S(14,19,"#2689d7");
+            g.S(11,12,"#70fff1");g.S(13,10,"#70fff1");
+        },
         ["Sunstrike"] = (g, t) =>
         {
             // Sunset over the sea, the horizon rocking as the jet banks, an enemy growing out of the haze.

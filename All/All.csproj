@@ -40,6 +40,7 @@
       <ProjectReference Include="..\Tidecoil\Tidecoil.csproj" />
       <ProjectReference Include="..\Skyburst\Skyburst.csproj" />
       <ProjectReference Include="..\Sunstrike\Sunstrike.csproj" />
+      <ProjectReference Include="..\Starfall\Starfall.csproj" />
       <ProjectReference Include="..\Lifeline\Lifeline.csproj" />
       <ProjectReference Include="..\Counterfire\Counterfire.csproj" />
       <ProjectReference Include="..\Crossdeck\Crossdeck.csproj" />
