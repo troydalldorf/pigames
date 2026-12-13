@@ -9,6 +9,12 @@ public enum BrickType
     Steel,
     Explosive,
     Gem,
+    /// <summary>Glides side to side with its row.</summary>
+    Slider,
+    /// <summary>Grows back 6 s after breaking, while any other breakable brick stands.</summary>
+    Regrow,
+    /// <summary>Breaks only when hit from below; from the side or above it clangs like steel.</summary>
+    Shield,
 }
 
 public class Brick
@@ -18,18 +24,23 @@ public class Brick
 
     public Brick(int x, int y, BrickType type, Color color)
     {
-        X = x;
+        X = BaseX = x;
         Y = y;
         Type = type;
-        Color = color;
+        Color = BaseColor = color;
         Hp = type == BrickType.Tough ? 2 : 1;
     }
 
-    public int X { get; }
+    public int X { get; set; }
     public int Y { get; }
     public BrickType Type { get; }
     public Color Color { get; set; }
+    public Color BaseColor { get; }
     public int Hp { get; set; }
+
+    /// <summary>A slider's resting column, and which way its row swings first (+1 or -1).</summary>
+    public int BaseX { get; }
+    public int SlideDirection { get; set; } = 1;
 
     /// <summary>Steps left to draw the brick white after a hit.</summary>
     public int HitFlash { get; set; }
@@ -47,6 +58,9 @@ public class Brick
         BrickType.Tough => 25,
         BrickType.Explosive => 15,
         BrickType.Gem => 50,
+        BrickType.Shield => 20,
+        BrickType.Slider => 15,
+        BrickType.Regrow => 5,
         BrickType.Steel => 0,
         _ => 10,
     };

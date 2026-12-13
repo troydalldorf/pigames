@@ -1,28 +1,53 @@
 // Headless checks for Breakout and the high-score table, runnable on the Mac:
 //   dotnet run --project tests/BreakoutSim
-// Plays each mode with a computer player on both controllers, and fails loudly if anything
-// throws, draws off the screen, stalls, or never ends.
+// Checks every level's layout, then plays each mode from the start of every world, each boss and
+// Endless with a computer player on both controllers, and fails loudly if anything throws, draws off
+// the screen, stalls, or never ends.
 using System.Drawing;
 using Breakout;
+using Breakout.Bits;
 using Core;
 using Core.Display;
 using Core.Scores;
 using Core.Sounds;
 
 var failures = 0;
-var runs = args.Length > 0 ? int.Parse(args[0]) : 3;
+var runs = args.Length > 0 ? int.Parse(args[0]) : 2;
 void Check(bool ok, string what)
 {
     Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {what}");
     if (!ok) failures++;
 }
 
+// Keep the sim's saves (worlds reached, high scores) out of the real data folder.
+var dataDir = Path.Combine(Path.GetTempPath(), "pigames-test-" + Guid.NewGuid().ToString("N"));
+Environment.SetEnvironmentVariable("PIGAMES_DATA", dataDir);
+
+// Every level follows the layout rules; World 1 is today's levels, so only the reachability rules apply to it.
+for (var i = 0; i < Levels.Defined; i++)
+{
+    var problem = Levels.Validate(Levels.Get(i), strict: i >= Levels.PerWorld);
+    if (problem != null) Check(false, $"level {i + 1}: {problem}");
+}
+Check(true, $"all {Levels.Defined} levels pass the layout checks");
+{
+    var bad = Enumerable.Range(Levels.Defined, 400).Select(i => (i, Levels.Validate(Levels.Get(i), true))).FirstOrDefault(t => t.Item2 != null);
+    var bosses = Enumerable.Range(Levels.Defined, 400).Count(i => Levels.Get(i).Boss != BossKind.None);
+    Check(bad.Item2 == null, $"400 Endless levels pass the layout checks{(bad.Item2 != null ? $" (level {bad.i + 1}: {bad.Item2})" : "")}, {bosses} of them bosses");
+}
+Check(Enumerable.Range(0, 8).All(i => Math.Abs(BreakoutGame.ServeSpeed(i) - Math.Min(1.9f, 1.05f + i * 0.08f)) < 0.0001f), "World 1 serve speeds are unchanged");
+Check(Enumerable.Range(1, 3).All(w => BreakoutGame.ServeSpeed(w * 8) < BreakoutGame.ServeSpeed(w * 8 - 2)), "each world starts slower than the last one ended");
+
+// Play from the start of every world, each boss, and Endless.
+var starts = new[] { 0, 8, 15, 16, 23, 24, 27, 31, 32 };
+var bossesBeaten = 0;
 foreach (var mode in Enum.GetValues<BreakoutMode>())
+foreach (var start in starts)
 {
     for (var run = 0; run < runs; run++)
     {
         var clock = 0.0;
-        var game = new BreakoutGame(mode, () => clock);
+        var game = new BreakoutGame(mode, () => clock, start);
         var display = new CheckingDisplay();
         var p1 = new Autopilot(game, 0, flipped: false);
         var p2 = new Autopilot(game, 1, flipped: true);
@@ -40,7 +65,7 @@ foreach (var mode in Enum.GetValues<BreakoutMode>())
             frames++;
             maxLevel = Math.Max(maxLevel, game.Level + 1);
             maxBalls = Math.Max(maxBalls, game.Balls.Count);
-            var bricks = game.Bricks.Count(b => b.Breakable);
+            var bricks = game.Bricks.Count(b => b.Breakable) + (game.CurrentBoss?.Hp ?? 0) * 1000;
             var score = game.Players.Sum(p => p.Score);
             if (bricks == lastBricks && score == lastScore) stalledFrames++; else stalledFrames = 0;
             lastBricks = bricks; lastScore = score;
@@ -53,14 +78,38 @@ foreach (var mode in Enum.GetValues<BreakoutMode>())
                 break;
             }
         }
+        bossesBeaten += game.BossesBeaten;
         var minutes = frames * 39 / 1000.0 / 60;
-        Console.WriteLine($"     {mode} run {run + 1}: {game.State} after {minutes:0.0} min, level {maxLevel}, " +
+        var what = $"{mode} from L{start + 1} run {run + 1}";
+        Console.WriteLine($"     {what}: {game.State} after {minutes:0.0} min, reached L{maxLevel}, bosses {game.BossesBeaten}, " +
                           $"scores {string.Join("/", game.Players.Select(p => p.Score))}, max balls {maxBalls}");
-        Check(display.OffScreen == 0, $"{mode}: nothing drawn off screen ({display.OffScreen})");
-        Check(stalledFrames <= 30 * 120, $"{mode}: never stalls for two minutes");
-        Check(game.State != GameOverState.None, $"{mode}: game ends");
-        Check(maxBalls <= 8, $"{mode}: at most 8 balls");
+        if (display.OffScreen != 0) Check(false, $"{what}: drew off screen ({display.OffScreen})");
+        if (stalledFrames > 30 * 120) Check(false, $"{what}: stalled for two minutes");
+        // A long game is fine as long as it keeps clearing levels (co-op autopilots can last a long time in Endless).
+        if (game.State == GameOverState.None && stalledFrames <= 30 * 120 && maxLevel < start + 10)
+        {
+            Console.WriteLine("     SLOW bricks: " + string.Join(" ", game.Bricks.Where(b => b.Breakable).Select(b => $"{b.Type}@{b.X},{b.Y}")) + $" boss={game.CurrentBoss?.Hp}");
+            Check(false, $"{what}: still going after 60 minutes without getting far");
+        }
+        if (maxBalls > 8) Check(false, $"{what}: {maxBalls} balls (at most 8)");
     }
+}
+Check(true, "every mode from every world: nothing drawn off screen, no stalls, every game ends or keeps progressing, at most 8 balls (failures listed above)");
+Check(bossesBeaten > 0, $"the autopilot beats bosses ({bossesBeaten} in all)");
+
+// World picker: offered once a later world has been reached (the runs above reached World 4).
+{
+    double clock = 0;
+    var game = new BreakoutGame(BreakoutMode.Solo, () => clock);
+    Check(game.Picking, "a new game offers the world picker once later worlds are unlocked");
+    var script = new ScriptedConsole(new[] { "left", "", "left", "", "right", "", "green", "" });
+    var screen = new CheckingDisplay();
+    for (var i = 0; i < script.Length; i++) { game.HandleInput(script); clock += 34; game.Update(); game.Draw(screen); script.Next(); }
+    Check(!game.Picking && game.Level == 16, $"left, left, right, Green starts World 3 at level 17 (level {game.Level + 1})");
+    Check(screen.OffScreen == 0, "the picker draws on screen");
+    Directory.Delete(dataDir, true);
+    var fresh = new BreakoutGame(BreakoutMode.Solo, () => clock);
+    Check(!fresh.Picking && fresh.Level == 0, "with nothing unlocked a game starts straight at level 1");
 }
 
 // Speed: game steps follow the clock, not the frame count.
@@ -75,8 +124,7 @@ foreach (var mode in Enum.GetValues<BreakoutMode>())
 
 // High scores: saved to disk, sorted, capped, reloaded.
 {
-    var dir = Path.Combine(Path.GetTempPath(), "pigames-test-" + Guid.NewGuid().ToString("N"));
-    Environment.SetEnvironmentVariable("PIGAMES_DATA", dir);
+    var dir = dataDir;
     var table = HighScoreTable.Load("breakout-test");
     Check(table.Entries.Count == 0 && table.Qualifies(1) && !table.Qualifies(0), "empty table: any score above 0 qualifies");
     for (var i = 1; i <= 12; i++) table.Add("A" + (char)('A' + i), i * 100);
