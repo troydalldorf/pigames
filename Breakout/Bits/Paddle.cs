@@ -30,6 +30,15 @@ public class Paddle
     public int Laser { get; set; }
     public int Catch { get; set; }
     public int LaserCooldown { get; set; }
+    public int Slow { get; set; }
+    public int Magnet { get; set; }
+    public int Twin { get; set; }
+
+    /// <summary>NET charges: each bounces one ball that got past the paddles.</summary>
+    public int Net { get; set; }
+
+    /// <summary>Where the TWIN paddle sits: mirrored across the screen.</summary>
+    public float TwinX => 64 - X - Width;
 
     // Effects, in steps.
     public int Squash { get; set; }

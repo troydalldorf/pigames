@@ -4,7 +4,8 @@ namespace Breakout.Bits;
 
 public class Ball
 {
-    public const int Size = 2;
+    /// <summary>2 pixels square, or 3 for a MEGA ball.</summary>
+    public int Size => Mega ? 3 : 2;
 
     public float X { get; set; }
     public float Y { get; set; }
@@ -29,6 +30,12 @@ public class Ball
     /// <summary>Smashed off a paddle: the next brick it breaks scores double.</summary>
     public bool Smash { get; set; }
 
+    /// <summary>MEGA: bigger, breaks any brick in one hit, 3 damage to bosses. Lasts until lost.</summary>
+    public bool Mega { get; set; }
+
+    /// <summary>Steps before a portal can take this ball again.</summary>
+    public int PortalCool { get; set; }
+
     public bool Lost { get; set; }
 
     public Trail Trail { get; } = new(2);
@@ -37,7 +44,7 @@ public class Ball
     {
         var ball = new Ball
         {
-            X = X, Y = Y, Speed = Speed, Owner = Owner, Combo = Combo, Fire = Fire,
+            X = X, Y = Y, Speed = Speed, Owner = Owner, Combo = Combo, Fire = Fire, Mega = Mega,
             Dx = MathF.Sin(angle) * Speed,
             Dy = -MathF.Abs(MathF.Cos(angle) * Speed),
         };
