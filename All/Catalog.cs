@@ -74,6 +74,7 @@ using Sunstrike;
 using Starfall;
 using Lifeline;
 using LaserLab;
+using GearWorks;
 
 namespace All;
 
@@ -214,6 +215,8 @@ public static class Catalog
         Game("Mine Sweeper", Shelf.Puzzle, M("1P", () => new MinesweeperGame()), M("2P", () => new MinesweeperGame(MinesweeperMode.Hunt))),
         // 1P opens on Patchbay's own picker (Ladder or Surge); 2P is Race; CLAIM shares one board.
         Game("Tinmarch", Shelf.Puzzle, M("1P", () => new TinmarchGame()), M("CO-OP", () => new TinmarchGame(TinmarchMode.Coop))),
+        Game("Gear Works", Shelf.Puzzle, M("1P", () => new GearWorksGame(), steps: GearWorksGame.StepsPerSecond),
+            M("CO-OP", () => new GearWorksGame(coop: true), steps: GearWorksGame.StepsPerSecond)),
         Game("Laser Lab", Shelf.Puzzle, M("1P", () => new LaserLabGame(), steps: LaserLabGame.StepsPerSecond),
             M("CO-OP", () => new LaserLabGame(coop: true), steps: LaserLabGame.StepsPerSecond)),
         Game("Patchbay", Shelf.Puzzle, M("1P", () => new PatchbayGame()), M("2P", () => new PatchbayGame(PatchbayMode.Race)),

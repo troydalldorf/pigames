@@ -1143,6 +1143,35 @@ public static class Icons
             var shot = t * 18 % 8;
             g.S(12, 19 - shot, cs[F(t * 18 / 8) % 5]);
         },
+        ["Gear Works"] = (g, t) =>
+        {
+            // Three genuinely counter-rotating cog silhouettes with brushed brass and a cyan
+            // machine hub. Their pitch-radius sum is the centre distance.
+            for (var y = 2; y < 24; y += 4)
+            for (var x = 2; x < 24; x += 4) g.S(x, y, "#26383b");
+            void Cog(int cx, int cy, int r, double angle, bool steel)
+            {
+                for (var y = -r-1; y <= r+1; y++)
+                for (var x = -r-1; x <= r+1; x++)
+                {
+                    var d = Sqrt(x*x+y*y);
+                    var a = Atan2(y,x);
+                    var outer = r + (Cos((a-angle) * r * 2) > .1 ? .8 : -.6);
+                    if (d > outer) continue;
+                    var color = d < 1.4 ? "#16252b" :
+                        steel ? (x+y < 0 ? "#b3f5e1" : "#2a8d94") :
+                        x+y < 0 ? "#ffd28b" : "#a75a24";
+                    if (d > 1.5 && d < r-1 && Cos((a-angle)*3) < -.4) color = "#2d352f";
+                    g.S(cx+x,cy+y,color);
+                }
+                g.S(cx,cy,steel?"#75ffc7":"#fff3c9");
+            }
+            Cog(7,12,5,t*2,false);
+            Cog(16,12,4,-t*2.5,false);
+            Cog(16,5,3,t*(10.0/3),true);
+            g.S(12,12,"#fff1bb");
+            if ((int)(t*7)%3==0) g.S(16,8,"#a2ffdc");
+        },
         ["Laser Lab"] = (g, t) =>
         {
             // An optical bench: a hot ruby beam climbs a pair of angled mirrors into a receiver.

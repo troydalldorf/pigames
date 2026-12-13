@@ -54,6 +54,7 @@
       <ProjectReference Include="..\Ninefold\Ninefold.csproj" />
       <ProjectReference Include="..\Patchbay\Patchbay.csproj" />
       <ProjectReference Include="..\LaserLab\LaserLab.csproj" />
+      <ProjectReference Include="..\GearWorks\GearWorks.csproj" />
       <ProjectReference Include="..\Shunt\Shunt.csproj" />
       <ProjectReference Include="..\Tinmarch\Tinmarch.csproj" />
       <ProjectReference Include="..\MetroRush\MetroRush.csproj" />
