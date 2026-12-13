@@ -65,6 +65,126 @@ internal static class AircraftArt
         "....msm....",
         ".....m.....");
 
+    public static readonly SpriteAnimation Submarine = Make(
+        ".d.",
+        "ddd",
+        "ddd",
+        "dld",
+        "dld",
+        "ddd",
+        "ddd",
+        ".d.");
+
+    public static readonly SpriteAnimation TorpedoBoat = Make(
+        ".mmm.",
+        "mtttm",
+        "mtstm",
+        "mdddm",
+        ".mmm.");
+
+    public static readonly SpriteAnimation Transport = Make(
+        "..o..",
+        ".ooo.",
+        "ooooo",
+        "ottto",
+        "ottto",
+        "oolol",
+        "oolol",
+        "ottto",
+        "ooooo",
+        ".ooo.");
+
+    public static readonly SpriteAnimation Nest = Make(
+        ".ddd.",
+        "dmmmd",
+        "dmbmd",
+        "dmmmd",
+        ".ddd.");
+
+    public static readonly SpriteAnimation Searchlight = Make(
+        ".ddd.",
+        "dmymd",
+        "dyyyd",
+        "dmymd",
+        ".ddd.");
+
+    public static readonly SpriteAnimation Tender = Make(
+        "...mmm...",
+        "..mdddm..",
+        ".mdlllldm",
+        ".mdlsldm.",
+        ".mddddddm",
+        ".mdtttdm.",
+        ".mdtstdm.",
+        ".mdtttdm.",
+        ".mddddddm",
+        ".mdldldm.",
+        ".mdddddm.",
+        ".mdldldm.",
+        ".mddddddm",
+        "..mdddm..",
+        "...mdm...");
+
+    public static readonly SpriteAnimation FlyingBoat = Make(
+        "......lll......",
+        ".......l.......",
+        ".......l.......",
+        "..p..p.l.p..p..",
+        "llllllllllllll.",
+        "lllrllsslllrlll",
+        "..m..m.l.m..m..",
+        ".......l.......",
+        "......lsl......",
+        "......lll......",
+        ".......l.......");
+
+    public static readonly SpriteAnimation Cruiser = Make(
+        "....m....",
+        "...mdm...",
+        "..mdddm..",
+        "..mdbdm..",
+        ".mdddddm.",
+        ".mdlllldm",
+        ".mdlssldm",
+        ".mdddddm.",
+        ".mdbdbdm.",
+        ".mdddddm.",
+        ".mdbdbdm.",
+        ".mdddddm.",
+        "..mdddm..",
+        "..mdbdm..",
+        "...mdm...");
+
+    public static readonly SpriteAnimation Fortress = Make(
+        "..ddddddd..",
+        ".dmmmmmmmd.",
+        "dmmbbmbbmmd",
+        "dmbmmmmmbmd",
+        "dmmmlllmmmd",
+        "dmbmlbbmbmd",
+        "dmmmlllmmmd",
+        "dmbmmmmmbmd",
+        "dmmbbmbbmmd",
+        ".dmmmmmmmd.",
+        "..ddddddd..");
+
+    public static readonly SpriteAnimation Battery = Make(
+        "..ddddd..",
+        ".dmmmmmd.",
+        "dmmbbbmmd",
+        "dmbllbmmd",
+        "dmmbbbmmd",
+        ".dmmmmmd.",
+        "..ddddd..");
+
+    public static readonly SpriteAnimation Turret = Make(
+        ".l.",
+        "lml",
+        "mmm");
+
+    /// <summary>The fighter turned to one of eight compass headings.</summary>
+    public static ISprite FighterAt(int heading, int frame) => FighterHeadings[(heading + 8) % 8, frame];
+
     // Precompute eight compass headings once. Backward sampling keeps the
     // wings solid at 45 degrees and avoids per-pixel trigonometry on the Pi.
     private static readonly Sprite[,] FighterHeadings = RotateFighter();
@@ -114,6 +234,11 @@ internal static class AircraftArt
                     't' => Color.FromArgb(153, 115, 80),
                     'w' => Color.FromArgb(61, 129, 151),
                     'p' when (x + frame) % 2 == 0 => Color.FromArgb(255, 206, 91),
+                    'd' => Color.FromArgb(52, 60, 66),
+                    'l' => Color.FromArgb(175, 182, 176),
+                    'o' => Color.FromArgb(96, 116, 82),
+                    'b' => Color.FromArgb(24, 28, 32),
+                    'y' => Color.FromArgb(255, 236, 160),
                     _ => null
                 };
             }
