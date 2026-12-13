@@ -1145,6 +1145,38 @@ public static class Icons
             var s = F(t * 8) % 9;
             if (s < 5) g.R(wires[0].P[s] % 4 * 6 + 2, wires[0].P[s] / 4 * 6 + 2, 2, 2, "#ffffff");
         },
+        ["Shunt"] = (g, t) =>
+        {
+            // A robot walks a crate onto its lamp: the lamp lights, a chase runs round the walls, then again.
+            g.R(0, 0, 24, 24, "#1e2038");
+            g.R(2, 2, 20, 20, "#0d0d12");
+            var k = F(t * 4) % 16;
+            var push = Min(k, 8);
+            var lit = k >= 8;
+            g.R(15, 9, 6, 6, lit ? "#ffd650" : "#96700f");
+            g.R(16, 10, 4, 4, lit ? "#ffd650" : "#0d0d12");
+            var cx = 3 + push;
+            g.R(cx + 1, 9, 6, 6, lit ? "#fffac8" : "#78390e");
+            g.R(cx + 2, 10, 4, 4, lit ? "#e1b43c" : "#b25e1a");
+            for (var i = 0; i < 4; i++) g.S(cx + 2 + i, 13 - i, lit ? "#fff0a0" : "#fa9f3c");
+            var bx = cx - 5;
+            if (bx >= 2)
+            {
+                g.R(bx, 10, 4, 4, "#3cdcff");
+                g.S(bx + 2, 11, "#0a1428");
+                g.S(bx + 1, 9, k % 2 == 0 ? "#ff3c28" : "#5a140f");
+            }
+            if (lit)
+            {
+                var c = (k - 8) * 9;
+                for (var j = 0; j < 3; j++)
+                {
+                    var p = (c + j * 2) % 80;
+                    int x = p < 20 ? p + 2 : p < 40 ? 22 : p < 60 ? 61 - p : 1, y = p < 20 ? 1 : p < 40 ? p - 18 : p < 60 ? 22 : 81 - p;
+                    g.S(x, y, j == 0 ? "#ffffff" : "#ffd650");
+                }
+            }
+        },
         ["Ninefold"] = (g, t) =>
         {
             // One 3x3 box of the board: spectrum digits pop in one by one, then a sweep clears it.

@@ -41,6 +41,7 @@ using MoonbootMechanic;
 using Othello;
 using Ninefold;
 using Patchbay;
+using Shunt;
 using Recall;
 using Rivetrun;
 using Morris;
@@ -212,6 +213,9 @@ public static class Catalog
         Game("Tinmarch", Shelf.Puzzle, M("1P", () => new TinmarchGame()), M("CO-OP", () => new TinmarchGame(TinmarchMode.Coop))),
         Game("Patchbay", Shelf.Puzzle, M("1P", () => new PatchbayGame()), M("2P", () => new PatchbayGame(PatchbayMode.Race)),
             M("CLAIM", () => new PatchbayGame(PatchbayMode.Claim), play: PlayStyle.Versus)),
+        // 1P opens on Shunt's own picker (Shift rooms or Night Run); CO-OP shares one room; 2P is the duel, a race on a split yard.
+        Game("Shunt", Shelf.Puzzle, M("1P", () => new ShuntGame()), M("CO-OP", () => new ShuntGame(ShuntMode.Coop)),
+            M("2P", () => new ShuntGame(ShuntMode.Duel), play: PlayStyle.Versus)),
         Game("Tidecoil", Shelf.Puzzle, M("1P", () => new TidecoilGame()), M("2P", () => new TidecoilGame(TidecoilMode.Duel))),
         // 1P is Rush; DROP is the endless clearing game; 2P is Claim, both players on one board.
         Game("Ninefold", Shelf.Puzzle, M("1P", () => new NinefoldGame()), M("DROP", () => new NinefoldGame(NinefoldMode.Drop)),
