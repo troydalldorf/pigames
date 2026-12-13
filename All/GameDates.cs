@@ -13,6 +13,7 @@ public static class GameDates
         ["Swarmfall"] = DateTimeOffset.Parse("2026-12-10T09:55:26-06:00"),
         ["Geometry Wars"] = DateTimeOffset.Parse("2026-12-10T09:55:26-06:00"),
         ["Pacific Wings"] = DateTimeOffset.Parse("2026-12-10T09:55:26-06:00"),
+        ["Starfall"] = DateTimeOffset.Parse("2026-12-13T16:00:00-06:00"),
         ["Sunstrike"] = DateTimeOffset.Parse("2026-12-11T08:25:29-06:00"),
         ["Buck Rogers"] = DateTimeOffset.Parse("2026-12-10T09:55:26-06:00"),
         ["Round 42"] = DateTimeOffset.Parse("2026-12-10T09:55:26-06:00"),
