@@ -18,6 +18,12 @@ internal sealed class Table
     public static readonly (float X, float Y) Saucer = (58, 262);
     public const float SaucerRadius = 11;
     public static readonly (float X, float Y) EyeCentre = (240, 330);
+    /// <summary>
+    /// The Vault: a scoop behind the ward stones. It opens when the bank is down and stays open (the stones stay
+    /// down) until a ball goes in or it times out. A straight-up shot from either flipper.
+    /// </summary>
+    public static readonly (float X, float Y) Vault = (290, 470);
+    public const float VaultRadius = 18;
     /// <summary>Kickback: the foot of the left outlane.</summary>
     public static readonly (float X0, float X1, float Y0, float Y1) KickZone = (12, 44, 760, 840);
 
@@ -92,6 +98,11 @@ internal sealed class Table
             w.Bumpers.Add(new Bumper(x, y, 24, i));
         w.Flippers.Add(new Flipper(153, 790, 1));
         w.Flippers.Add(new Flipper(325, 790, -1));
+        // The upper flipper, fired with the left flipper. It rests nearly upright against the left wall, below the
+        // spinner, so the spinner lane stays open; a ball coming down the wall (the Gale exit drops there) can be
+        // flicked back up over the top for the sky shot. Its hinge sits on the wall, so nothing wedges behind it.
+        // (Resting across the lane it blocked the spinner shot and cost a fifth of the ball time in the sim.)
+        w.Flippers.Add(new Flipper(20, 430, 1, 60, 10, 6, 75, -30));
 
         Skybridge = new Rail(new (float, float)[]
         {
@@ -108,6 +119,7 @@ internal sealed class Table
 
     public Flipper Left => World.Flippers[0];
     public Flipper Right => World.Flippers[1];
+    public Flipper Upper => World.Flippers[2];
 
     /// <summary>Where the top of a ball resting on the plunger is, pulled back by <paramref name="pull"/> (0 to 1).</summary>
     public static float PlungerTop(float pull) => PlungerRest + PlungerTravel * pull - PinBall.Radius;

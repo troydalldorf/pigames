@@ -197,6 +197,27 @@ public sealed partial class StormholdGame
         Flash(0.8f, RuneColor);
     }
 
+    private void VaultFx()
+    {
+        rings.Add(new Ring(Px(Table.Vault.X), Px(Table.Vault.Y), 0.7f, 18) { Color = Gold, AltColor = Color.White });
+        shake.Start(6, 1);
+    }
+
+    private void StrikeFx(Shot s)
+    {
+        var (x, y) = ArrowAnchor(s);
+        var strike = Lightning.FromSky((int)Px(x), (int)Px(y));
+        strike.Life = 18;
+        bolts.Add(strike);
+        Flash(0.5f, Color.White);
+    }
+
+    private void MagnetFx(PinBall b)
+    {
+        bursts.Add(RadialLightning.Burst(Px(Table.EyeCentre.X), Px(Table.EyeCentre.Y), 14, 6));
+        Flash(0.4f, RuneColor);
+    }
+
     private void NudgeFx(int dir) => shake.Start(4, 1, sidewaysOnly: dir != 0);
 
     /// <summary>A mode's shot made: a burst at its mouth and a flash in the mode colour.</summary>
@@ -293,6 +314,19 @@ public sealed partial class StormholdGame
         {
             if (d.Active) v.Capsule(d.X0, d.Y0, d.X1, d.Y1, 6, dropFlash[d.Tag - Table.DropTag] > 0 ? White : Violet, 1, dome: true);
             else v.Capsule(d.X0, d.Y0, d.X1, d.Y1, 2, VioletOff);
+        }
+        // The Vault behind the sunk ward stones: a dark scoop ringed in gold while it's open.
+        if (vaultOpen || vaultBall != null)
+        {
+            v.Disc(Table.Vault.X, Table.Vault.Y, Table.VaultRadius + 1, Rgb.Hex("#030506"));
+            var hurry = vaultTicks < 3 * TicksPerSecond;
+            v.Ring(Table.Vault.X, Table.Vault.Y, Table.VaultRadius + 4, 4, tick % (hurry ? 6 : 16) < (hurry ? 3 : 10) ? LampGold : LampGoldOff);
+        }
+        // The magnet holding a ball in the eye: rings closing in.
+        if (magnetBall != null)
+        {
+            var rr = 18 + (magnetHold % 12) * 2;
+            v.Ring(Table.EyeCentre.X, Table.EyeCentre.Y, rr, 3, tick % 4 < 2 ? White : Violet);
         }
         // Arrow stacks in front of the shots, and the trail that leads up the left lane to the tower.
         foreach (var shot in new[] { Shot.Skybridge, Shot.Gale, Shot.Wards }) ShotArrows(v, shot);
@@ -414,6 +448,7 @@ public sealed partial class StormholdGame
         Shot.Gale => (392, 490),
         Shot.Wards => (281, 522),
         Shot.Tower => Table.Saucer,
+        Shot.Sky => (60, 380),
         _ => (461, 380 + ((int)s - (int)Shot.Rune0) * 45 + 15),
     };
 
@@ -427,6 +462,7 @@ public sealed partial class StormholdGame
         var up = Up;
         if (gambleTicks > 0 && s == Shot.Skybridge) return (true, tick % 8 < 4 ? White : LampGold, 2);
         if (superSkillTicks > 0 && s == Shot.Skybridge) return (true, White, 2);
+        if (stormbreak) return (true, tick % 6 < 3 ? White : Violet, 2);
         if (hurryTicks > 0 && s == hurryShot) return (true, LampGold, 2);
         if (Running != Mission.None) return modeLit[(int)s] ? (true, tick % 12 < 6 ? Violet : White, 3) : (false, VioletOff, 8);
         if (Eye) return s == Shot.Skybridge ? (true, White, 4) : (false, VioletOff, 8);
@@ -442,8 +478,9 @@ public sealed partial class StormholdGame
             Shot.Skybridge => (true, Ice, 10),
             Shot.Gale when ComboOpen => (true, Ice, 3),
             Shot.Gale when !up.MissionLit => (true, Ice, 8),
+            Shot.Wards when vaultOpen => (true, LampGold, 3),
             Shot.Wards when Table.Drops.Any(d => d.Active) => (true, Violet, 10),
-            Shot.Tower when TowerLit => (true, up.EyeLit ? Violet : up.MissionLit ? White : up.LockLit ? LampGold : Ice, 6),
+            Shot.Tower when TowerLit => (true, StormbreakLit ? White : up.EyeLit ? Violet : up.MissionLit ? White : up.LockLit ? LampGold : Ice, StormbreakLit ? 2 : 6),
             _ => (false, Rgb.Hex("#14303a"), 8),
         };
     }
@@ -453,6 +490,7 @@ public sealed partial class StormholdGame
     {
         var (x, y) = ArrowAnchor(s);
         var (lit, color, speed) = Attract || Sweeping ? (true, Ice, 6) : ArrowFor(s);
+        if (s == Shot.Wards && vaultOpen) y += 10;
         var off = color * 0.18f;
         var head = tick / speed % 4;
         // The shot's ladder shows as a steady glow under the chase: one arrow per level, all gold at the top.

@@ -217,7 +217,69 @@ Input Blind(StormholdGame g)
     }
     var ledger = StormholdGame.Ledger;
     StormholdGame.Ledger = null;
+    foreach (var (k, v) in ledger.Where(kv => kv.Key.StartsWith('#')).ToList()) { Console.WriteLine($"    {k}: {v} ({(double)v / games:0.0} a game)"); ledger.Remove(k); }
     return (scores.Order().ElementAt(scores.Count / 2), scores.Average(), secs / games, ledger, modes / games, tempests / games);
+}
+
+if (Environment.GetEnvironmentVariable("PATHS") != null)
+{
+    // Where balls leaving the Gale loop go, and where balls coming down the left lane go.
+    var t = new Table();
+    var (gx, gy) = t.Gale.At(0);
+    var (gtx, gty) = t.Gale.Tangent(1);
+    foreach (var speed in new[] { 2400f, 2800f, 3400f })
+    {
+        var b = Drop(t, gx, gy + 6, gtx * speed, gty * speed);
+        var path = new List<string>();
+        Run(t, 3f, i => { if (i % 60 == 0) path.Add($"{b.X:0},{b.Y:0}{(b.Rail != null ? "r" : "")}"); });
+        Console.WriteLine($"gale {speed}: {string.Join(" ", path)}");
+    }
+    return;
+}
+
+if (Environment.GetEnvironmentVariable("UPPER") is { } upperSpec)
+{
+    // Scan an upper flipper: a ball comes down the left lane; flip at each delay and record what it hits.
+    var p = upperSpec.Split(',').Select(float.Parse).ToArray();
+    var tally = new Dictionary<string, int>();
+    foreach (var startX in (Environment.GetEnvironmentVariable("UPPERX") ?? "80,92").Split(',').Select(float.Parse))
+    for (var delay = 0; delay < 60; delay++)
+    {
+        var t = new Table();
+        var up = new Flipper(p[0], p[1], 1, p[2], 10, 6, p[3], p[4]);
+        t.World.Flippers.Add(up);
+        var b = Drop(t, startX, 300, 0, 300);
+        string? got = null;
+        t.World.RailExit = (_, r, done) => { if (done) got ??= r.Tag == Table.GaleTag ? "gale" : "skybridge"; };
+        t.World.PartHit = (_, c, speed) => { if (c.Kind == PartKind.Target) got ??= c.Tag >= Table.DropTag ? "wards" : "rune"; };
+        t.World.BumperHit = (_, _) => got ??= "bumper";
+        var touched = false;
+        Run(t, 3.5f, i =>
+        {
+            if (up.Distance(b.X, b.Y, out _, out _, out _) < PinBall.Radius + 2) touched = true;
+            if (touched && i >= delay * 20 && !up.Held && got == null && i < delay * 20 + 600) up.Held = true;
+            if (i == delay * 20 + 400) up.Held = false;
+            if (got == null && (b.X - Table.Saucer.X) * (b.X - Table.Saucer.X) + (b.Y - Table.Saucer.Y) * (b.Y - Table.Saucer.Y) < 121 && b.Speed < 1300) got = "tower";
+            if (got == null && b.Y < 160 && b.X > 150 && b.X < 330 && b.Rail == null) got = "toplanes";
+            if (got == null && b.Y > 880) got = b.X < 60 ? "drain-left" : b.X > 420 ? "drain-right" : "drain";
+        });
+        var key = got ?? (touched ? "-" : "missed flipper");
+        tally[key] = tally.GetValueOrDefault(key) + 1;
+    }
+    // Nobody flips: balls dropped down the lane must never come to rest on or beside the flipper.
+    var stuck = 0;
+    foreach (var sx in new[] { 40f, 60f, 80f, 92f, 105f })
+    foreach (var vy in new[] { 0f, 600f, 1500f })
+    {
+        var t = new Table();
+        t.World.Flippers.Add(new Flipper(p[0], p[1], 1, p[2], 10, 6, p[3], p[4]));
+        var b = Drop(t, sx, 300, 0, vy);
+        Run(t, 8);
+        if (b.Y < 700) { stuck++; Console.WriteLine($"    stuck from x {sx} vy {vy} at {b.X:0},{b.Y:0}"); }
+    }
+    Console.WriteLine($"    {stuck} stuck");
+    Console.WriteLine($"upper {upperSpec}: {string.Join(", ", tally.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value}"))}");
+    return;
 }
 
 if (Environment.GetEnvironmentVariable("BOTS") is { } botRuns)
@@ -238,12 +300,15 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
     // Where balls leave the table under a flipping bot: left outlane, centre, right outlane.
     var where = new Dictionary<string, int> { ["left outlane"] = 0, ["centre"] = 0, ["right outlane"] = 0 };
     var lives = new List<double>();
+    var played = 0.0;
+    var upperDrains = new Dictionary<string, int>();
     for (var seed = 0; seed < int.Parse(drainRuns); seed++)
     {
         var r = new Rig(1, seed);
         var ticks = 0;
         var born = 0;
         var last = new Dictionary<PinBall, (float X, float Y)>();
+        var touchedUpper = new Dictionary<PinBall, (int Tick, float Vx, float Vy)>();
         while (r.Game.State == GameOverState.None && ticks < 60 * 60 * 10)
         {
             var input = Input.None;
@@ -251,17 +316,28 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
             else
                 foreach (var b in r.Game.Balls)
                     if (b.Y > 735 && b.Y < 815 && b.Vy > -200 && (b.Speed > 60 || r.Game.Tick % 50 < 6)) input |= b.X < 239 ? Input.Left : Input.Right;
-            foreach (var b in r.Game.Balls) last[b] = (b.X, b.Y);
+            foreach (var b in r.Game.Balls)
+            {
+                last[b] = (b.X, b.Y);
+                if (r.Game.Table.Upper.Distance(b.X, b.Y, out _, out _, out _) < PinBall.Radius + 2) touchedUpper[b] = (ticks, b.Vx, b.Vy);
+            }
             r.Step(input);
             foreach (var (b, p) in last.Where(kv => !r.Game.Balls.Contains(kv.Key)).ToList())
             {
                 if (p.Y > 840) { where[p.X < 60 ? "left outlane" : p.X > 420 ? "right outlane" : "centre"]++; lives.Add((ticks - born) / 60.0); }
+                if (p.Y > 840 && touchedUpper.TryGetValue(b, out var tu) && ticks - tu.Tick < 240)
+                {
+                    var k = $"#after upper ({(p.X < 60 ? "left" : p.X > 420 ? "right" : "centre")}) from {(tu.Vy < 0 ? "below" : "above")}";
+                    upperDrains[k] = upperDrains.GetValueOrDefault(k) + 1;
+                }
                 last.Remove(b);
             }
             ticks++;
         }
+        played += ticks / 60.0;
     }
-    Console.WriteLine($"drains: {string.Join(", ", where.Select(kv => $"{kv.Key} {kv.Value}"))}; ball life {lives.Average():0} s (median {lives.Order().ElementAt(lives.Count / 2):0} s)");
+    foreach (var (k, v) in upperDrains.OrderByDescending(kv => kv.Value)) Console.WriteLine($"    {k}: {v}");
+    Console.WriteLine($"drains: {string.Join(", ", where.Select(kv => $"{kv.Key} {kv.Value}"))}; ball life {lives.Average():0} s (median {lives.Order().ElementAt(lives.Count / 2):0} s); {played / where.Values.Sum():0} s of play a drain");
     return;
 }
 
@@ -395,16 +471,20 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
         var t = new Table();
         t.Left.Held = rng.Next(2) == 0;
         t.Right.Held = rng.Next(2) == 0;
+        t.Upper.Held = t.Left.Held;
         var a = rng.NextDouble() * Math.PI * 2;
-        var b = Drop(t, 40 + rng.Next(400), 200 + rng.Next(560), (float)Math.Cos(a) * 5000, (float)Math.Sin(a) * 5000);
+        float sx, sy;
+        do (sx, sy) = (40 + rng.Next(400), 200 + rng.Next(560));
+        while (t.World.Flippers.Any(f => f.Distance(sx, sy, out _, out _, out _) < PinBall.Radius + 2));
+        var b = Drop(t, sx, sy, (float)Math.Cos(a) * 5000, (float)Math.Sin(a) * 5000);
         var flipToggle = rng.Next(200, 900);
         Run(t, 1.5f, i =>
         {
-            if (i % flipToggle == 0) { t.Left.Held = !t.Left.Held; t.Right.Held = !t.Right.Held; }
+            if (i % flipToggle == 0) { t.Left.Held = !t.Left.Held; t.Right.Held = !t.Right.Held; t.Upper.Held = t.Left.Held; }
             if (b.Rail != null || b.Y > Table.Length) return;
             if (b.X < 6 || b.X > 514 || b.Y < 0) { if (escaped++ == 0 || i == 0) Console.WriteLine($"    escape #{n} at {b.X:0},{b.Y:0} step {i}"); }
             foreach (var f in t.World.Flippers)
-                if (f.Distance(b.X, b.Y, out _, out _, out _) < PinBall.Radius - 4) inside++;
+                if (f.Distance(b.X, b.Y, out _, out _, out _) < PinBall.Radius - 4 && inside++ == 0) Console.WriteLine($"    overlap #{n} at {b.X:0},{b.Y:0} step {i}");
         });
     }
     Check(escaped == 0 && inside == 0, $"no ball escapes the table or sinks into a flipper at 5 m/s ({escaped} escapes, {inside} overlaps)");
@@ -504,7 +584,9 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
         for (var i = 0; i < 6; i++) r.Step();
     }
     Check(g.Players[0].MissionLit && g.Players[0].Wards == 1, "knocking down all three ward stones lights a mission");
-    for (var i = 0; i < 150; i++) r.Step();
+    Check(g.VaultOpen, "and opens the Vault behind them");
+    for (var i = 0; i < StormholdGame.VaultOpenTicks + 150 && (g.VaultOpen || i < 150); i++) r.Step();
+    for (var i = 0; i < 90; i++) r.Step();
     Check(g.Table.Drops.All(d => d.Active), $"the ward stones stand back up ({g.Stage}, {string.Join("", g.Table.Drops.Select(d => d.Active ? "1" : "0"))}, {string.Join("", g.Players[0].Drops.Select(d => d ? "1" : "0"))})");
 
     if (g.Stage == Phase.Plunge) r.Launch();
@@ -835,6 +917,120 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
     Check(g.Players[0].ModesWon[0] && g.HurryOn && g.HurryShot == StormholdGame.Shot.Skybridge, "winning Ramp Rush lights a Skybridge hurry-up");
 }
 {
+    // The Vault: a ward bank cleared in play opens it; a ball shot up through the sunk stones drops in, pays
+    // and is kicked back out; the stones rise once it's taken.
+    var r = Rig.InPlay(1);
+    var g = r.Game;
+    g.Players[0].LockLit = false;
+    var b = g.Balls[0];
+    foreach (var d in g.Table.Drops)
+    {
+        (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = ((d.X0 + d.X1) / 2, d.Y0 + 40, 0, -2000, 0, -2000);
+        for (var i = 0; i < 6; i++) r.Step();
+    }
+    Check(g.VaultOpen && g.Table.Drops.All(d => !d.Active), "a cleared ward bank opens the Vault and its stones stay down");
+    if (g.Stage == Phase.Plunge) r.Launch();
+    b = g.Balls.First(x => !x.Frozen && x.Rail == null);
+    var before = g.Players[0].Score;
+    (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (Table.Vault.X, 640, 0, -1500, 0, -1500);
+    var caught = false;
+    for (var i = 0; i < 40; i++) { r.Step(); caught |= b.Frozen && !g.VaultOpen; }
+    Check(caught && g.Players[0].Score - before >= 10000, $"a ball shot up through the stones drops into the Vault and it pays (+{g.Players[0].Score - before})");
+    for (var i = 0; i < StormholdGame.VaultHoldTicks + 10; i++) r.Step();
+    Check(!b.Frozen && b.Vy < 0, "the Vault kicks the ball back out up the table");
+    for (var i = 0; i < 70; i++) r.Step();
+    Check(g.Table.Drops.All(d => d.Active), "and the ward stones stand up again");
+
+    // Shot straight up from either flipper, the ball reaches it (physics only, no game).
+    var hits = 0;
+    foreach (var (fx, fy, dir) in new[] { (190f, 760f, 1), (290f, 760f, -1) })
+    foreach (var spread in new[] { -15, -8, 0, 8, 15 })
+    {
+        var t = new Table();
+        foreach (var d in t.Drops) d.Active = false;
+        var (vx, vy) = (Table.Vault.X - fx + spread, Table.Vault.Y - fy);
+        var len = MathF.Sqrt(vx * vx + vy * vy);
+        var pb = Drop(t, fx, fy, vx / len * 2600, vy / len * 2600);
+        var closest = float.MaxValue;
+        var path = new List<string>();
+        Run(t, 1f, i =>
+        {
+            closest = MathF.Min(closest, MathF.Sqrt((pb.X - Table.Vault.X) * (pb.X - Table.Vault.X) + (pb.Y - Table.Vault.Y) * (pb.Y - Table.Vault.Y)));
+            if (i % 40 == 0 && i < 600) path.Add($"{pb.X:0},{pb.Y:0}");
+        });
+        if (closest < Table.VaultRadius) hits++;
+        if (Environment.GetEnvironmentVariable("VAULTDBG") != null) Console.WriteLine($"    vault line {fx}/{spread}: closest {closest:0}  {string.Join(" ", path)}");
+    }
+    Check(hits == 10, $"the Vault is a real shot from the flippers ({hits} of 10 aimed lines reach it)");
+}
+{
+    // The upper flipper: a ball rolling down the left wall, flipped at the right moment, reaches the top lanes
+    // for a sky shot.
+    var made = 0;
+    for (var delay = 0; delay < 40 && made == 0; delay += 2)
+    {
+        var r = Rig.InPlay(1);
+        var g = r.Game;
+        var b = g.Balls[0];
+        (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (35, 360, 0, 300, 0, 300);
+        var touched = -1;
+        var minY = 9999f;
+        var cross = "";
+        for (var i = 0; i < 200 && g.Stage == Phase.Play; i++)
+        {
+            if (touched < 0 && g.Table.Upper.Distance(b.X, b.Y, out _, out _, out _) < PinBall.Radius + 2) touched = i;
+            var py = b.Y;
+            r.Step(touched >= 0 && i >= touched + delay / 2 && i < touched + delay / 2 + 20 ? Input.Left : Input.None);
+            minY = MathF.Min(minY, b.Y);
+            if (py < Table.RolloverY && b.Y >= Table.RolloverY && cross == "") cross = $"x {b.X:0} at {i - touched}";
+            if (g.LadderLevel(5) > 0) { made++; break; }
+        }
+        if (Environment.GetEnvironmentVariable("SKYDBG") != null) Console.WriteLine($"    sky delay {delay}: touched {touched} top {minY:0} cross {cross}");
+    }
+    Check(made > 0, "the upper flipper can make the sky shot into the top lanes");
+}
+{
+    // Stormbreak: lit after a Storm Master and an Eye; the tower starts it with four balls, every shot lit;
+    // ten strikes break the storm.
+    var r = Rig.InPlay(1);
+    var g = r.Game;
+    g.Players[0].StormMasters = 1;
+    g.Players[0].EyesDone = 1;
+    g.Players[0].LockLit = false;
+    g.Players[0].MissionLit = false;
+    Check(g.StormbreakLit && g.TowerLit, "a Storm Master and an Eye light Stormbreak at the tower");
+    var b = g.Balls[0];
+    (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (Table.Saucer.X, Table.Saucer.Y - 2, 0, 100, 0, 100);
+    for (var i = 0; i < 200; i++) r.Step(Input.Left | Input.Right);
+    Check(g.Stormbreak && g.Balls.Count(x => !x.Frozen) >= 3, $"the tower starts Stormbreak with more balls ({g.Balls.Count})");
+    var before = g.Players[0].Score;
+    for (var n = 0; n < StormholdGame.StormbreakStrikes && g.Stormbreak; n++)
+    {
+        var ball = g.Balls.FirstOrDefault(x => !x.Frozen && x.Rail == null);
+        if (ball == null) { r.Step(); n--; continue; }
+        var rail = n % 2 == 0 ? g.Table.Skybridge : g.Table.Gale;
+        var (mx, my) = rail.At(0);
+        var (tx, ty) = rail.Tangent(1);
+        (ball.X, ball.Y, ball.Vx, ball.Vy, ball.RollX, ball.RollY) = (mx, my + 6, tx * 2800, ty * 2800, tx * 2800, ty * 2800);
+        for (var i = 0; i < 90; i++) r.Step(Input.Left | Input.Right);
+        foreach (var x in g.Balls.Where(x => !x.Frozen && x.Rail == null && x.Y > 700)) (x.Vy, x.RollY) = (-2000, -2000);
+    }
+    Check(g.Strikes >= StormholdGame.StormbreakStrikes && g.Players[0].Score - before >= StormholdGame.StormbreakFinal,
+        $"ten strikes break the storm ({g.Strikes} strikes, +{g.Players[0].Score - before})");
+}
+{
+    // The Eye magnet: a ball crossing the eye during Eye of the Storm is held, then flung back up the table.
+    var r = Rig.InPlay(1);
+    var g = r.Game;
+    g.StartEye();
+    var b = g.Balls[0];
+    (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (Table.EyeCentre.X, Table.EyeCentre.Y - 15, 0, 400, 0, 400);
+    for (var i = 0; i < 4; i++) r.Step();
+    Check(g.Magnetised && b.Frozen, "the eye's magnet grabs a ball");
+    for (var i = 0; i < StormholdGame.MagnetHoldTicks + 2; i++) r.Step();
+    Check(!g.Magnetised && !b.Frozen && b.Vy < -1000, "and flings it back up the table");
+}
+{
     // Directional nudge: up-left or up-right shoves the ball that way and doesn't flip; straight up lifts it.
     var r = Rig.InPlay(1);
     var g = r.Game;
@@ -881,6 +1077,8 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
                     if (b.Y > 735 && b.Y < 815 && b.Vy > -200 && (b.Speed > 60 || r.Game.Tick % 50 < 6)) input |= b.X < 239 ? Input.Left : Input.Right;
             r.Step(seat == 0 ? input : Input.None, seat == 1 ? input : Input.None);
             ticks++;
+            if (Environment.GetEnvironmentVariable("PLAYDBG") != null && players == 2 && ticks % 3600 == 0)
+                Console.WriteLine($"    t {ticks / 60}s seat {r.Game.Current} {r.Game.Stage} choosing {r.Game.Choosing} vault {r.Game.VaultOpen} sb {r.Game.Stormbreak} tempest {r.Game.Tempest} eye {r.Game.Eye} balls {string.Join(" ", r.Game.Balls.Select(b => $"{b.X:0},{b.Y:0}{(b.Frozen ? "F" : "")}{(b.Rail != null ? "R" : "")}"))} score {string.Join("/", r.Game.Players.Select(p => p.Score))} balls {string.Join("/", r.Game.Players.Select(p => p.BallsLeft))}");
         }
         score = r.Game.FinalScore;
         return ticks / 60.0;
@@ -896,10 +1094,10 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
 {
     // The rules pay for aiming: a bot that makes the lit shot 60% of the time far outscores one that flips
     // blindly, and most of its points come from aimed shots and modes rather than from what comes anyway.
-    var blind = Bots(6, -1);
-    var aimed = Bots(6, 0.6);
+    var blind = Bots(10, -1);
+    var aimed = Bots(10, 0.6);
     Check(aimed.Median >= 3 * blind.Median, $"aiming pays (median {aimed.Median} aiming 60% vs {blind.Median} blind)");
-    var shotsAndModes = new[] { "OnRailExit", "Loop", "LadderShot", "Ladder SKYBRIDGE", "Ladder GALE", "Ladder TOWER", "Combo", "Hurry", "SuperSkill", "Stormrider", "Circuit", "Gamble", "TempestShot", "CatchSaucer", "WinMission", "ModeShot", "StepGambleChoice" }.Sum(k => aimed.Ledger.GetValueOrDefault(k));
+    var shotsAndModes = new[] { "OnRailExit", "Loop", "LadderShot", "Ladder SKYBRIDGE", "Ladder GALE", "Ladder TOWER", "Combo", "Hurry", "SuperSkill", "Stormrider", "Circuit", "Gamble", "TempestShot", "CatchSaucer", "WinMission", "ModeShot", "StepGambleChoice", "Stormbreak", "AwardLock", "Ladder SKY" }.Sum(k => aimed.Ledger.GetValueOrDefault(k));
     Check(shotsAndModes > 0.6 * aimed.Ledger.Values.Sum(), $"aimed shots and modes earn most of it ({100.0 * shotsAndModes / aimed.Ledger.Values.Sum():0}%)");
     Check(aimed.Modes >= 2 * Math.Max(0.5, blind.Modes), $"an aiming player wins more modes ({aimed.Modes:0.0} a game vs {blind.Modes:0.0})");
 }
@@ -973,6 +1171,58 @@ if (args.Length > 0)
     (cb.X, cb.Y) = (200, 765);
     for (var i = 0; i < 100; i++) calm.Step(Input.Left);
     calm.Screen.Save(args[0], "12-aiming");
+    // Climbed ladders under the arrows, steady hand armed.
+    calm.Game.LadderLevels[0] = 2;
+    calm.Game.LadderLevels[1] = 4;
+    calm.Game.LadderLevels[3] = 1;
+    for (var i = 0; i < 6; i++) calm.Step(Input.Left);
+    calm.Screen.Save(args[0], "13-ladders");
+
+    // The Vault open behind the sunk ward stones.
+    var vault = Rig.InPlay(1);
+    var vg = vault.Game;
+    var vb = vg.Balls[0];
+    foreach (var d in vg.Table.Drops)
+    {
+        (vb.X, vb.Y, vb.Vx, vb.Vy, vb.RollX, vb.RollY) = ((d.X0 + d.X1) / 2, d.Y0 + 40, 0, -2000, 0, -2000);
+        for (var i = 0; i < 6; i++) vault.Step();
+    }
+    vb = vg.Balls.First(x => !x.Frozen);
+    vb.Frozen = true;
+    (vb.X, vb.Y) = (200, 640);
+    for (var i = 0; i < 30; i++) vault.Step();
+    vault.Screen.Save(args[0], "14-vault");
+
+    // The upper flipper on the left wall, raised.
+    var upper = Rig.InPlay(1);
+    var ub = upper.Game.Balls[0];
+    ub.Frozen = true;
+    (ub.X, ub.Y) = (70, 400);
+    for (var i = 0; i < 30; i++) upper.Step();
+    upper.Screen.Save(args[0], "15-upper-down");
+    for (var i = 0; i < 6; i++) upper.Step(Input.Left);
+    upper.Screen.Save(args[0], "16-upper-up");
+
+    // Stormbreak: everything lit.
+    var sb = Rig.InPlay(1);
+    var sg = sb.Game;
+    sg.Players[0].StormMasters = 1;
+    sg.Players[0].EyesDone = 1;
+    var sbb = sg.Balls[0];
+    (sbb.X, sbb.Y, sbb.Vx, sbb.Vy, sbb.RollX, sbb.RollY) = (Table.Saucer.X, Table.Saucer.Y - 2, 0, 100, 0, 100);
+    for (var i = 0; i < 40; i++) sb.Step();
+    sb.Screen.Save(args[0], "17-stormbreak");
+    for (var i = 0; i < 200; i++) sb.Step(Input.Left | Input.Right);
+    sb.Screen.Save(args[0], "18-stormbreak-play");
+
+    // The magnet holding a ball in the eye.
+    var mag = Rig.InPlay(1);
+    mag.Game.StartEye();
+    var gb = mag.Game.Balls[0];
+    (gb.X, gb.Y, gb.Vx, gb.Vy, gb.RollX, gb.RollY) = (Table.EyeCentre.X, Table.EyeCentre.Y - 15, 0, 400, 0, 400);
+    for (var i = 0; i < 150; i++) mag.Step();
+    for (var i = 0; i < 20; i++) mag.Step();
+    mag.Screen.Save(args[0], "19-magnet");
 }
 
 [Flags]

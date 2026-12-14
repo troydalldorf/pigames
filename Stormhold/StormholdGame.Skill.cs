@@ -14,10 +14,10 @@ public sealed partial class StormholdGame
 
     /// <summary>Each major shot climbs a ladder: every time it's made in a ball, it's worth more.</summary>
     internal static readonly int[] LadderValues = { 5000, 10000, 20000, 35000, 50000 };
-    internal const int LadderTop = 4, Ladders = 5;
-    /// <summary>Ladders: Skybridge, Gale, tower, ward stones, runes. Harder shots climb to more.</summary>
-    private static readonly float[] LadderWeight = { 1f, 0.5f, 1f, 0.6f, 0.2f };
-    internal static readonly string[] LadderName = { "SKYBRIDGE", "GALE", "TOWER", "WARDS", "RUNE" };
+    internal const int LadderTop = 4, Ladders = 6;
+    /// <summary>Ladders: Skybridge, Gale, tower, ward stones, runes, the upper flipper's sky shot. Harder shots climb to more.</summary>
+    private static readonly float[] LadderWeight = { 1f, 0.5f, 1f, 0.6f, 0.2f, 0.6f };
+    internal static readonly string[] LadderName = { "SKYBRIDGE", "GALE", "TOWER", "WARDS", "RUNE", "SKY" };
     internal const int SurgeTicks = 30 * TicksPerSecond, SteadyHoldTicks = TicksPerSecond, SteadyTicks = 4 * TicksPerSecond;
     internal const int SuperSkillTicks = 6 * TicksPerSecond, SuperSkillAward = 25000;
     internal const int HurryTicks = 10 * TicksPerSecond, GambleChoiceTicks = 4 * TicksPerSecond, GambleTicks = 8 * TicksPerSecond;
@@ -39,7 +39,7 @@ public sealed partial class StormholdGame
     /// <summary>The tower gamble: an award on offer, which choice is showing (0 take, 1 risk), and a risked award riding on the Skybridge.</summary>
     private int gambleOffer, gambleChoice, gambleChoiceTicks, gambleRisk, gambleTicks;
 
-    internal static int LadderOf(Shot s) => s >= Shot.Rune0 ? 4 : (int)s;
+    internal static int LadderOf(Shot s) => s == Shot.Sky ? 5 : s >= Shot.Rune0 ? 4 : (int)s;
     internal int LadderLevel(int i) => ladder[i];
     internal int LastLadder => lastLadder;
     /// <summary>For the sim: the ladder levels, and whether a ball has come from the flippers.</summary>
@@ -68,7 +68,8 @@ public sealed partial class StormholdGame
     private void LadderShot(Shot s)
     {
         var i = LadderOf(s);
-        var aimed = i <= 2;
+        // The aimed shots: Skybridge, Gale, tower and the sky shot. Targets are hit too easily in bursts to count.
+        var aimed = i <= 2 || i == 5;
         var fed = aimed && !fromFlippers;
         if (aimed) fromFlippers = false;
         // A ladder climbs only when the player comes back to it from another shot: repeats pay a flat 1000.
