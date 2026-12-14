@@ -12,7 +12,9 @@ namespace Stormhold;
 /// <summary>
 /// Stormhold: a fortress pinball table in a thunderstorm, on real-size physics (Core.Pinball).
 /// Shoot the Skybridge ramp to light the bell tower lock; three locks start Tempest multiball,
-/// where every Skybridge is a jackpot. After two Tempests the tower lights Eye of the Storm.
+/// where the jackpot sits on one lit shot at a time and three jackpots light a super jackpot at the tower.
+/// The Gale loop and the ward stones light a mission; at the tower the player picks one of six shot modes,
+/// in which the table dims and the shot to make chases. After two Tempests the tower lights Eye of the Storm.
 /// Two players take turns ball by ball, and the table turns to face whoever is shooting.
 /// </summary>
 public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonLights, IHighScoreGame, IClockTimed
@@ -27,27 +29,45 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
 
     internal enum Phase { Plunge, Play, Drained, Turn, Over }
 
-    /// <summary>Timed missions, started at the bell tower once a Gale loop has lit one. Taken in turn.</summary>
-    internal enum Mission { None, RampRush, CellSurge, WardBreak, GaleRun, RuneHunt, BoltRace }
-    internal static readonly (Mission Kind, string Name, int Goal, int Seconds, int Award)[] Missions =
+    /// <summary>
+    /// Missions are shot modes. A Gale loop or a full bank of ward stones lights one; at the bell tower the
+    /// player picks which (flippers to choose, any button to start). While one runs, the table dims and the
+    /// shots that count chase. Each mode is a different classic pattern.
+    /// </summary>
+    internal enum Mission { None, RampRush, GaleRun, RuneHunt, WardBreak, CellSurge, BoltRace }
+    internal static readonly (Mission Kind, string Name, string Hint, int Seconds, int Award)[] Missions =
     {
-        (Mission.RampRush, "RAMP RUSH", 2, 25, 30000),
-        (Mission.CellSurge, "CELL SURGE", 20, 20, 25000),
-        (Mission.WardBreak, "WARD BREAK", 3, 25, 30000),
-        (Mission.GaleRun, "GALE RUN", 2, 25, 35000),
-        (Mission.RuneHunt, "RUNE HUNT", 3, 25, 30000),
-        // A hurry-up: the Skybridge is worth 60000, falling 2000 a second, until you make it or time runs out.
-        (Mission.BoltRace, "BOLT RACE", 1, 20, 60000),
+        // Hurry-up: only the Skybridge counts, worth 50000 falling 2000 a second (the award column is unused).
+        (Mission.RampRush, "RAMP RUSH", "HURRY", 25, 50000),
+        // Roving shot: the lit shot hops between Skybridge, Gale and tower; three hits while lit.
+        (Mission.GaleRun, "GALE RUN", "ROVING", 30, 60000),
+        // Sequence: the runes top to bottom, a wrong rune starts again; then the Gale loop collects.
+        (Mission.RuneHunt, "RUNE HUNT", "ORDER", 30, 50000),
+        // Siege: Skybridge, Gale and the ward stones all lit, each goes dark when made; then the tower collects.
+        (Mission.WardBreak, "WARD BREAK", "SIEGE", 35, 75000),
+        // Frenzy: cells and spinner pay ten times into a pot for 15 s; then the Skybridge collects it.
+        (Mission.CellSurge, "CELL SURGE", "FRENZY", 15, 30000),
+        // Chain: Skybridge, Gale, tower, Skybridge, each within 8 s of the last, each worth more.
+        (Mission.BoltRace, "BOLT RACE", "CHAIN", 40, 60000),
     };
-    internal const int StormMasterAward = 100000, LoopAward = 3000;
+    /// <summary>The shots a mode or a jackpot can light.</summary>
+    internal enum Shot { Skybridge, Gale, Tower, Wards, Rune0, Rune1, Rune2, Sky }
+    internal const int ShotCount = 8;
+    internal const int StormMasterAward = 250000, DropAward = 250;
+    internal const int RoveTicks = 4 * TicksPerSecond, ChainTicks = 8 * TicksPerSecond, FrenzyCollectTicks = 10 * TicksPerSecond;
+    internal const int SelectTicks = 10 * TicksPerSecond;
 
     internal sealed class Player
     {
         public int Score, BallsLeft = BallsPerGame, BallNumber = 1, ExtraBalls;
         public int Locks, Tempests, Ramps;
         public bool LockLit = true, KickbackLit = true, EyeLit, ExtraGiven, MysteryLit, MissionLit;
-        public int NextMission, MissionsDone, Loops;
-        /// <summary>Storm level, 1 to 4: raised by storm-cell hits, it multiplies what the cells and spinner pay.</summary>
+        public int MissionsDone, Loops;
+        /// <summary>Storm Masters and Eyes of the Storm since the last Stormbreak: one of each lights it.</summary>
+        public int StormMasters, EyesDone;
+        /// <summary>The modes this player has won since their last Storm Master.</summary>
+        public readonly bool[] ModesWon = new bool[Missions.Length];
+        /// <summary>Storm level, 1 to 4: raised by winning modes (and the mystery), it multiplies what the cells and spinner pay.</summary>
         public int StormLevel = 1, CellHits, Wards;
         public readonly bool[] Runes = new bool[3];
         public readonly bool[] Drops = new bool[3];
@@ -56,9 +76,11 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
 
     private sealed class Seat
     {
-        public bool Left, Right, Pull, Nudge;
-        public bool NudgePressed;
-        public bool? Lamp;
+        public bool Left, Right, Pull, Nudge, Action;
+        public bool NudgePressed, ActionPressed;
+        /// <summary>Which way a nudge pushes: -1 toward the left flipper's side, 1 the right's, 0 straight up.</summary>
+        public int NudgeDir;
+        public int? Lamp;
     }
 
     private readonly Func<double> clock;
@@ -68,8 +90,16 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     private int tick, phaseTick, saver, skillLane, chain, chainTicks, autoLaunch, autoLaunchTimer, eyeTicks, tiltTicks;
     private int saucerHold, saucerCool, rampsThisBall, runesThisBall, bumpsThisBall, bannerTicks;
     private int boltTicks, lastRampTick = -10000, combo, dropReset;
-    private int missionTicks, missionProgress, lastInputTick;
-    private readonly bool[] runeHunt = new bool[3];
+    private int missionTicks, missionProgress, lastInputTick, modeTick, stepTicks, roveIndex, frenzyPot, wardsThisBall, loopsThisBall;
+    /// <summary>The shots that count in the running mode; drawn as chasing arrows.</summary>
+    private readonly bool[] modeLit = new bool[ShotCount];
+    private int missionIndex = -1;
+    /// <summary>Choosing a mode at the tower: the index on show, or -1.</summary>
+    private int selecting = -1, selectTicks;
+    /// <summary>Tempest: the shot that carries the jackpot, how many jackpots so far, whether the super is lit at the tower.</summary>
+    private Shot jackpotShot = Shot.Skybridge;
+    private int jackpots;
+    private bool superLit, addABallUsed;
     internal int SpinTicks;
     private PinBall? saucerBall;
     private bool skillArmed, wasPulling, saveAvailable;
@@ -113,8 +143,6 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     internal Mission Running { get; private set; }
     internal int MissionProgress => missionProgress;
     internal int MissionSecondsLeft => (missionTicks + TicksPerSecond - 1) / TicksPerSecond;
-    /// <summary>What the Bolt Race hurry-up is worth right now.</summary>
-    internal int Hurry => Math.Max(10000, 60000 - (Missions[^1].Seconds * TicksPerSecond - missionTicks) * 2000 / TicksPerSecond / 1000 * 1000);
     /// <summary>The light show: the ball has sat on the plunger for a while with nobody touching anything.</summary>
     internal bool Attract => Stage == Phase.Plunge && tick - lastInputTick > AttractTicks;
     private const int AttractTicks = 10 * TicksPerSecond;
@@ -158,19 +186,28 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         var stick = playing ? (seat == 0 ? console : new PlayerConsoleInversionDecorator(console)).ReadJoystick() : JoystickDirection.None;
         var buttons = playing ? console.ReadButtons() : Buttons.None;
         var green = buttons.IsGreenPushed();
-        s.Left = green || stick.IsLeft();
-        s.Right = green || stick.IsRight();
-        s.Pull = stick.IsDown() || buttons.IsRedPushed() || buttons.IsBluePushed() || buttons.IsYellowPushed();
         var nudge = stick.IsUp();
+        // Up on the stick is a nudge; up-left and up-right push that way, so they don't flip.
+        s.Left = green || (stick.IsLeft() && !nudge);
+        s.Right = green || (stick.IsRight() && !nudge);
+        var other = buttons.IsRedPushed() || buttons.IsBluePushed() || buttons.IsYellowPushed();
+        // Red, blue and yellow pull the plunger; in play they are the action button, used for choices.
+        s.Pull = stick.IsDown() || other;
         if (playing && (s.Left || s.Right || s.Pull || nudge)) lastInputTick = tick;
+        if (nudge && !s.Nudge) s.NudgeDir = stick.IsLeft() ? -1 : stick.IsRight() ? 1 : 0;
         s.NudgePressed |= nudge && !s.Nudge;
         s.Nudge = nudge;
+        s.ActionPressed |= other && !s.Action;
+        s.Action = other;
 
         var mine = playing && seat == Current && Stage != Phase.Over;
-        var lamp = mine && (Stage == Phase.Plunge ? tick % 40 < 24 : Stage == Phase.Play);
-        if (s.Lamp == lamp && tick % 120 != 0) return;
         var plunge = mine && Stage == Phase.Plunge;
-        console.LightButtons(plunge, lamp, plunge, plunge);
+        // The flipper button is lit in play; the action buttons light only when there's a choice to make.
+        var flippers = mine && (plunge ? tick % 40 < 24 : Stage == Phase.Play);
+        var action = plunge || (mine && Choosing && tick % 20 < 12);
+        var lamp = (flippers ? 1 : 0) | (action ? 2 : 0);
+        if (s.Lamp == lamp && tick % 120 != 0) return;
+        console.LightButtons(action, flippers, action, action);
         s.Lamp = lamp;
     }
 
@@ -199,13 +236,20 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         if (bannerTicks > 0) bannerTicks--;
         if (chainTicks > 0 && --chainTicks == 0) chain = 0;
         if (dropReset > 0 && --dropReset == 0) ResetDrops();
+        StepTable();
 
         var seat = seats[Current];
         var live = Stage is Phase.Plunge or Phase.Play && !Tilted;
         Table.Left.Held = live && seat.Left;
         Table.Right.Held = live && seat.Right;
+        Table.Upper.Held = live && seat.Left;
+        var leftPressed = seat.Left && !leftWas;
+        var rightPressed = seat.Right && !rightWas;
+        // Choosing a mode at the tower: the flippers scroll, a button (or the clock) picks.
+        if (gambleOffer > 0 && Stage == Phase.Play) StepGambleChoice(seat, leftPressed, rightPressed);
+        else if (selecting >= 0 && Stage == Phase.Play) StepSelect(seat, leftPressed, rightPressed);
         // Lane change: a flipper press shifts the lit top lanes, to line a gap up with the ball.
-        if (live && Stage == Phase.Play)
+        else if (live && Stage == Phase.Play)
         {
             if (seat.Left && !leftWas) Shift(-1);
             if (seat.Right && !rightWas) Shift(1);
@@ -215,8 +259,8 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         }
         if (live && ((seat.Left && !leftWas) || (seat.Right && !rightWas))) Sfx.PlayVaried(Sfx.Flipper, 0.8f);
         (leftWas, rightWas) = (seat.Left, seat.Right);
-        if (seat.NudgePressed && Stage == Phase.Play) Nudge();
-        foreach (var s in seats) s.NudgePressed = false;
+        if (seat.NudgePressed && Stage == Phase.Play) Nudge(seat.NudgeDir);
+        foreach (var s in seats) s.NudgePressed = s.ActionPressed = false;
 
         switch (Stage)
         {
@@ -229,7 +273,8 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
                 break;
             case Phase.Drained:
                 Physics();
-                if (phaseTick >= DrainTicks) NextBall();
+                CountBonus();
+                if (phaseTick >= DrainTicks + (bonusTotal > 0 ? 60 : 0)) NextBall();
                 break;
             case Phase.Turn:
                 if (phaseTick >= TurnTicks) Begin(Phase.Plunge);
@@ -266,6 +311,12 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         if (!wasPulling) return;
         wasPulling = false;
         Launch(b, Pull);
+        // Holding the left flipper through the plunge arms the super skill shot: a Skybridge in six seconds.
+        if (seat.Left)
+        {
+            superSkillTicks = SuperSkillTicks;
+            Show("SUPER SKILL", Color.White, 50);
+        }
         Sfx.Play(StormholdSounds.Plunger, 0.7f + 0.3f * Pull);
         Pull = 0;
         skillArmed = true;
@@ -289,7 +340,12 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         if (saver > 0) saver--;
         if (tiltTicks > 0) tiltTicks--;
         if (boltTicks > 0) boltTicks--;
-        if (Running != Mission.None && --missionTicks <= 0) FailMission();
+        // The clocks stand still while the player is choosing.
+        if (!Choosing)
+        {
+            StepMode();
+            StepSkill();
+        }
         if (SpinTicks > 0) SpinTicks--;
         // A plunge that misses the top lanes misses the skill shot.
         if (skillArmed && phaseTick > 4 * TicksPerSecond) skillArmed = false;
@@ -345,6 +401,10 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             MathF.Abs(b.X - Table.Saucer.X) < Table.SaucerRadius && MathF.Abs(b.Y - Table.Saucer.Y) < Table.SaucerRadius &&
             Sq(b.X - Table.Saucer.X) + Sq(b.Y - Table.Saucer.Y) < Sq(Table.SaucerRadius) && b.Speed < 1300)
             CatchSaucer(b);
+        if (Stage != Phase.Play) return;
+        WatchUpper(b);
+        if (InVault(b)) CatchVault(b);
+        else if (MagnetCatches(b)) Grab(b);
     }
 
     private static float Sq(float v) => v * v;
@@ -361,7 +421,17 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
 
     // ----- scoring -----
 
-    private void Score(int points) => Up.Score += Tilted ? 0 : points;
+    /// <summary>Every award goes through here. The sim can keep a ledger of where points come from.</summary>
+    internal static Dictionary<string, long>? Ledger;
+
+    private void Score(int points, [System.Runtime.CompilerServices.CallerMemberName] string source = "")
+    {
+        if (Tilted) return;
+        // Storm Surge doubles everything.
+        if (Surge) points *= 2;
+        Up.Score += points;
+        if (Ledger != null) Ledger[source] = Ledger.GetValueOrDefault(source) + points;
+    }
 
     private void Show(string text, Color color, int ticks = 90)
     {
@@ -383,14 +453,10 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
                 DropHit(c);
                 break;
             case PartKind.Target when speed > 150:
-                Score(1000);
+                LadderShot(Shot.Rune0 + c.Tag);
                 Sfx.Play(StormholdSounds.Target, pitch: 0.9f + c.Tag * 0.15f);
                 RuneFx(c);
-                if (Running == Mission.RuneHunt && !runeHunt[c.Tag])
-                {
-                    runeHunt[c.Tag] = true;
-                    Progress(Mission.RuneHunt);
-                }
+                ModeShot(Shot.Rune0 + c.Tag);
                 if (Up.Runes[c.Tag]) break;
                 Up.Runes[c.Tag] = true;
                 runesThisBall++;
@@ -407,13 +473,10 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     private void OnBumper(PinBall b, Bumper p)
     {
         bumpsThisBall++;
-        Progress(Mission.CellSurge);
-        Score(Eye ? 1000 : 100 * Up.StormLevel);
-        if (++Up.CellHits % CellsPerLevel == 0 && Up.StormLevel < 4)
-        {
-            Up.StormLevel++;
-            Show($"STORM LEVEL {Up.StormLevel}", BoltColor);
-        }
+        Up.CellHits++;
+        var points = Eye ? 1000 : 100 * Up.StormLevel;
+        Score(points);
+        if (Frenzy) frenzyPot += 10 * points;
         if (Tempest) Jackpot += 500;
         Sfx.PlayVaried(Sfx.Bumper, 0.9f);
         BumperFx(p);
@@ -435,46 +498,30 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             Loop();
             return;
         }
-        Progress(Mission.RampRush);
-        if (Running == Mission.BoltRace) Progress(Mission.BoltRace);
         rampsThisBall++;
         Up.Ramps++;
         SkybridgeFx();
         Sfx.Play(StormholdSounds.Ramp);
-        var times = BoltLit ? 2 : 1;
-        if (ComboOpen)
-        {
-            combo++;
-            Score(5000 * combo * times);
-            Sfx.Play(Sfx.Combo, pitch: 0.9f + Math.Min(combo, 8) * 0.1f);
-            Show($"COMBO {combo + 1}", Gold, 60);
-        }
-        else combo = 0;
-        lastRampTick = tick;
+        LadderShot(Shot.Skybridge);
         if (BoltLit) Score(5000);
-        if (Eye)
+        var moded = ModeShot(Shot.Skybridge);
+        if (stormbreak) StormbreakShot(Shot.Skybridge);
+        else if (Eye)
         {
             Score(100000);
             Sfx.Play(Sfx.Bonus);
             Show("100000", Color.White);
         }
-        else if (Tempest)
-        {
-            Score(Jackpot);
-            Sfx.Play(Sfx.Bonus);
-            Show("JACKPOT " + Jackpot, Gold);
-            Jackpot += JackpotStep;
-        }
+        else if (Tempest) TempestShot(Shot.Skybridge);
         else
         {
-            Score(5000);
             if (!Up.LockLit && !Up.EyeLit)
             {
                 Up.LockLit = true;
                 Sfx.Play(Sfx.Pickup);
-                Show("LOCK IS LIT", Gold);
+                if (!moded) Show("LOCK IS LIT", Gold);
             }
-            else Show("SKYBRIDGE", BoltColor, 60);
+            else if (!moded) Show("SKYBRIDGE", BoltColor, 60);
         }
         if (Up.Ramps == 6 && !Up.ExtraGiven)
         {
@@ -517,76 +564,317 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     private void Loop()
     {
         Up.Loops++;
-        Progress(Mission.GaleRun);
+        loopsThisBall++;
         LoopFx();
         Sfx.Play(Sfx.Whoosh, 0.8f, 1.2f);
-        if (ComboOpen)
+        // The loop is the easier shot, so its ladder climbs to less than the Skybridge's.
+        LadderShot(Shot.Gale);
+        if (ModeShot(Shot.Gale)) return;
+        if (stormbreak)
         {
-            combo++;
-            Score(5000 * combo);
-            Show($"COMBO {combo + 1}", Gold, 60);
+            StormbreakShot(Shot.Gale);
+            return;
         }
-        else combo = 0;
-        lastRampTick = tick;
-        Score(LoopAward * Up.StormLevel);
         if (Tempest)
         {
-            Jackpot += JackpotStep;
-            Show("JACKPOT " + Jackpot, Gold, 50);
+            TempestShot(Shot.Gale);
+            return;
         }
-        else if (!Up.MissionLit && Running == Mission.None && !Eye)
-        {
-            Up.MissionLit = true;
-            Show("MISSION LIT", Gold);
-        }
-        else if (Running != Mission.GaleRun) Show("GALE LOOP", BoltColor, 50);
+        if (LightMission()) return;
+        Show("GALE LOOP", BoltColor, 50);
     }
 
-    private void StartMission()
+    /// <summary>Lights a mission at the tower if none is lit or running. False if there was nothing to light.</summary>
+    private bool LightMission()
+    {
+        if (Up.MissionLit || Running != Mission.None || Eye || Tempest) return false;
+        Up.MissionLit = true;
+        Sfx.Play(Sfx.Pickup, 0.7f);
+        Show("MISSION LIT", Gold);
+        return true;
+    }
+
+    // ----- shot modes -----
+
+    internal bool Frenzy => Running == Mission.CellSurge && stepTicks > 0;
+    internal int FrenzyPot => frenzyPot;
+    internal bool ModeLit(Shot s) => Running != Mission.None && modeLit[(int)s];
+    internal int Selecting => selecting;
+    internal int SelectSecondsLeft => (selectTicks + TicksPerSecond - 1) / TicksPerSecond;
+    internal int ModeStep => missionProgress;
+    private static readonly Shot[] Rove = { Shot.Skybridge, Shot.Gale, Shot.Tower };
+    private static readonly Shot[] ChainPath = { Shot.Skybridge, Shot.Gale, Shot.Tower, Shot.Skybridge };
+
+    private void Light(params Shot[] shots)
+    {
+        Array.Clear(modeLit);
+        foreach (var s in shots) modeLit[(int)s] = true;
+    }
+
+    /// <summary>The ball sits in the tower while the player picks a mode they haven't won yet.</summary>
+    private void BeginSelect()
     {
         Up.MissionLit = false;
-        var m = Missions[Up.NextMission];
-        Running = m.Kind;
-        missionTicks = m.Seconds * TicksPerSecond;
-        missionProgress = 0;
-        Array.Clear(runeHunt);
-        Show(m.Name, Gold, 120);
-        Sfx.Play(Sfx.PowerUp);
+        selecting = NextUnwon(-1, 1);
+        selectTicks = SelectTicks;
+        saucerHold = int.MaxValue;
+        Sfx.Play(Sfx.Select);
         MissionFx();
     }
 
-    private void Progress(Mission kind)
+    private int NextUnwon(int from, int step)
     {
-        if (Running != kind || Tilted) return;
-        var m = Missions[Up.NextMission];
-        if (++missionProgress < m.Goal) return;
-        var award = kind == Mission.BoltRace ? Hurry : m.Award;
+        for (var k = 1; k <= Missions.Length; k++)
+        {
+            var i = ((from + step * k) % Missions.Length + Missions.Length) % Missions.Length;
+            if (!Up.ModesWon[i]) return i;
+        }
+        return 0;
+    }
+
+    private void StepSelect(Seat seat, bool leftPressed, bool rightPressed)
+    {
+        if (leftPressed) { selecting = NextUnwon(selecting, -1); Sfx.Play(Sfx.Tick, 0.7f, 0.9f); }
+        if (rightPressed) { selecting = NextUnwon(selecting, 1); Sfx.Play(Sfx.Tick, 0.7f, 1.1f); }
+        if (seat.ActionPressed || --selectTicks <= 0)
+        {
+            StartMission(selecting);
+            selecting = -1;
+            saucerHold = 30;
+        }
+    }
+
+    private void StartMission(int index)
+    {
+        Up.MissionLit = false;
+        missionIndex = index;
+        var m = Missions[index];
+        Running = m.Kind;
+        missionTicks = m.Seconds * TicksPerSecond;
+        missionProgress = 0;
+        modeTick = 0;
+        stepTicks = 0;
+        frenzyPot = 0;
+        switch (m.Kind)
+        {
+            case Mission.RampRush: Light(Shot.Skybridge); break;
+            case Mission.GaleRun:
+                roveIndex = 0;
+                stepTicks = RoveTicks;
+                Light(Rove[0]);
+                break;
+            case Mission.RuneHunt: Light(Shot.Rune0); break;
+            case Mission.WardBreak: Light(Shot.Skybridge, Shot.Gale, Shot.Wards); break;
+            case Mission.CellSurge:
+                // The frenzy runs on stepTicks; the mission clock then becomes the collect window.
+                stepTicks = m.Seconds * TicksPerSecond;
+                missionTicks = stepTicks + FrenzyCollectTicks;
+                Array.Clear(modeLit);
+                break;
+            case Mission.BoltRace:
+                stepTicks = ChainTicks;
+                Light(ChainPath[0]);
+                break;
+        }
+        Show(m.Name, Gold, 120);
+        Sfx.Play(Sfx.PowerUp);
+    }
+
+    /// <summary>Timers that move a mode along: the roving shot hops, a broken chain restarts, a frenzy ends.</summary>
+    private void StepMode()
+    {
+        if (Running == Mission.None) return;
+        modeTick++;
+        if (stepTicks > 0 && --stepTicks == 0)
+        {
+            switch (Running)
+            {
+                case Mission.GaleRun:
+                    roveIndex = (roveIndex + 1) % Rove.Length;
+                    Light(Rove[roveIndex]);
+                    stepTicks = RoveTicks;
+                    Sfx.Play(Sfx.Tick, 0.6f, 1.3f);
+                    break;
+                case Mission.BoltRace:
+                    if (missionProgress > 0) Show("CHAIN BROKEN", Color.Orange, 60);
+                    missionProgress = 0;
+                    Light(ChainPath[0]);
+                    stepTicks = ChainTicks;
+                    break;
+                case Mission.CellSurge:
+                    Light(Shot.Skybridge);
+                    Sfx.Play(Sfx.Warning, 0.6f);
+                    Show($"COLLECT {frenzyPot / 1000}K", Gold, 90);
+                    break;
+            }
+        }
+        if (--missionTicks <= 0) FailMission();
+    }
+
+    /// <summary>What the Ramp Rush hurry-up is worth right now.</summary>
+    internal int Hurry => Math.Max(10000, (50000 - modeTick * 2000 / TicksPerSecond) / 1000 * 1000);
+
+    /// <summary>A shot was made. True if the running mode counted it.</summary>
+    private bool ModeShot(Shot s)
+    {
+        if (Running == Mission.None || Tilted || !modeLit[(int)s]) return WrongRune(s);
+        var award = Missions[missionIndex].Award;
+        ShotMadeFx(s);
+        switch (Running)
+        {
+            case Mission.RampRush:
+                WinMission(Hurry, s);
+                break;
+            case Mission.GaleRun:
+                if (++missionProgress >= 3) { WinMission(award, s); break; }
+                Score(5000);
+                roveIndex = (roveIndex + 1) % Rove.Length;
+                Light(Rove[roveIndex]);
+                stepTicks = RoveTicks;
+                Show($"{3 - missionProgress} MORE", RuneColor, 50);
+                break;
+            case Mission.RuneHunt:
+                if (s == Shot.Gale) { WinMission(award, s); break; }
+                Score(5000);
+                if (++missionProgress < 3)
+                {
+                    Light(Shot.Rune0 + missionProgress);
+                    Show($"RUNE {missionProgress + 1}", RuneColor, 50);
+                }
+                else
+                {
+                    Light(Shot.Gale);
+                    Show("SHOOT GALE", Gold, 70);
+                }
+                break;
+            case Mission.WardBreak:
+                if (s == Shot.Tower) { WinMission(award, s); break; }
+                Score(5000);
+                modeLit[(int)s] = false;
+                missionProgress++;
+                if (!modeLit.Any(l => l))
+                {
+                    Light(Shot.Tower);
+                    Show("TO THE TOWER", Gold, 70);
+                }
+                else Show($"{3 - missionProgress} MORE", RuneColor, 50);
+                break;
+            case Mission.CellSurge:
+                WinMission(frenzyPot + award, s);
+                break;
+            case Mission.BoltRace:
+                missionProgress++;
+                Score(10000 * missionProgress);
+                if (missionProgress >= ChainPath.Length) { WinMission(award, s); break; }
+                Light(ChainPath[missionProgress]);
+                stepTicks = ChainTicks;
+                Show($"CHAIN {missionProgress}", Gold, 50);
+                break;
+        }
+        return true;
+    }
+
+    /// <summary>Rune Hunt is a sequence: a rune out of order starts it again.</summary>
+    private bool WrongRune(Shot s)
+    {
+        if (Running != Mission.RuneHunt || s < Shot.Rune0 || missionProgress >= 3 || Tilted) return false;
+        if (missionProgress == 0) return false;
+        missionProgress = 0;
+        Light(Shot.Rune0);
+        Sfx.Play(Sfx.Error, 0.6f);
+        Show("FROM THE TOP", Color.Orange, 50);
+        return true;
+    }
+
+    private void WinMission(int award, Shot last)
+    {
         Score(award);
+        StartHurry(last);
         Running = Mission.None;
+        Array.Clear(modeLit);
+        Up.ModesWon[missionIndex] = true;
         Up.MissionsDone++;
-        Up.NextMission = (Up.NextMission + 1) % Missions.Length;
+        if (Up.StormLevel < 4) Up.StormLevel++;
         Sfx.Play(Sfx.LevelUp);
         MissionWonFx();
-        if (Up.MissionsDone % Missions.Length == 0)
+        if (Up.ModesWon.All(w => w))
         {
+            Array.Clear(Up.ModesWon);
             Score(StormMasterAward);
+            Up.StormMasters++;
             Show("STORM MASTER", Color.White, 150);
         }
-        else Show($"WON {award}", Gold, 120);
+        else Show($"WON {award / 1000}K", Gold, 120);
     }
 
     private void FailMission()
     {
-        // The mission stays next in line, to try again.
+        // Time's up: what was made pays a little, and the mode can be picked again.
+        var consolation = Running == Mission.CellSurge ? frenzyPot / 4 : 2500 * missionProgress;
+        if (Running != Mission.BoltRace) Score(consolation);
         Running = Mission.None;
+        Array.Clear(modeLit);
         Sfx.Play(Sfx.PowerDown);
-        Show("MISSION FAILED", Color.Orange, 90);
+        Show("MODE OVER", Color.Orange, 90);
     }
+
+    // ----- Tempest: the jackpot moves -----
+
+    private static readonly Shot[] JackpotShots = { Shot.Skybridge, Shot.Gale, Shot.Tower, Shot.Wards };
+    internal const int SuperTimes = 3;
+    internal Shot JackpotShot => jackpotShot;
+    internal bool SuperLit => superLit;
+
+    /// <summary>A major shot in Tempest: the jackpot if it's the lit one, else it builds the jackpot.</summary>
+    private void TempestShot(Shot s)
+    {
+        if (s == Shot.Tower && superLit)
+        {
+            superLit = false;
+            jackpots = 0;
+            Score(Jackpot * SuperTimes);
+            Sfx.Play(Sfx.BigClear);
+            Show("SUPER " + Jackpot * SuperTimes / 1000 + "K", Color.White, 120);
+            SuperFx();
+            return;
+        }
+        if (s == Shot.Gale && !addABallUsed)
+        {
+            addABallUsed = true;
+            autoLaunch++;
+            autoLaunchTimer = Math.Min(autoLaunchTimer, 20);
+            Sfx.Play(Sfx.ExtraLife, 0.8f);
+            Show("ADD A BALL", Color.LightGreen, 70);
+        }
+        if (s != jackpotShot)
+        {
+            Score(5000);
+            Jackpot += 1000;
+            return;
+        }
+        Score(Jackpot);
+        Sfx.Play(Sfx.Bonus);
+        Show("JACKPOT " + Jackpot / 1000 + "K", Gold);
+        Jackpot += JackpotStep;
+        var next = JackpotShots.Where(x => x != s && !(x == Shot.Tower && superLit)).ToArray();
+        jackpotShot = next[random.Next(next.Length)];
+        if (++jackpots == 3 && !superLit)
+        {
+            superLit = true;
+            if (jackpotShot == Shot.Tower) jackpotShot = Shot.Skybridge;
+            Sfx.Play(Sfx.Warning, 0.7f);
+            Show("SUPER AT TOWER", Color.White, 90);
+        }
+    }
+
+    // ----- the rest of the table -----
 
     private void Spin(PinBall b)
     {
         var spins = Math.Clamp((int)(b.Speed / 150), 1, 20);
-        Score(100 * spins * Up.StormLevel);
+        var points = 100 * spins * Up.StormLevel;
+        Score(points);
+        if (Frenzy) frenzyPot += 10 * points;
         SpinTicks = Math.Min(90, SpinTicks + spins * 4);
         if (tick - lastSpinSfx >= 6)
         {
@@ -608,19 +896,28 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         var i = c.Tag - Table.DropTag;
         c.Active = false;
         Up.Drops[i] = true;
-        Score(750);
-        Progress(Mission.WardBreak);
+        Score(DropAward);
         Sfx.Play(Sfx.Hit, 0.9f, 0.8f + i * 0.15f);
         DropFx(c);
+        if (ModeShot(Shot.Wards)) { }
+        else if (stormbreak) StormbreakShot(Shot.Wards);
+        else if (Tempest) TempestShot(Shot.Wards);
         if (!Up.Drops.All(d => d)) return;
         Up.Wards++;
-        Up.MysteryLit = true;
-        Score(15000);
+        wardsThisBall++;
+        LadderShot(Shot.Wards);
         Sfx.Play(Sfx.Match);
-        Show("WARD 15000", RuneColor);
-        // The player's bank is complete and starts again; the stones themselves rise after a moment.
+        // A full bank lights a mission if none is waiting, else the mystery.
+        if (!LightMission())
+        {
+            Up.MysteryLit = true;
+            Show("WARDS DOWN", RuneColor);
+        }
+        // The player's bank is complete and starts again. The stones stay down while the Vault behind them is
+        // open; if it already is, they rise after a moment.
         Array.Clear(Up.Drops);
-        dropReset = 2 * TicksPerSecond;
+        if (!vaultOpen && Stage == Phase.Play) OpenVault();
+        else dropReset = 2 * TicksPerSecond;
     }
 
     private void ResetDrops()
@@ -658,9 +955,10 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
                 Show($"STORM LEVEL {Up.StormLevel}", BoltColor);
                 break;
             default:
-                var award = new[] { 10000, 15000, 25000, 50000 }[random.Next(4)];
-                Score(award);
+                var award = new[] { 10000, 15000, 25000 }[random.Next(3)];
                 Show($"MYSTERY {award}", RuneColor);
+                if (Balls.Count == 1 && saucerBall != null) OfferGamble(award);
+                else Score(award);
                 break;
         }
     }
@@ -684,6 +982,11 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         KickbackFx();
     }
 
+    /// <summary>Whether the tower has something for the next ball that lands in it: the lock trail lights for it.</summary>
+    internal bool TowerLit => Running != Mission.None ? modeLit[(int)Shot.Tower]
+        : Tempest ? superLit || jackpotShot == Shot.Tower
+        : !Eye && (StormbreakLit || Up.EyeLit || Up.LockLit || Up.MissionLit || Up.MysteryLit);
+
     private void CatchSaucer(PinBall b)
     {
         saucerBall = b;
@@ -693,9 +996,30 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         saucerHold = SaucerHoldTicks;
         Sfx.Play(StormholdSounds.Toll);
         TollFx();
+        LadderShot(Shot.Tower);
+        if (stormbreak)
+        {
+            StormbreakShot(Shot.Tower);
+            saucerHold = 30;
+            return;
+        }
+        if (Running != Mission.None)
+        {
+            // In a mode the tower only serves the mode; a lock waits for later.
+            ModeShot(Shot.Tower);
+            saucerHold = 30;
+            return;
+        }
+        if (StormbreakLit && Balls.Count == 1)
+        {
+            saucerHold = 90;
+            StartStormbreak();
+            return;
+        }
         if (Eye || Tempest)
         {
-            Score(5000);
+            if (Tempest) TempestShot(Shot.Tower);
+            else Score(5000);
             saucerHold = 30;
             return;
         }
@@ -705,21 +1029,34 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             StartEye();
             return;
         }
-        if (!Up.LockLit)
+        // A mission comes before the lock, which stays lit for the next visit.
+        if (Up.MissionLit && Balls.Count == 1)
         {
-            if (Up.MissionLit && Running == Mission.None) StartMission();
-            else if (Up.MysteryLit) Mystery();
-            else Score(1500);
+            BeginSelect();
             return;
         }
+        if (!Up.LockLit)
+        {
+            if (Up.MysteryLit) Mystery();
+            return;
+        }
+        AwardLock(gamble: Balls.Count == 1);
+    }
+
+    /// <summary>A lock at the tower. The third starts Tempest.</summary>
+    private void AwardLock(bool gamble)
+    {
         Up.LockLit = false;
         Up.Locks++;
-        Score(25000);
         if (Up.Locks < 3)
         {
             Show($"LOCK {Up.Locks}", Gold);
+            // The lock's award can be taken, or risked on the Skybridge for double.
+            if (gamble) OfferGamble(25000);
+            else Score(25000);
             return;
         }
+        Score(25000);
         Up.Locks = 0;
         StartTempest();
     }
@@ -741,20 +1078,28 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
 
     private void StartTempest()
     {
+        if (stormbreak) return;
+        if (Running != Mission.None) FailMission();
         Tempest = true;
         Jackpot = JackpotStart;
+        jackpotShot = Shot.Skybridge;
+        jackpots = 0;
+        superLit = false;
+        addABallUsed = false;
         autoLaunch = 2;
         autoLaunchTimer = 20;
         saver = SaverTicks;
         saveAvailable = true;
         Sfx.Play(Sfx.Warning);
         Show("TEMPEST", BoltColor, 120);
+        sweepTicks = 90;
         TempestFx();
     }
 
     private void EndTempest()
     {
         Tempest = false;
+        superLit = false;
         autoLaunch = 0;
         Sfx.Play(Sfx.PowerDown);
         Up.Tempests++;
@@ -766,7 +1111,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         else Show("TEMPEST OVER", BoltColor, 60);
     }
 
-    private void StartEye()
+    internal void StartEye()
     {
         eyeTicks = EyeTicks;
         Sfx.Play(Sfx.BigClear, 0.8f);
@@ -777,21 +1122,35 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     private void EndEye()
     {
         eyeTicks = 0;
+        Up.EyesDone++;
+        if (magnetBall != null) Fling();
         Sfx.Play(Sfx.PowerDown);
         Show("STORM PASSES", RuneColor);
         EyeEndFx();
     }
 
-    private void Nudge()
+    /// <summary>
+    /// A bump of the cabinet. Straight up lifts every free ball a little; up-left or up-right shoves it toward
+    /// that side, which is how a player saves a ball heading for an outlane. Three in quick succession tilt.
+    /// </summary>
+    private void Nudge(int dir)
     {
         if (Tilted) return;
         foreach (var b in Balls.Where(b => !b.Frozen && b.Rail == null))
         {
-            b.Vy -= 260;
-            b.Vx += (float)(random.NextDouble() - 0.5) * 300;
+            if (dir == 0)
+            {
+                b.Vy -= 260;
+                b.Vx += (float)(random.NextDouble() - 0.5) * 120;
+            }
+            else
+            {
+                b.Vy -= 160;
+                b.Vx += dir * NudgeShove + (float)(random.NextDouble() - 0.5) * 80;
+            }
         }
         Sfx.Play(Sfx.Thud, 0.6f);
-        NudgeFx();
+        NudgeFx(dir);
         nudgeTicks.RemoveAll(t => tick - t > 210);
         nudgeTicks.Add(tick);
         if (nudgeTicks.Count >= 3)
@@ -806,10 +1165,14 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         else if (nudgeTicks.Count == 2) Show("DANGER", Color.Orange, 60);
     }
 
+    internal const float NudgeShove = 420;
+
     private void Drain(PinBall b)
     {
         Balls.Remove(b);
         if (b == saucerBall) saucerBall = null;
+        if (b == vaultBall) vaultBall = null;
+        if (b == magnetBall) magnetBall = null;
         if (Saving && !Tilted)
         {
             Sfx.Play(Sfx.PowerUp, 0.8f);
@@ -834,13 +1197,34 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             EndTempest();
             return;
         }
+        if (stormbreak && Balls.Count + autoLaunch <= 1)
+        {
+            EndStormbreak();
+            return;
+        }
         if (Balls.Count > 0 || autoLaunch > 0) return;
         if (Tempest) EndTempest();
+        if (stormbreak) EndStormbreak();
         if (Eye) EndEye();
-        var bonus = Tilted ? 0 : (2000 * rampsThisBall + 500 * runesThisBall + 20 * bumpsThisBall + 3000 * Up.Wards) * Multiplier;
+        // The bonus counts what this ball did, times the lanes' multiplier.
+        var bonus = Tilted ? 0 : (2000 * rampsThisBall + 750 * loopsThisBall + 500 * runesThisBall + 20 * bumpsThisBall + 2000 * wardsThisBall) * Multiplier;
         Score(bonus);
-        Show(Tilted ? "TILT" : $"BONUS {bonus}", Gold);
+        bonusTotal = bonus;
+        Show(Tilted ? "TILT" : "BONUS 0", Gold, 200);
         Begin(Phase.Drained);
+    }
+
+    private int bonusTotal;
+
+    /// <summary>The end-of-ball bonus counts up with a tick, the classic count, then holds.</summary>
+    private void CountBonus()
+    {
+        if (bonusTotal <= 0 || Tilted) return;
+        var shown = Math.Min(bonusTotal, (int)((long)bonusTotal * phaseTick / 75 / 100 * 100));
+        if (phaseTick >= 75) shown = bonusTotal;
+        if (phaseTick <= 75 && phaseTick % 5 == 0) Sfx.Play(Sfx.Tick, 0.6f, 1 + phaseTick / 150f);
+        bannerText = $"BONUS {shown}";
+        bannerTicks = Math.Max(bannerTicks, 30);
     }
 
     private void NextBall()
@@ -884,7 +1268,12 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         Balls.Add(new PinBall(Table.LaneX, Table.PlungerTop(0)) { Frozen = true });
         saucerBall = null;
         Multiplier = 1;
-        rampsThisBall = runesThisBall = bumpsThisBall = 0;
+        rampsThisBall = runesThisBall = bumpsThisBall = wardsThisBall = loopsThisBall = bonusTotal = 0;
+        selecting = -1;
+        Array.Clear(modeLit);
+        superLit = false;
+        ResetSkill();
+        ResetTable();
         saver = 0;
         saveAvailable = true;
         Pull = 0;
