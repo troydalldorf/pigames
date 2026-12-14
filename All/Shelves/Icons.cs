@@ -1174,23 +1174,25 @@ public static class Icons
         },
         ["Laser Lab"] = (g, t) =>
         {
-            // An optical bench: a hot ruby beam climbs a pair of angled mirrors into a receiver.
+            // A red and a green laser meet in a half-silvered splitter and leave as one yellow beam
+            // into a yellow target, while a keep-dark sensor waits beside the path.
             for (var y = 2; y < 24; y += 4)
-            for (var x = 2; x < 24; x += 4) g.S(x, y, "#18313d");
-            g.R(1, 15, 4, 5, "#263543");
-            g.S(4, 17, "#ffbccd");
-            g.L(5, 17, 13, 17, "#69203c"); g.L(5, 16, 13, 16, "#411830");
-            g.L(5, 17, 13, 17, "#ff3365"); g.L(13, 17, 13, 5, "#ff3365");
-            g.L(12, 17, 12, 5, "#69203c"); g.L(14, 17, 14, 5, "#69203c");
-            g.L(13, 5, 20, 5, "#ff3365"); g.L(13, 6, 20, 6, "#69203c");
-            g.L(11, 19, 15, 15, "#c6eaff"); g.L(11, 7, 15, 3, "#c6eaff");
-            g.O(21, 5, 2, "#ff3365"); g.S(21, 5, "#ffffff");
-            var p = (t * 21) % 27;
-            if (p < 8) g.S(5 + p, 17, "#ffffff");
-            else if (p < 20) g.S(13, 17 - (p - 8), "#ffffff");
-            else g.S(13 + (p - 20), 5, "#ffffff");
-            if (p > 23) g.O(21, 5, 3, "#ff8cab");
-            g.S(8, 10, "#77eecc"); g.S(7, 9, "#77eecc"); g.S(19, 19, "#345066");
+            for (var x = 2; x < 24; x += 4) g.S(x, y, "#16242e");
+            g.R(0, 10, 3, 3, "#3a4250"); g.S(1, 11, "#ff3020");
+            g.R(10, 21, 3, 3, "#3a4250"); g.S(11, 22, "#30ff50");
+            g.L(3, 11, 10, 11, "#ff3020"); g.L(3, 10, 10, 10, "#4a1410"); g.L(3, 12, 10, 12, "#4a1410");
+            g.L(11, 20, 11, 12, "#30ff50"); g.L(10, 20, 10, 13, "#0f4a18"); g.L(12, 20, 12, 13, "#0f4a18");
+            g.L(12, 11, 19, 11, "#ffe030"); g.L(12, 10, 19, 10, "#4a4010"); g.L(12, 12, 19, 12, "#4a4010");
+            g.L(11, 10, 11, 4, "#ffe030");
+            for (var i = -3; i <= 3; i++) g.S(11 + i, 11 - i, (i & 1) == 0 ? "#ffc450" : "#6a5020");
+            var lit = (int)(t * 2) % 2 == 0;
+            g.L(20, 9, 22, 9, "#ffe030"); g.L(20, 13, 22, 13, "#ffe030"); g.L(22, 9, 22, 13, "#ffe030");
+            g.R(21, 10, 1, 3, lit ? "#ffffff" : "#ffe030");
+            g.L(9, 1, 13, 1, "#ffe030"); g.L(9, 1, 9, 3, "#ffe030"); g.L(13, 1, 13, 3, "#ffe030");
+            g.S(19, 18, "#9a9aaa"); g.S(18, 19, "#9a9aaa"); g.S(20, 19, "#9a9aaa"); g.S(19, 20, "#9a9aaa"); g.S(19, 19, "#ff3020");
+            var p = (t * 18) % 16;
+            if (p < 8) g.S(3 + p, 11, "#ffffff"); else g.S(12 + (p - 8), 11, "#ffffff");
+            g.S(11, 20 - (int)((t * 18) % 8), "#ffffff");
         },
         ["Patchbay"] = (g, t) =>
         {
