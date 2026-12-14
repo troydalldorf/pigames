@@ -245,7 +245,8 @@ public sealed partial class StormholdGame
         foreach (var b in bolts) if (b.Brightness > 0.45f) b.Draw(field);
         particles.Draw(field);
         DrawHud(screen);
-        if (selecting >= 0) DrawSelect(screen);
+        if (gambleOffer > 0) DrawGamble(screen);
+        else if (selecting >= 0) DrawSelect(screen);
         else if (bannerTicks > 0) DrawBanner(screen);
         else if (Attract && (tick - lastInputTick) / 240 % 2 == 1) DrawTitle(screen);
     }
@@ -304,8 +305,9 @@ public sealed partial class StormholdGame
         foreach (var x in new[] { 70f, 408f })
             Lamp(v, x, Table.InlaneY - 22, 6, BoltLit, tick % 8 < 4 ? White : Ice, Rgb.Hex("#14303a"));
         // Bonus multiplier lamps above the flippers: x2 to x5.
+        RunningLights(v);
         for (var m = 2; m <= 5; m++)
-            Lamp(v, 212 + (m - 2) * 18, 700, 5, m <= Multiplier, LampGold, LampGoldOff);
+            Lamp(v, 212 + (m - 2) * 18, 700, 5, m <= Multiplier && !(Stage == Phase.Drained && phaseTick % 12 < 5), LampGold, LampGoldOff);
         // Extra ball is lit for the next Skybridge.
         Lamp(v, 160, 500, 6, up.Ramps == 5 && !up.ExtraGiven && blink, Green, GreenOff);
         // The Gale loop: five arrow lamps up its lane that chase toward the top, fast while Gale Run is on.
@@ -361,10 +363,13 @@ public sealed partial class StormholdGame
         var plunger = Table.PlungerTop(pull) + PinBall.Radius + 2;
         v.Capsule(483, plunger, 503, plunger, 3, Pull > 0.97f && blink ? White : LampGold);
 
-        foreach (var f in Table.World.Flippers) DrawFlipper(v, f);
+        // Steady hand: the flippers glow green while it's armed, and pulse while the shot window is open.
+        var rubber = steadyArmed ? Green : Steady && tick % 8 < 4 ? Green : Surge && tick % 16 < 8 ? LampGold : FlipperRubber;
+        foreach (var f in Table.World.Flippers) DrawFlipper(v, f, rubber);
         // Balls on the playfield and in the Gale loop pass under the Skybridge; balls on it ride over.
         foreach (var b in Balls) if (b.Rail != Table.Skybridge) DrawBall(v, b);
         v.Over(Art.Ramp);
+        SkybridgeRunner(v);
         foreach (var b in Balls) if (b.Rail == Table.Skybridge) DrawBall(v, b);
 
         foreach (var (x, y, _) in rain) v.Capsule(x, y, x - 4, y + 18, 1.4f, RainColor, 0.35f);
@@ -382,7 +387,13 @@ public sealed partial class StormholdGame
             onColor *= 0.3f;
             offColor *= 0.6f;
         }
-        if (Attract)
+        if (Sweeping)
+        {
+            // Multiball and Storm Surge: a band of light sweeps up the table.
+            on = ((int)(Table.Length - y) / 4 + (90 - sweepTicks) * 5) % 160 < 40;
+            onColor = White;
+        }
+        else if (Attract)
         {
             var t = tick - lastInputTick - AttractTicks;
             var (ex, ey) = Table.EyeCentre;
@@ -414,6 +425,9 @@ public sealed partial class StormholdGame
     private (bool Lit, Rgb Color, int Speed) ArrowFor(Shot s)
     {
         var up = Up;
+        if (gambleTicks > 0 && s == Shot.Skybridge) return (true, tick % 8 < 4 ? White : LampGold, 2);
+        if (superSkillTicks > 0 && s == Shot.Skybridge) return (true, White, 2);
+        if (hurryTicks > 0 && s == hurryShot) return (true, LampGold, 2);
         if (Running != Mission.None) return modeLit[(int)s] ? (true, tick % 12 < 6 ? Violet : White, 3) : (false, VioletOff, 8);
         if (Eye) return s == Shot.Skybridge ? (true, White, 4) : (false, VioletOff, 8);
         if (Tempest)
@@ -438,15 +452,82 @@ public sealed partial class StormholdGame
     private void ShotArrows(SampleCanvas v, Shot s)
     {
         var (x, y) = ArrowAnchor(s);
-        var (lit, color, speed) = Attract ? (true, Ice, 6) : ArrowFor(s);
+        var (lit, color, speed) = Attract || Sweeping ? (true, Ice, 6) : ArrowFor(s);
         var off = color * 0.18f;
         var head = tick / speed % 4;
+        // The shot's ladder shows as a steady glow under the chase: one arrow per level, all gold at the top.
+        var level = s == Shot.Tower ? 0 : ladder[LadderOf(s)];
         for (var i = 0; i < 3; i++)
         {
             // i = 0 is the top arrow; the chase climbs from the bottom one.
             var on = lit && (2 - i == head || (speed <= 3 && 2 - i == head - 1));
+            var rung = level >= LadderTop ? LampGold * 0.55f : 2 - i < level ? Ice * 0.45f : (Rgb?)null;
             var ay = y + i * 28;
-            v.Triangle((x, ay), (x - 11, ay + 18), (x + 11, ay + 18), on ? color : lit ? off * 1.6f : off);
+            v.Triangle((x, ay), (x - 11, ay + 18), (x + 11, ay + 18), on ? color : rung ?? (lit ? off * 1.6f : off));
+        }
+    }
+
+    /// <summary>
+    /// Chases that say something. The combo timer between the flippers drains over the combo window; the bolt
+    /// run climbs from the right flipper (the Skybridge's flipper) to the ramp while the bolt shot is lit; the
+    /// ball-save drip runs down both outlanes while the save is on, fast in its last two seconds.
+    /// </summary>
+    private void RunningLights(SampleCanvas v)
+    {
+        var dark = Rgb.Hex("#10202a");
+        if (ComboOpen && combo >= 0 && tick - lastRampTick < ComboTicks)
+        {
+            var left = (ComboTicks - (tick - lastRampTick) + ComboTicks / 5 - 1) / (ComboTicks / 5);
+            for (var i = 0; i < 5; i++) Lamp(v, 204 + i * 18, 735, 5, i < left, i < left && left <= 1 && tick % 8 < 4 ? White : Gold3, dark, keep: true);
+        }
+        if (BoltLit)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                var t = 0.25f + i * 0.2f;
+                var on = (tick / 4 - i + 100) % 5 == 0;
+                v.Disc(300 - 150 * t, 740 - 240 * t, 5, on ? White : Ice * 0.25f, 1, dome: true);
+            }
+        }
+        if (Saving)
+        {
+            var fast = saver < 2 * TicksPerSecond;
+            var head = tick / (fast ? 2 : 6) % 5;
+            for (var i = 0; i < 4; i++)
+            {
+                var c = i == head ? (fast ? White : Ice) : Ice * 0.15f;
+                v.Disc(27, 620 + i * 50, 5, c, 1, dome: true);
+                v.Disc(451, 620 + i * 50, 5, c, 1, dome: true);
+            }
+        }
+    }
+
+    private static readonly Rgb Gold3 = Rgb.Hex("#ffd36a");
+    private int streakTicks;
+
+    /// <summary>Lamps along the Skybridge run just ahead of a ball on it; in Tempest, the Eye or Surge the whole rail streaks.</summary>
+    private void SkybridgeRunner(SampleCanvas v)
+    {
+        var r = Table.Skybridge;
+        if (streakTicks > 0) streakTicks--;
+        foreach (var b in Balls)
+        {
+            if (b.Rail != r) continue;
+            if (Tempest || Eye || Surge) streakTicks = 30;
+            for (var k = 1; k <= 3; k++)
+            {
+                var sAt = b.RailS + k * 45;
+                if (sAt > r.Length) break;
+                var (x, y) = r.At(sAt);
+                v.Disc(x, y, 4.5f, k == 1 ? White : Ice * (1.1f - 0.3f * k), 1);
+            }
+        }
+        if (streakTicks <= 0) return;
+        for (var sAt = 20f; sAt < r.Length; sAt += 55)
+        {
+            var (x, y) = r.At(sAt);
+            var on = ((int)(sAt / 55) + tick / 2) % 3 == 0;
+            v.Disc(x, y, 4, on ? LampGold : LampGold * 0.35f, 1);
         }
     }
 
@@ -468,7 +549,7 @@ public sealed partial class StormholdGame
         }
     }
 
-    private static void DrawFlipper(SampleCanvas v, Flipper f)
+    private static void DrawFlipper(SampleCanvas v, Flipper f, Rgb rubber)
     {
         var (tx, ty) = f.Tip;
         var x0 = MathF.Min(f.HingeX, tx) - 20;
@@ -485,7 +566,7 @@ public sealed partial class StormholdGame
             if (d >= 1) return;
             // Rubber round the edge, the lit white body inside it; a little shading from the light.
             var lit = 0.75f + 0.35f * MathF.Max(0, -0.6f * nx - 0.7f * ny);
-            v.Put(k, (d > -3.5f ? FlipperRubber : FlipperBody) * lit, 1);
+            v.Put(k, (d > -3.5f ? rubber : FlipperBody) * lit, 1);
         });
     }
 
@@ -531,6 +612,9 @@ public sealed partial class StormholdGame
         TinyFont.Draw(d, x, 0, Color.White, up.Score.ToString());
         if (Eye) TinyFont.Draw(d, 44, 0, RuneColor, EyeSecondsLeft.ToString());
         else if (selecting >= 0) TinyFont.Draw(d, 44, 0, Color.White, SelectSecondsLeft.ToString());
+        else if (gambleTicks > 0) TinyFont.Draw(d, 64 - TinyFont.Width("X2") - 10, 0, tick % 10 < 5 ? Color.White : Gold, "X2");
+        else if (hurryTicks > 0) TinyFont.Draw(d, 64 - TinyFont.Width((HurryValue / 1000) + "K") - 10, 0, Gold, (HurryValue / 1000) + "K");
+        else if (Surge) TinyFont.Draw(d, 64 - TinyFont.Width("2X") - 10, 0, tick % 16 < 8 ? Color.White : Gold, "2X");
         else if (Running == Mission.RampRush) TinyFont.Draw(d, 64 - TinyFont.Width((Hurry / 1000) + "K") - 10, 0, Gold, (Hurry / 1000) + "K");
         else if (Frenzy) TinyFont.Draw(d, 64 - TinyFont.Width((frenzyPot / 1000) + "K") - 10, 0, RuneColor, (frenzyPot / 1000) + "K");
         else if (Running != Mission.None) TinyFont.Draw(d, 44, 0, MissionSecondsLeft <= 5 && tick % 10 < 5 ? Color.White : Gold, MissionSecondsLeft.ToString());
@@ -564,6 +648,17 @@ public sealed partial class StormholdGame
         TinyFont.Draw(d, 59, 24, tick % 20 < 10 ? Color.White : Gold, ">");
         TinyFont.DrawCentered(d, 32, 30, RuneColor, m.Hint + " " + award);
         TinyFont.DrawCentered(d, 32, 36, tick % 30 < 20 ? Color.White : Color.Gray, "BUTTON GO");
+    }
+
+    /// <summary>The tower gamble: take the award, or risk it on the Skybridge for double. Flippers switch, a button picks.</summary>
+    private void DrawGamble(IDisplay d)
+    {
+        d.DrawRectangle(1, 22, 62, 21, Color.FromArgb(120, 100, 40), Color.Black);
+        TinyFont.DrawCentered(d, 32, 24, Gold, (gambleOffer / 1000) + "K");
+        var take = gambleChoice == 0;
+        TinyFont.Draw(d, 4, 31, take ? (tick % 10 < 6 ? Color.White : Gold) : Color.Gray, (take ? ">" : " ") + "TAKE");
+        TinyFont.Draw(d, 33, 31, !take ? (tick % 10 < 6 ? Color.White : Gold) : Color.Gray, (!take ? ">" : " ") + "RISK");
+        TinyFont.DrawCentered(d, 32, 37, RuneColor, take ? "SAFE" : "RAMP X2");
     }
 
     private void DrawBanner(IDisplay d)

@@ -53,7 +53,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     /// <summary>The shots a mode or a jackpot can light.</summary>
     internal enum Shot { Skybridge, Gale, Tower, Wards, Rune0, Rune1, Rune2 }
     internal const int ShotCount = 7;
-    internal const int StormMasterAward = 250000, LoopAward = 3000, SkybridgeAward = 7500, WardAward = 5000, DropAward = 250;
+    internal const int StormMasterAward = 250000, DropAward = 250;
     internal const int RoveTicks = 4 * TicksPerSecond, ChainTicks = 8 * TicksPerSecond, FrenzyCollectTicks = 10 * TicksPerSecond;
     internal const int SelectTicks = 10 * TicksPerSecond;
 
@@ -202,7 +202,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         var plunge = mine && Stage == Phase.Plunge;
         // The flipper button is lit in play; the action buttons light only when there's a choice to make.
         var flippers = mine && (plunge ? tick % 40 < 24 : Stage == Phase.Play);
-        var action = plunge || (mine && selecting >= 0 && tick % 20 < 12);
+        var action = plunge || (mine && Choosing && tick % 20 < 12);
         var lamp = (flippers ? 1 : 0) | (action ? 2 : 0);
         if (s.Lamp == lamp && tick % 120 != 0) return;
         console.LightButtons(action, flippers, action, action);
@@ -242,7 +242,8 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         var leftPressed = seat.Left && !leftWas;
         var rightPressed = seat.Right && !rightWas;
         // Choosing a mode at the tower: the flippers scroll, a button (or the clock) picks.
-        if (selecting >= 0 && Stage == Phase.Play) StepSelect(seat, leftPressed, rightPressed);
+        if (gambleOffer > 0 && Stage == Phase.Play) StepGambleChoice(seat, leftPressed, rightPressed);
+        else if (selecting >= 0 && Stage == Phase.Play) StepSelect(seat, leftPressed, rightPressed);
         // Lane change: a flipper press shifts the lit top lanes, to line a gap up with the ball.
         else if (live && Stage == Phase.Play)
         {
@@ -268,7 +269,8 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
                 break;
             case Phase.Drained:
                 Physics();
-                if (phaseTick >= DrainTicks) NextBall();
+                CountBonus();
+                if (phaseTick >= DrainTicks + (bonusTotal > 0 ? 60 : 0)) NextBall();
                 break;
             case Phase.Turn:
                 if (phaseTick >= TurnTicks) Begin(Phase.Plunge);
@@ -305,6 +307,12 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         if (!wasPulling) return;
         wasPulling = false;
         Launch(b, Pull);
+        // Holding the left flipper through the plunge arms the super skill shot: a Skybridge in six seconds.
+        if (seat.Left)
+        {
+            superSkillTicks = SuperSkillTicks;
+            Show("SUPER SKILL", Color.White, 50);
+        }
         Sfx.Play(StormholdSounds.Plunger, 0.7f + 0.3f * Pull);
         Pull = 0;
         skillArmed = true;
@@ -328,8 +336,12 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         if (saver > 0) saver--;
         if (tiltTicks > 0) tiltTicks--;
         if (boltTicks > 0) boltTicks--;
-        // The mode clock stands still while the player is choosing one.
-        if (selecting < 0) StepMode();
+        // The clocks stand still while the player is choosing.
+        if (!Choosing)
+        {
+            StepMode();
+            StepSkill();
+        }
         if (SpinTicks > 0) SpinTicks--;
         // A plunge that misses the top lanes misses the skill shot.
         if (skillArmed && phaseTick > 4 * TicksPerSecond) skillArmed = false;
@@ -407,6 +419,8 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
     private void Score(int points, [System.Runtime.CompilerServices.CallerMemberName] string source = "")
     {
         if (Tilted) return;
+        // Storm Surge doubles everything.
+        if (Surge) points *= 2;
         Up.Score += points;
         if (Ledger != null) Ledger[source] = Ledger.GetValueOrDefault(source) + points;
     }
@@ -431,7 +445,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
                 DropHit(c);
                 break;
             case PartKind.Target when speed > 150:
-                Score(1000);
+                LadderShot(Shot.Rune0 + c.Tag);
                 Sfx.Play(StormholdSounds.Target, pitch: 0.9f + c.Tag * 0.15f);
                 RuneFx(c);
                 ModeShot(Shot.Rune0 + c.Tag);
@@ -480,16 +494,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         Up.Ramps++;
         SkybridgeFx();
         Sfx.Play(StormholdSounds.Ramp);
-        var times = BoltLit ? 2 : 1;
-        if (ComboOpen)
-        {
-            combo++;
-            Score(5000 * combo * times);
-            Sfx.Play(Sfx.Combo, pitch: 0.9f + Math.Min(combo, 8) * 0.1f);
-            Show($"COMBO {combo + 1}", Gold, 60);
-        }
-        else combo = 0;
-        lastRampTick = tick;
+        LadderShot(Shot.Skybridge);
         if (BoltLit) Score(5000);
         var moded = ModeShot(Shot.Skybridge);
         if (Eye)
@@ -501,7 +506,6 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         else if (Tempest) TempestShot(Shot.Skybridge);
         else
         {
-            Score(SkybridgeAward);
             if (!Up.LockLit && !Up.EyeLit)
             {
                 Up.LockLit = true;
@@ -554,16 +558,8 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         loopsThisBall++;
         LoopFx();
         Sfx.Play(Sfx.Whoosh, 0.8f, 1.2f);
-        if (ComboOpen)
-        {
-            combo++;
-            Score(5000 * combo);
-            Show($"COMBO {combo + 1}", Gold, 60);
-        }
-        else combo = 0;
-        lastRampTick = tick;
-        // A flat award: the loop is the easier shot, so it pays less than the Skybridge.
-        Score(LoopAward);
+        // The loop is the easier shot, so its ladder climbs to less than the Skybridge's.
+        LadderShot(Shot.Gale);
         if (ModeShot(Shot.Gale)) return;
         if (Tempest)
         {
@@ -713,10 +709,10 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         switch (Running)
         {
             case Mission.RampRush:
-                WinMission(Hurry);
+                WinMission(Hurry, s);
                 break;
             case Mission.GaleRun:
-                if (++missionProgress >= 3) { WinMission(award); break; }
+                if (++missionProgress >= 3) { WinMission(award, s); break; }
                 Score(5000);
                 roveIndex = (roveIndex + 1) % Rove.Length;
                 Light(Rove[roveIndex]);
@@ -724,7 +720,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
                 Show($"{3 - missionProgress} MORE", RuneColor, 50);
                 break;
             case Mission.RuneHunt:
-                if (s == Shot.Gale) { WinMission(award); break; }
+                if (s == Shot.Gale) { WinMission(award, s); break; }
                 Score(5000);
                 if (++missionProgress < 3)
                 {
@@ -738,7 +734,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
                 }
                 break;
             case Mission.WardBreak:
-                if (s == Shot.Tower) { WinMission(award); break; }
+                if (s == Shot.Tower) { WinMission(award, s); break; }
                 Score(5000);
                 modeLit[(int)s] = false;
                 missionProgress++;
@@ -750,12 +746,12 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
                 else Show($"{3 - missionProgress} MORE", RuneColor, 50);
                 break;
             case Mission.CellSurge:
-                WinMission(frenzyPot + award);
+                WinMission(frenzyPot + award, s);
                 break;
             case Mission.BoltRace:
                 missionProgress++;
                 Score(10000 * missionProgress);
-                if (missionProgress >= ChainPath.Length) { WinMission(award); break; }
+                if (missionProgress >= ChainPath.Length) { WinMission(award, s); break; }
                 Light(ChainPath[missionProgress]);
                 stepTicks = ChainTicks;
                 Show($"CHAIN {missionProgress}", Gold, 50);
@@ -776,9 +772,10 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         return true;
     }
 
-    private void WinMission(int award)
+    private void WinMission(int award, Shot last)
     {
         Score(award);
+        StartHurry(last);
         Running = Mission.None;
         Array.Clear(modeLit);
         Up.ModesWon[missionIndex] = true;
@@ -892,13 +889,13 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         if (!Up.Drops.All(d => d)) return;
         Up.Wards++;
         wardsThisBall++;
-        Score(WardAward);
+        LadderShot(Shot.Wards);
         Sfx.Play(Sfx.Match);
         // A full bank lights a mission if none is waiting, else the mystery.
         if (!LightMission())
         {
             Up.MysteryLit = true;
-            Show("WARD " + WardAward, RuneColor);
+            Show("WARDS DOWN", RuneColor);
         }
         // The player's bank is complete and starts again; the stones themselves rise after a moment.
         Array.Clear(Up.Drops);
@@ -941,8 +938,9 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
                 break;
             default:
                 var award = new[] { 10000, 15000, 25000 }[random.Next(3)];
-                Score(award);
                 Show($"MYSTERY {award}", RuneColor);
+                if (Balls.Count == 1 && saucerBall != null) OfferGamble(award);
+                else Score(award);
                 break;
         }
     }
@@ -980,10 +978,11 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         saucerHold = SaucerHoldTicks;
         Sfx.Play(StormholdSounds.Toll);
         TollFx();
+        LadderShot(Shot.Tower);
         if (Running != Mission.None)
         {
             // In a mode the tower only serves the mode; a lock waits for later.
-            if (!ModeShot(Shot.Tower)) Score(1500);
+            ModeShot(Shot.Tower);
             saucerHold = 30;
             return;
         }
@@ -1009,17 +1008,19 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         if (!Up.LockLit)
         {
             if (Up.MysteryLit) Mystery();
-            else Score(1500);
             return;
         }
         Up.LockLit = false;
         Up.Locks++;
-        Score(25000);
         if (Up.Locks < 3)
         {
             Show($"LOCK {Up.Locks}", Gold);
+            // The lock's award can be taken, or risked on the Skybridge for double.
+            if (Balls.Count == 1) OfferGamble(25000);
+            else Score(25000);
             return;
         }
+        Score(25000);
         Up.Locks = 0;
         StartTempest();
     }
@@ -1054,6 +1055,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         saveAvailable = true;
         Sfx.Play(Sfx.Warning);
         Show("TEMPEST", BoltColor, 120);
+        sweepTicks = 90;
         TempestFx();
     }
 
@@ -1160,8 +1162,22 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         // The bonus counts what this ball did, times the lanes' multiplier.
         var bonus = Tilted ? 0 : (2000 * rampsThisBall + 750 * loopsThisBall + 500 * runesThisBall + 20 * bumpsThisBall + 2000 * wardsThisBall) * Multiplier;
         Score(bonus);
-        Show(Tilted ? "TILT" : $"BONUS {bonus}", Gold);
+        bonusTotal = bonus;
+        Show(Tilted ? "TILT" : "BONUS 0", Gold, 200);
         Begin(Phase.Drained);
+    }
+
+    private int bonusTotal;
+
+    /// <summary>The end-of-ball bonus counts up with a tick, the classic count, then holds.</summary>
+    private void CountBonus()
+    {
+        if (bonusTotal <= 0 || Tilted) return;
+        var shown = Math.Min(bonusTotal, (int)((long)bonusTotal * phaseTick / 75 / 100 * 100));
+        if (phaseTick >= 75) shown = bonusTotal;
+        if (phaseTick <= 75 && phaseTick % 5 == 0) Sfx.Play(Sfx.Tick, 0.6f, 1 + phaseTick / 150f);
+        bannerText = $"BONUS {shown}";
+        bannerTicks = Math.Max(bannerTicks, 30);
     }
 
     private void NextBall()
@@ -1205,10 +1221,11 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
         Balls.Add(new PinBall(Table.LaneX, Table.PlungerTop(0)) { Frozen = true });
         saucerBall = null;
         Multiplier = 1;
-        rampsThisBall = runesThisBall = bumpsThisBall = wardsThisBall = loopsThisBall = 0;
+        rampsThisBall = runesThisBall = bumpsThisBall = wardsThisBall = loopsThisBall = bonusTotal = 0;
         selecting = -1;
         Array.Clear(modeLit);
         superLit = false;
+        ResetSkill();
         saver = 0;
         saveAvailable = true;
         Pull = 0;

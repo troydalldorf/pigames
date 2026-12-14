@@ -100,7 +100,7 @@ Input Blind(StormholdGame g)
 {
     var input = Input.None;
     if (g.Stage == Phase.Plunge) return g.Tick % 80 < 50 ? Input.Pull : Input.None;
-    if (g.Selecting >= 0) return g.Tick % 2 == 0 ? Input.Action : Input.None;
+    if (g.Choosing) return g.Tick % 2 == 0 ? Input.Action : Input.None;
     foreach (var b in g.Balls)
         if (b.Y > 735 && b.Y < 815 && b.Vy > -200 && (b.Speed > 60 || g.Tick % 50 < 6)) input |= b.X < 239 ? Input.Left : Input.Right;
     return input;
@@ -126,7 +126,9 @@ Input Blind(StormholdGame g)
         if (g.Tempest) return g.SuperLit ? "Tower" : g.JackpotShot.ToString();
         if (g.Eye) return "Skybridge";
         if (g.TowerLit) return "Tower";
-        return g.Up.MissionLit ? "Skybridge" : "Gale";
+        // Nothing urgent: switch to an aimed shot it didn't just make, the lowest on its ladder.
+        var pick = new[] { 0, 1, 2 }.Where(i => i != g.LastLadder).MinBy(g.LadderLevel);
+        return pick switch { 0 => "Skybridge", 1 => "Gale", _ => "Tower" };
     }
     void Make(PinBall b, string want)
     {
@@ -155,7 +157,7 @@ Input Blind(StormholdGame g)
     while (g.State == GameOverState.None && ticks < 60 * 60 * 30)
     {
         Input input;
-        if (accuracy < 0 || g.Stage == Phase.Plunge || g.Selecting >= 0) input = Blind(g);
+        if (accuracy < 0 || g.Stage == Phase.Plunge || g.Choosing) input = Blind(g);
         else
         {
             input = Input.None;
@@ -462,6 +464,8 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
         var b = g.Balls[0];
         (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (Table.Saucer.X, Table.Saucer.Y - 2, 0, 100, 0, 100);
         for (var i = 0; i < 120; i++) r.Step();
+        // A lock offers the gamble: take it.
+        if (g.Choosing) { r.Step(Input.Action); for (var i = 0; i < 60; i++) r.Step(); }
     }
     for (var n = 0; n < 3; n++)
     {
@@ -656,6 +660,8 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
         var b = g.Balls[0];
         (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (Table.Saucer.X, Table.Saucer.Y - 2, 0, 100, 0, 100);
         for (var i = 0; i < 120; i++) r.Step();
+        // A lock offers the gamble: take it.
+        if (g.Choosing) { r.Step(Input.Action); for (var i = 0; i < 60; i++) r.Step(); }
     }
     Check(g.Tempest && g.JackpotShot == StormholdGame.Shot.Skybridge, "Tempest starts with the jackpot on the Skybridge");
     void Make(StormholdGame.Shot s)
@@ -686,15 +692,147 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
     Check(g.Players[0].Score - before >= StormholdGame.JackpotStart && g.JackpotShot != StormholdGame.Shot.Skybridge,
         $"the jackpot pays and moves on (+{g.Players[0].Score - before}, now on {g.JackpotShot})");
     var jackpot = g.Jackpot;
-    before = g.Players[0].Score;
+    var lit = g.JackpotShot;
     if (g.JackpotShot != StormholdGame.Shot.Skybridge) Make(StormholdGame.Shot.Skybridge);
-    Check(g.Players[0].Score - before < jackpot, $"an unlit shot doesn't pay the jackpot (+{g.Players[0].Score - before})");
+    Check(g.JackpotShot == lit && g.Jackpot == jackpot + 1000, $"an unlit shot doesn't collect the jackpot, it adds to it ({jackpot} -> {g.Jackpot})");
     for (var k = 0; k < 2; k++) Make(g.JackpotShot);
     Check(g.SuperLit, "three jackpots light the super jackpot at the tower");
     before = g.Players[0].Score;
     var super = g.Jackpot * StormholdGame.SuperTimes;
     Make(StormholdGame.Shot.Tower);
     Check(!g.SuperLit && g.Players[0].Score - before >= super, $"the tower pays the super jackpot (+{g.Players[0].Score - before})");
+}
+{
+    // Shot ladders: a shot from the flippers pays its ladder value and climbs; the same shot again pays a
+    // flat 1000 and doesn't; a shot fed by another (the Gale exit into the tower) doesn't climb either.
+    var r = Rig.InPlay(1);
+    var g = r.Game;
+    void Shoot(Rail rail)
+    {
+        if (g.Stage == Phase.Plunge) r.Launch();
+        var b = g.Balls.First(x => !x.Frozen && x.Rail == null);
+        var (mx, my) = rail.At(0);
+        var (tx, ty) = rail.Tangent(1);
+        g.FromFlippers = true;
+        (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (mx, my + 6, tx * 2800, ty * 2800, tx * 2800, ty * 2800);
+        for (var i = 0; i < 90; i++) r.Step(Input.Left | Input.Right);
+    }
+    g.Players[0].LockLit = true;
+    Shoot(g.Table.Skybridge);
+    Check(g.LadderLevel(0) == 1, "a Skybridge climbs its ladder");
+    Shoot(g.Table.Skybridge);
+    Check(g.LadderLevel(0) == 1, "the same shot again doesn't climb");
+    Shoot(g.Table.Gale);
+    Shoot(g.Table.Skybridge);
+    Check(g.LadderLevel(0) == 2 && g.LadderLevel(1) == 1, $"coming back from another shot climbs again ({g.LadderLevel(0)}, {g.LadderLevel(1)})");
+    if (g.Stage == Phase.Plunge) r.Launch();
+    var tb = g.Balls.First(x => !x.Frozen);
+    g.FromFlippers = false;
+    g.Players[0].LockLit = false;
+    g.Players[0].MissionLit = false;
+    (tb.X, tb.Y, tb.Vx, tb.Vy, tb.RollX, tb.RollY) = (Table.Saucer.X, Table.Saucer.Y - 2, 0, 100, 0, 100);
+    for (var i = 0; i < 20; i++) r.Step();
+    Check(g.LadderLevel(2) == 0, "a ball fed into the tower doesn't climb its ladder");
+    for (var i = 0; i < 60; i++) r.Step();
+
+    // Storm Surge: every ladder at the top doubles scoring for 30 seconds.
+    for (var i = 0; i < StormholdGame.Ladders; i++) g.LadderLevels[i] = StormholdGame.LadderTop;
+    g.LadderLevels[4] = StormholdGame.LadderTop - 1;
+    if (g.Stage == Phase.Plunge) r.Launch();
+    var rb = g.Balls.First(x => !x.Frozen && x.Rail == null);
+    var c = g.Table.Runes[1];
+    (rb.X, rb.Y, rb.Vx, rb.Vy, rb.RollX, rb.RollY) = (c.X0 - 30, (c.Y0 + c.Y1) / 2, 1500, 0, 1500, 0);
+    for (var i = 0; i < 20; i++) r.Step();
+    Check(g.Surge && g.LadderLevels.All(l => l == 0), "the last ladder to the top starts Storm Surge and the ladders start again");
+}
+{
+    // Steady hand: a ball held still on a raised flipper for a second, then shot, doubles the next shot.
+    var r = Rig.InPlay(1);
+    var g = r.Game;
+    var b = g.Balls[0];
+    (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (200, 700, 0, 0, 0, 0);
+    for (var i = 0; i < 200; i++) r.Step(Input.Left);
+    Check(g.SteadyArmed, "a cradled ball arms steady hand");
+    var (mx, my) = g.Table.Skybridge.At(0);
+    var (tx, ty) = g.Table.Skybridge.Tangent(1);
+    (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (mx, my + 6, tx * 2800, ty * 2800, tx * 2800, ty * 2800);
+    r.Step();
+    Check(g.Steady, "shooting it opens the steady window");
+    var before = g.Players[0].Score;
+    for (var i = 0; i < 90; i++) r.Step(Input.Left | Input.Right);
+    Check(g.Players[0].Score - before >= 2 * StormholdGame.LadderValues[0], $"the steady shot pays double (+{g.Players[0].Score - before})");
+}
+{
+    // Super skill shot: hold the left flipper through the plunge, then make the Skybridge in six seconds.
+    var r = new Rig(1);
+    for (var i = 0; i < 65; i++) r.Step(Input.Pull | Input.Left);
+    r.Step(Input.Left);
+    var g = r.Game;
+    Check(g.SuperSkill, "holding the left flipper through the plunge arms the super skill shot");
+    for (var i = 0; i < 30; i++) r.Step();
+    var b = g.Balls.First(x => !x.Frozen && x.Rail == null);
+    var (mx, my) = g.Table.Skybridge.At(0);
+    var (tx, ty) = g.Table.Skybridge.Tangent(1);
+    var before = g.Players[0].Score;
+    (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (mx, my + 6, tx * 2800, ty * 2800, tx * 2800, ty * 2800);
+    for (var i = 0; i < 90; i++) r.Step(Input.Left | Input.Right);
+    Check(!g.SuperSkill && g.Players[0].Score - before >= StormholdGame.SuperSkillAward, $"the Skybridge pays the super skill shot (+{g.Players[0].Score - before})");
+}
+{
+    // The tower gamble: a lock's award can be taken, or risked on the Skybridge for double; missing it loses it.
+    var r = Rig.InPlay(1);
+    var g = r.Game;
+    void Tower()
+    {
+        if (g.Stage == Phase.Plunge) r.Launch();
+        var b = g.Balls.First(x => !x.Frozen && x.Rail == null);
+        (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (Table.Saucer.X, Table.Saucer.Y - 2, 0, 100, 0, 100);
+        for (var i = 0; i < 30; i++) r.Step();
+    }
+    g.Players[0].LockLit = true;
+    Tower();
+    Check(g.GambleOffered && g.GambleOffer == 25000 && g.Balls.Any(b => b.Frozen), "a lock offers its award as a gamble and holds the ball");
+    r.Step(Input.Right); r.Step();
+    r.Step(Input.Action); r.Step();
+    Check(g.Gambling && !g.GambleOffered, "a flipper switches to RISK and a button takes it");
+    for (var i = 0; i < 40; i++) r.Step();
+    var b = g.Balls.First(x => !x.Frozen && x.Rail == null);
+    var (mx, my) = g.Table.Skybridge.At(0);
+    var (tx, ty) = g.Table.Skybridge.Tangent(1);
+    var before = g.Players[0].Score;
+    (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (mx, my + 6, tx * 2800, ty * 2800, tx * 2800, ty * 2800);
+    for (var i = 0; i < 90; i++) r.Step(Input.Left | Input.Right);
+    Check(!g.Gambling && g.Players[0].Score - before >= 50000, $"the Skybridge doubles the risked award (+{g.Players[0].Score - before})");
+
+    g.Players[0].LockLit = true;
+    Tower();
+    r.Step(Input.Right); r.Step();
+    r.Step(Input.Action); r.Step();
+    before = g.Players[0].Score;
+    if (g.Stage == Phase.Plunge) r.Launch();
+    for (var i = 0; i < 40; i++) r.Step();
+    var parked = g.Balls.First(x => !x.Frozen);
+    parked.Frozen = true;
+    for (var i = 0; i < StormholdGame.GambleTicks + 10; i++) r.Step();
+    Check(!g.Gambling && g.Players[0].Score - before < 25000, $"missing the Skybridge loses the risked award (+{g.Players[0].Score - before})");
+}
+{
+    // After a mode is won, its last shot lights a short hurry-up.
+    var r = Rig.InPlay(1);
+    var g = r.Game;
+    g.Players[0].MissionLit = true;
+    g.Players[0].LockLit = false;
+    var b = g.Balls[0];
+    (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (Table.Saucer.X, Table.Saucer.Y - 2, 0, 100, 0, 100);
+    for (var i = 0; i < 30; i++) r.Step();
+    r.Step(Input.Action);
+    for (var i = 0; i < 40; i++) r.Step();
+    b = g.Balls.First(x => !x.Frozen && x.Rail == null);
+    var (mx, my) = g.Table.Skybridge.At(0);
+    var (tx, ty) = g.Table.Skybridge.Tangent(1);
+    (b.X, b.Y, b.Vx, b.Vy, b.RollX, b.RollY) = (mx, my + 6, tx * 2800, ty * 2800, tx * 2800, ty * 2800);
+    for (var i = 0; i < 60; i++) r.Step(Input.Left | Input.Right);
+    Check(g.Players[0].ModesWon[0] && g.HurryOn && g.HurryShot == StormholdGame.Shot.Skybridge, "winning Ramp Rush lights a Skybridge hurry-up");
 }
 {
     // Directional nudge: up-left or up-right shoves the ball that way and doesn't flip; straight up lifts it.
@@ -761,7 +899,7 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
     var blind = Bots(6, -1);
     var aimed = Bots(6, 0.6);
     Check(aimed.Median >= 3 * blind.Median, $"aiming pays (median {aimed.Median} aiming 60% vs {blind.Median} blind)");
-    var shotsAndModes = new[] { "OnRailExit", "Loop", "TempestShot", "CatchSaucer", "WinMission", "ModeShot" }.Sum(k => aimed.Ledger.GetValueOrDefault(k));
+    var shotsAndModes = new[] { "OnRailExit", "Loop", "LadderShot", "Ladder SKYBRIDGE", "Ladder GALE", "Ladder TOWER", "Combo", "Hurry", "SuperSkill", "Stormrider", "Circuit", "Gamble", "TempestShot", "CatchSaucer", "WinMission", "ModeShot", "StepGambleChoice" }.Sum(k => aimed.Ledger.GetValueOrDefault(k));
     Check(shotsAndModes > 0.6 * aimed.Ledger.Values.Sum(), $"aimed shots and modes earn most of it ({100.0 * shotsAndModes / aimed.Ledger.Values.Sum():0}%)");
     Check(aimed.Modes >= 2 * Math.Max(0.5, blind.Modes), $"an aiming player wins more modes ({aimed.Modes:0.0} a game vs {blind.Modes:0.0})");
 }
