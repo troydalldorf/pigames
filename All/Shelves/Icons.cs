@@ -1218,6 +1218,39 @@ public static class Icons
             var s = F(t * 8) % 9;
             if (s < 5) g.R(wires[0].P[s] % 4 * 6 + 2, wires[0].P[s] / 4 * 6 + 2, 2, 2, "#ffffff");
         },
+        ["Turnover"] = (g, t) =>
+        {
+            // A braced steel tin tips a quarter turn; the baker drops to the new floor and eats the sweet there.
+            var k = t % 3;
+            var e = Math.Clamp((k - .6) / .5, 0, 1);
+            e = e * e * (3 - 2 * e);
+            var a = e * Math.PI / 2;
+            double cos = Math.Cos(a), sin = Math.Sin(a), scale = 1 / (cos + sin);
+            for (var y = 0; y < 24; y++)
+            for (var x = 0; x < 24; x++)
+            {
+                double dx = (x - 11.5) / scale, dy = (y - 11.5) / scale;
+                int u = (int)Math.Floor(dx * cos + dy * sin + 12), v = (int)Math.Floor(-dx * sin + dy * cos + 12);
+                if (u is < 0 or > 23 || v is < 0 or > 23) continue;
+                var rim = u < 5 || u > 18 || v < 5 || v > 18;
+                var shelf = v is >= 5 and < 10 && u is >= 14 and < 19;
+                if (!rim && !shelf) { g.S(x, y, "#0a0814"); continue; }
+                int i = (u < 12 ? u : 23 - u) % 5, j = (v < 12 ? v : 23 - v) % 5;
+                if (shelf) (i, j) = (u - 14, v - 5);
+                g.S(x, y, i == 2 && j == 2 ? "#f4f0ff" : i is > 0 and < 4 && j is > 0 and < 4 ? i == j || i + j == 4 ? "#b4aadc" : "#0c0818" : "#4a4270");
+            }
+            // The baker starts low on the left, rides the turn up the wall, then drops onto the sweet.
+            var fall = Math.Clamp((k - 1.15) / .3, 0, 1);
+            (int X, int Y) At(double lx, double ly) =>
+                ((int)Math.Round(11.5 + (lx * cos - ly * sin) * scale) - 1, (int)Math.Round(11.5 + (lx * sin + ly * cos) * scale) - 1);
+            var (sx, sy) = At(5, 5);
+            if (fall < 1) g.R(sx, sy, 3, 3, "#ff5890");
+            var (px, py) = At(-3.5, 4);
+            py += (int)Math.Round(7 * fall * fall);
+            g.R(px, py, 3, 1, "#f4f4ff");
+            g.R(px, py + 1, 3, 1, "#f0a070");
+            g.R(px, py + 2, 3, 1, "#5a78ff");
+        },
         ["Shunt"] = (g, t) =>
         {
             // A robot walks a crate onto its lamp: the lamp lights, a chase runs round the walls, then again.
