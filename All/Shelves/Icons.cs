@@ -1218,6 +1218,80 @@ public static class Icons
             var s = F(t * 8) % 9;
             if (s < 5) g.R(wires[0].P[s] % 4 * 6 + 2, wires[0].P[s] / 4 * 6 + 2, 2, 2, "#ffffff");
         },
+        ["Hearthstead"] = (g, t) =>
+        {
+            // A little two-sided island: grass and a tree on top, then it rolls over to crystals and stars.
+            var k = t % 5;
+            var roll = k < 2.2 ? 0 : k < 2.7 ? (k - 2.2) * 2 : k < 4.5 ? 1 : 1 - (k - 4.5) * 2;
+            var squash = Math.Abs(Math.Cos(roll * Math.PI));
+            var under = roll > .5;
+            g.R(0, 0, 24, 24, under ? "#150a30" : "#12386e");
+            if (under)
+                foreach (var (x, y) in new[] { (3, 3), (9, 2), (18, 4), (21, 8), (2, 10), (14, 2), (20, 21), (4, 21) }) g.S(x, y, (int)(t * 3 + x) % 5 == 0 ? "#6a5cb0" : "#d8dcff");
+            void Px(int x, int y, string c)
+            {
+                // y is measured from the middle of the island, up being out of the side that shows.
+                var row = 14 - (int)Math.Round(y * squash);
+                g.S(x, row, c);
+            }
+            for (var x = 2; x < 22; x++)
+            {
+                var deep = 5 - Math.Abs(x - 12) / 3;
+                for (var y = -deep; y <= 0; y++)
+                    Px(x, y, y == 0 ? under ? (x * 7 % 5 == 0 ? "#6ef5e1" : "#54389a") : x % 3 == 0 ? "#5a9a3c" : "#6eb848"
+                        : y > -3 ? under ? "#423c56" : (x + y) % 4 == 0 ? "#86603e" : "#7a563a" : (x * y) % 3 == 0 ? "#80808a" : "#6c6c74");
+            }
+            if (under)
+            {
+                for (var y = 1; y < 8; y++)
+                for (var x = 5; x < 9; x++) if (x is 6 or 7 || y < 5) Px(x, y, (x + y) % 4 == 0 ? "#d6fffa" : "#46c8dc");
+                for (var y = 1; y < 5; y++) Px(16, y, "#c4b4ce");
+                for (var x = 13; x < 20; x++) { Px(x, 5, "#e24696"); if (x is > 13 and < 19) Px(x, 6, x % 3 == 0 ? "#ffd6f0" : "#e24696"); }
+                return;
+            }
+            for (var y = 1; y < 5; y++) { Px(6, y, "#6a4f32"); Px(7, y, "#54402a"); }
+            for (var y = 4; y < 10; y++)
+            for (var x = 3; x < 11; x++)
+                if (!((x is 3 or 10) && y is 4 or 9)) Px(x, y, (x * 3 + y * 5) % 4 == 0 ? "#50963c" : "#346e2a");
+            for (var y = 1; y < 5; y++)
+            for (var x = 14; x < 19; x++)
+                Px(x, y, x is 14 or 18 || y == 4 ? "#a03e2e" : y == 3 ? (int)(t * 8) % 2 == 0 ? "#ff8228" : "#ffb040" : "#ffec96");
+        },
+        ["Night Raid"] = (g, t) =>
+        {
+            // The hearth in the dark, with eyes closing in from both sides until a swing pops one.
+            g.R(0, 0, 24, 24, "#0a0820");
+            foreach (var (x, y) in new[] { (2, 2), (7, 4), (13, 1), (19, 3), (22, 7), (4, 8) }) g.S(x, y, (int)(t * 2 + x) % 4 == 0 ? "#4c4880" : "#c8ccf4");
+            g.R(0, 19, 24, 5, "#1c3c20");
+            for (var x = 0; x < 24; x += 3) g.S(x, 19, "#2c5a2c");
+            for (var d = 4; d < 11; d++)
+            {
+                g.S(12 - d, 19, d < 7 ? "#7a6a2a" : "#3c5226");
+                g.S(11 + d, 19, d < 7 ? "#7a6a2a" : "#3c5226");
+            }
+            g.R(9, 17, 6, 2, "#70625c");
+            var f = (int)(t * 8) % 3;
+            g.R(10, 13, 4, 4, "#ff8228");
+            g.R(11, 11 - f % 2, 2, 4, "#ff8228");
+            g.S(10 + f, 12, "#ff5a1e");
+            g.R(11, 14, 2, 3, "#ffec96");
+            var k = t % 3 / 3;
+            foreach (var (from, dir) in new[] { (-5, 1), (23, -1) })
+            {
+                var x = from + dir * (int)(k * 9);
+                if (k > .85 && dir > 0)
+                {
+                    foreach (var (a, b) in new[] { (0, 0), (5, 1), (1, 5), (5, 6), (3, -1) }) g.S(x + a, 12 + b, "#be78ff");
+                    continue;
+                }
+                var y = 12 + (int)(t * 4 + from) % 2;
+                g.R(x + 1, y, 4, 7, "#783cb8");
+                g.R(x, y + 1, 6, 5, "#783cb8");
+                g.R(x + 1, y + 1, 4, 5, "#140a22");
+                g.S(x + 1, y + 2, "#ff465a");
+                g.S(x + 4, y + 2, "#ff465a");
+            }
+        },
         ["Turnover"] = (g, t) =>
         {
             // A braced steel tin tips a quarter turn; the baker drops to the new floor and eats the sweet there.
