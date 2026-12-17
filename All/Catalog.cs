@@ -43,6 +43,7 @@ using Ninefold;
 using Patchbay;
 using Shunt;
 using Turnover;
+using Hearthstead;
 using Recall;
 using Rivetrun;
 using Morris;
@@ -181,6 +182,9 @@ public static class Catalog
         Game("Delvebound", Shelf.Action, M("1P", () => new DelveboundGame()), M("CO-OP", () => new DelveboundGame(DelveboundMode.Coop))),
         Game("Hot Pass", Shelf.Action, M("1P", () => new HotPassGame()), M("CO-OP", () => new HotPassGame(HotPassMode.Coop)), M("2P", () => new HotPassGame(HotPassMode.Versus))),
         Game("Emberhold", Shelf.Action, M("1P", () => new EmberholdGame()), M("CO-OP", () => new EmberholdGame(EmberholdMode.Coop))),
+        // Opens on its own picker: the Mix, Gold Rush, Paintball or Hide and Seek, against the computer or a split panel.
+        Game("Hearthstead", Shelf.Action, M("1P", () => new HearthsteadGame(), play: PlayStyle.VsComputer), M("2P", () => new HearthsteadGame(HearthsteadMode.Versus))),
+        Game("Night Raid", Shelf.Action, M("1P", () => new HearthsteadGame(HearthsteadMode.Raid)), M("CO-OP", () => new HearthsteadGame(HearthsteadMode.RaidTogether))),
         Game("Skyburst", Shelf.Action, M("1P", () => new SkyburstGame()), M("2P", () => new SkyburstGame(SkyburstMode.Duel))),
         Game("Jaywalker", Shelf.Action, M("1P", () => new JaywalkerGame()), M("2P", () => new JaywalkerGame(JaywalkerMode.Crossfire))),
 
