@@ -15,6 +15,7 @@ using Lanternfall.Bits;
 // Keep the depth reached (and anything else saved) out of the real data folder.
 var dataDir = Path.Combine(Path.GetTempPath(), "lanternfall-sim-" + Environment.ProcessId);
 Environment.SetEnvironmentVariable("PIGAMES_DATA", dataDir);
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var wanderers = args.Length > 0 ? int.Parse(args[0]) : 6;
 var snapDir = Environment.GetEnvironmentVariable("LANTERNFALL_SNAP");
@@ -384,6 +385,9 @@ foreach (var n in new[] { "FLARE", "BLAZE", "BRAZIER" })
     Check(totals[n] > 0, $"{n.ToLower()} happens in play");
 
 try { Directory.Delete(dataDir, true); } catch (Exception) { }
+Check(Core.Sounds.Audio.PlayCount("lanternfall depth 1") > 0, "music: lanternfall depth 1 plays");
+Check(Core.Sounds.Audio.PlayCount("lanternfall depth 2") > 0, "music: lanternfall depth 2 plays");
+Check(Core.Sounds.Audio.PlayCount("lanternfall depth 3") > 0, "music: lanternfall depth 3 plays");
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 

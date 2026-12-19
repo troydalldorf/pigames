@@ -27,7 +27,7 @@ public enum JaywalkerMode
 ///
 /// Runs in fixed 30-per-second ticks timed by a clock, so its speed doesn't depend on the frame rate.
 /// </summary>
-public partial class JaywalkerGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
+public partial class JaywalkerGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed, IHoldYellowToPause
 {
     public const int TicksPerSecond = 30;
     private const double TickMs = 1000.0 / TicksPerSecond;
@@ -42,6 +42,7 @@ public partial class JaywalkerGame : IDuoPlayableGameElement, IHighScoreGame, IO
     private readonly Random random;
     private readonly Jay[] jays;
     private Street street = null!;
+    private readonly MusicLoop music = new();
     private double lastMs = double.NaN, accumulatedMs;
     private int tick, introLeft;
     private float cam, wall;
@@ -214,6 +215,9 @@ public partial class JaywalkerGame : IDuoPlayableGameElement, IHighScoreGame, IO
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 6); i++) Tick();
+        // Crossfire has no distance to go by, so it's the round's clock: up at half time, and again in the sudden rush.
+        if (!gameOver && roundOverAt < 0)
+            music.Play(JaywalkerMusic.Rag, Crossfire ? roundTicks * 2 / SuddenRushTicks : JaywalkerMusic.Pace(jays[0].MaxRow, mutator == "RUSH"));
     }
 
     private void Tick()

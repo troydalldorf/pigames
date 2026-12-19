@@ -15,6 +15,7 @@ public class GameRunner : IDisposable
     private readonly Player1Console p1Console;
     private readonly Player2Console p2Console;
     private readonly PolledConsole polled1, polled2;
+    private readonly HoldToPause holdToPause;
     private readonly InputPoller poller = new();
     private readonly PlayableGameOverElement gameOverElement;
     private readonly PauseElement pauseElement;
@@ -31,6 +32,7 @@ public class GameRunner : IDisposable
         p2Console = new Player2Console();
         polled1 = new PolledConsole(p1Console);
         polled2 = new PolledConsole(p2Console);
+        holdToPause = new HoldToPause(polled1);
         this.pauseElement = new PauseElement(fontFactory);
         this.gameOverElement = new PlayableGameOverElement(fontFactory);
     }
@@ -64,7 +66,10 @@ public class GameRunner : IDisposable
                 ge => ge.State != GameOverState.None && ge is IHighScoreGame hs && Leaderboard.Qualifies(hs),
                 () => leaderboardElement.Begin((IHighScoreGame)playing.Element))
             .AddTransition(gameOver, ge => ge.State != GameOverState.None)
-            .AddTransition(paused, _ => canPause && (poller.Running ? polled1.Held : p1Console.ReadButtons()).IsYellowPushed());
+            // Yellow pauses at once, unless the game uses Yellow itself: then it has to be held.
+            .AddTransition(paused, ge => canPause && (UsesYellow(ge) && poller.Running
+                ? holdToPause.ShouldPause
+                : (poller.Running ? polled1.Held : p1Console.ReadButtons()).IsYellowPushed()));
         gameOver
             .AddTransition(playing, ge => gameOverElement.GameOverAction == GameOverAction.PlayAgain, () =>
             {
@@ -110,10 +115,19 @@ public class GameRunner : IDisposable
             {
                 polled1.Reset();
                 polled2.Reset();
+                holdToPause.Reset();
                 if (duo) poller.Start(polled1, polled2);
                 else poller.Start(polled1);
             }
             else if (!background && poller.Running) poller.Stop();
+
+            var holding = canPause && background && UsesYellow(current.Element);
+            if (holding)
+            {
+                holdToPause.ActsOnPress = ((IHoldYellowToPause)current.Element).YellowActsOnPress;
+                holdToPause.Update();
+            }
+            IPlayerConsole player1 = holding ? holdToPause : background ? polled1 : p1Console;
 
             if (fixedStep)
             {
@@ -125,7 +139,7 @@ public class GameRunner : IDisposable
                 for (var i = 0; i < due; i++)
                 {
                     steps++;
-                    current.Element.HandleInput(polled1);
+                    current.Element.HandleInput(player1);
                     if (current.Element is IDuoPlayableGameElement duoGame) duoGame.Handle2PInput(polled2);
                     current.Element.Update();
                     if (current.Element.State != GameOverState.None) break;
@@ -139,7 +153,7 @@ public class GameRunner : IDisposable
                 // starts afresh, so time spent here isn't caught up in a burst afterwards.
                 stepClock.Restart();
                 stepper?.Reset();
-                current.Element.HandleInput(background ? polled1 : p1Console);
+                current.Element.HandleInput(player1);
                 if (current.Element is IDuoPlayableGameElement p2GameElement)
                     p2GameElement.Handle2PInput(background ? polled2 : p2Console);
                 timing.Mark(FrameTiming.Input);
@@ -148,6 +162,7 @@ public class GameRunner : IDisposable
             }
             display.Clear();
             current.Element.Draw(display);
+            if (holding) holdToPause.Draw(display);
             timing.Mark(FrameTiming.Draw);
             display.Update(frameIntervalMs);
             timing.Mark(FrameTiming.Show);
@@ -162,6 +177,8 @@ public class GameRunner : IDisposable
         Played?.Invoke(name, started.Elapsed);
         DisposeGame(playing.Element);
     }
+
+    private static bool UsesYellow(IPlayableGameElement game) => game is IHoldYellowToPause;
 
     /// <summary>
     /// Waits (up to a second) until neither player is holding a button, so a press meant for

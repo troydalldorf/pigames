@@ -78,6 +78,30 @@ public static class Icons
                 }
             }
         },
+        ["Wrecking Run"] = (g, t) =>
+        {
+            // A buggy shells a striped chimney until it goes over onto the radar.
+            for (var x = 0; x < 24; x++) for (var y = 0; y < 24; y++) if ((x * 5 + y * 11) % 13 == 0) g.S(x, y, "#2a1a0c");
+            var p = t % 3.2;
+            var down = p > 2.0;
+            g.R(16, 7, 8, 9, down ? "#4a4038" : "#525052");
+            if (!down) { g.C(20, 11, 3, "#143a2c"); g.L(20, 11, 20 + Cos(t * 3) * 3, 11 + Sin(t * 3) * 3, "#28be78"); }
+            else for (var i = 0; i < 9; i++) g.S(16 + i * 5 % 8, 7 + i * 7 % 9, "#8a7a68");
+            if (p < 1.4)
+            {
+                g.R(9, 9, 5, 5, "#968a7a"); g.R(10, 10, 3, 3, "#100c0c");
+                g.S(13, 9, p > 0.7 ? "#ff7828" : "#ffffff"); g.S(13, 13, "#ffffff");
+                var b = p * 2 % 1;
+                g.S(13, 19 - b * 5, "#ffc86e");
+            }
+            else
+            {
+                var reach = (int)(Math.Min(1, (p - 1.4) / 0.6) * 12);
+                for (var x = 0; x < reach; x++) g.R(11 + x, 10, 1, 3, x / 3 % 2 == 0 ? "#b4301e" : "#968a7a");
+                if (p > 2.0 && p < 2.5) g.O(19, 11, 1 + (int)((p - 2.0) * 12), "#ff8a1e");
+            }
+            g.R(11, 19, 5, 4, "#ff7614"); g.R(11, 19, 1, 4, "#181414"); g.R(15, 19, 1, 4, "#181414"); g.L(13, 20, 13, 17, "#ebe1cd");
+        },
         ["Breachline"] = (g, t) =>
         {
             // A soldier pushes right along a jungle track, shoots a rifleman and lobs a grenade into a bunker.
@@ -1660,6 +1684,22 @@ public static class Icons
             if (p < 0.4) Core.Cards.CardArt.DrawFlip(g, 12, 8, king, (float)(p / 0.4));
             else if (p < 1.6) Core.Cards.CardArt.Draw(g, 12, 8, king);
             else Core.Cards.CardArt.DrawFlip(g, 12, 8, king, (float)(1 - (p - 1.6) / 0.4));
+        },
+        ["Dead Man's Dice"] = (g, t) =>
+        {
+            // By candlelight a cup rattles, comes down, then lifts off a skull and a five.
+            g.R(0, 0, 24, 24, "#0a1614");
+            g.R(0, 17, 24, 7, "#3a1c10"); g.R(0, 17, 24, 1, "#784222");
+            g.R(2, 11, 7, 7, "#8a141c");
+            g.R(3, 12, 5, 3, "#e9dfc4"); g.S(4, 13, "#4a0f14"); g.S(6, 13, "#4a0f14"); g.S(4, 15, "#e9dfc4"); g.S(6, 15, "#e9dfc4");
+            g.R(11, 11, 7, 7, "#e9dfc4");
+            foreach (var (x, y) in new[] { (12, 12), (16, 12), (14, 14), (12, 16), (16, 16) }) g.S(x, y, "#26100c");
+            var p = t % 3.2;
+            var up = p < 1.3 ? 0 : p < 2.85 ? Min(1, (p - 1.3) / 0.35) : 1 - Min(1, (p - 2.85) / 0.2);
+            var dx = p < 1 ? (int)Round(Sin(t * 26)) : 0;
+            var dy = -(int)Round(up * 20);
+            for (var j = 0; j < 12; j++) g.R(2 - j / 6 + dx, 7 + j + dy, 17 + j / 6 * 2, 1, j is 2 or 3 ? "#d29632" : "#823c1e");
+            g.R(21, 12, 2, 6, "#e9dfc4"); g.S(21, 11, "#ffc846"); g.S(21 + F(t * 7) % 2, 10, "#ff6e1e");
         },
         ["Poker"] = (g, t) =>
         {

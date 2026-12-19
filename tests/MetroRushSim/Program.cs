@@ -7,6 +7,7 @@ using MetroRush.Bits;
 
 // Metro Rush sim: the rules one by one, then the autopilot on long runs (it must never be trapped),
 // then frame cost and panel brightness. METRO_SNAP=<dir> also saves PNG snapshots along a run.
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var storage = Directory.CreateTempSubdirectory("metro-rush-sim-");
 Environment.SetEnvironmentVariable("PIGAMES_DATA", storage.FullName);
 try
@@ -129,6 +130,7 @@ try
     Console.WriteLine($"Brightness: mean {brightness.Average() * 100:0.0}%, p99 {brightness[(int)(brightness.Count * 0.99)] * 100:0.0}%, max {brightness[^1] * 100:0.0}%.");
     Console.WriteLine($"Demo run: {game.Game.Run.Dist:0} m, {game.Game.Run.Coins} coins, {game.Game.Run.NearMisses} near misses, {game.Game.Run.Crashes} crashes, score {game.Game.Run.Score}.");
     Check(brightness.Average() < 0.3, "The panel averages under 30% brightness.");
+    Check(Core.Sounds.Audio.PlayCount("metro groove") > 0, "The music plays.");
     Console.WriteLine("Metro Rush simulation passed.");
 }
 finally { storage.Delete(true); }

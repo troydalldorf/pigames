@@ -41,6 +41,8 @@ public sealed class Sound
 
     /// <summary>The sound in the current <see cref="Style"/>.</summary>
     public float[] Samples => recipe.Get(Style);
+    /// <summary>Whether it's been rendered in the current style, so playing it costs nothing.</summary>
+    public bool IsRendered => recipe.Has(Style);
     /// <summary>The sound in a given style.</summary>
     public float[] Render(SoundStyle style) => recipe.Get(style);
     public double Seconds => Samples.Length / (double)Rate;
@@ -55,18 +57,30 @@ public sealed class Sound
         this.recipe = recipe;
     }
 
-    /// <summary>Rendered once per style, on first use; a race at worst renders twice.</summary>
+    /// <summary>Rendered once per style, on first use; anyone else who asks meanwhile waits for it.</summary>
     private sealed class Recipe(Func<SoundStyle, float[]> render)
     {
         private float[]? clean, chip;
 
-        public float[] Get(SoundStyle style) => style == SoundStyle.Chip
-            ? chip ??= render(SoundStyle.Chip)
-            : clean ??= render(SoundStyle.Clean);
+        public bool Has(SoundStyle style) => (style == SoundStyle.Chip ? Volatile.Read(ref chip) : Volatile.Read(ref clean)) != null;
+
+        public float[] Get(SoundStyle style)
+        {
+            ref var made = ref style == SoundStyle.Chip ? ref chip : ref clean;
+            if (Volatile.Read(ref made) is { } ready) return ready;
+            lock (this)
+            {
+                if (made == null) Volatile.Write(ref made, render(style));
+                return made!;
+            }
+        }
     }
 
     /// <summary>A sound from samples made some other way; it plays the same in every style.</summary>
     public static Sound FromSamples(string name, float[] samples) => new(name, _ => samples);
+
+    /// <summary>A sound rendered by a function of the style, the first time each style is needed.</summary>
+    public static Sound Rendered(string name, Func<SoundStyle, float[]> render) => new(name, render);
 
     /// <summary>
     /// A tone sliding from <paramref name="from"/> to <paramref name="to"/> Hz over <paramref name="seconds"/>.

@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net8.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\..\Swarmfall\Swarmfall.csproj" />
+      <ProjectReference Include="..\..\Breakout\Breakout.csproj" />
+      <ProjectReference Include="..\..\Breakaway\Breakaway.csproj" />
+      <ProjectReference Include="..\..\Round42\Round42.csproj" />
+      <ProjectReference Include="..\..\Stormhold\Stormhold.csproj" />
+      <ProjectReference Include="..\..\Lanternfall\Lanternfall.csproj" />
+      <ProjectReference Include="..\..\PacificWings\PacificWings.csproj" />
+      <ProjectReference Include="..\..\Jaywalker\Jaywalker.csproj" />
+      <ProjectReference Include="..\..\Tetris\Tetris.csproj" />
+      <ProjectReference Include="..\..\Sunstrike\Sunstrike.csproj" />
+      <ProjectReference Include="..\..\MetroRush\MetroRush.csproj" />
+      <ProjectReference Include="..\..\Brinepop\Brinepop.csproj" />
+      <ProjectReference Include="..\..\Delvebound\Delvebound.csproj" />
+      <ProjectReference Include="..\..\Emberhold\Emberhold.csproj" />
+      <ProjectReference Include="..\..\HotPass\HotPass.csproj" />
+      <ProjectReference Include="..\..\Kartwheel\Kartwheel.csproj" />
+      <ProjectReference Include="..\..\Pong\Pong.csproj" />
+      <ProjectReference Include="..\..\Rivetrun\Rivetrun.csproj" />
+      <ProjectReference Include="..\..\Starfall\Starfall.csproj" />
+      <ProjectReference Include="..\..\Topple\Topple.csproj" />
+      <ProjectReference Include="..\..\WreckingRun\WreckingRun.csproj" />
+    </ItemGroup>
+
+</Project>

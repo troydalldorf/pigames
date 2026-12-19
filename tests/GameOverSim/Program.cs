@@ -82,6 +82,7 @@ Check(PlayOf("Pairs", "CPU") == PlayStyle.VsComputer, "Pairs CPU is against the 
 Check(PlayOf("Chess", "1P") == PlayStyle.VsComputer && PlayOf("Chess", "MATE") == PlayStyle.Solo, "Chess 1P is against the computer; Mate Rush is solo");
 Check(PlayOf("Blackjack", "1P") == PlayStyle.Solo, "Blackjack is a solo run (it always ends in a plain game over)");
 Check(PlayOf("Poker", "TEXAS") == PlayStyle.Solo && PlayOf("Poker", "DRAW") == PlayStyle.Solo, "Poker runs are solo");
+Check(PlayOf("Dead Man's Dice", "1P") == PlayStyle.VsComputer, "Dead Man's Dice is against the computer");
 Check(modes.All(m => Enum.IsDefined(m.Play)), "every mode has a play style");
 foreach (var group in modes.GroupBy(m => m.Play).OrderBy(g => g.Key))
     Console.WriteLine($"     {group.Key}: {group.Count()} modes");

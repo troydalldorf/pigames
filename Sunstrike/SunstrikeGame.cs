@@ -32,6 +32,7 @@ public sealed class SunstrikeGame : IPlayableGameElement, IHighScoreGame, IOwnBu
     private readonly List<FlightEvent> events = new();
     private readonly View view;
     private readonly int seed;
+    private readonly MusicLoop music = new();
     private double lastMs = double.NaN, accumulatedMs;
     private int endIn = -1, gunSoundAt = -100, lockSoundAt = -100, continueIn = -1, slowFor, slowDelay;
     private float slowScale = 1;
@@ -193,6 +194,8 @@ public sealed class SunstrikeGame : IPlayableGameElement, IHighScoreGame, IOwnBu
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
+        if (picking) music.Play(SunstrikeMusic.StageSongs[choice % SunstrikeMusic.StageSongs.Length], 0, 0.4f);
+        else if (State == GameOverState.None && SunstrikeMusic.For(Flight) is { } m) music.Play(m.Song, m.Intensity);
     }
 
     private void Tick()

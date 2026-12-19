@@ -17,6 +17,9 @@ internal static class SkyburstSounds
     public static readonly Sound Salute = Sound.Noise(0.4, 4000, 150, 0.4f, 0.001, 1.4)
         .With(Sound.Tone(Wave.Square, 220, 40, 0.2, 0.2f, 0.001, 2)).Named("skyburst salute");
 
+    /// <summary>A perfect shot's chime, made at A5 and played an octave above the rocket's note in the music.</summary>
+    public static readonly Sound Chime = Sound.Tone(Wave.Pulse12, 880, 880, 0.16, 0.12f, 0.002, 1.6).Echo(0.07, 0.35f, 1).Named("skyburst chime");
+
     /// <summary>A rocket that fizzled.</summary>
     public static readonly Sound Fizzle = Sound.Noise(0.25, 5000, 800, 0.12f, 0.01, 1)
         .With(Sound.Tone(Wave.Saw, 700, 150, 0.25, 0.08f, 0.01, 1)).Named("skyburst fizzle");

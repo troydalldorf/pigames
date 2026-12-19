@@ -12,6 +12,7 @@ using Core.Display;
 using Topple;
 using Topple.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var games = args.Length > 0 ? int.Parse(args[0]) : 10;
 void Check(bool ok, string what)
@@ -191,6 +192,8 @@ Check(avg < 40, $"frames stay dim enough for the supply: mean level {avg:0.0}/25
 Check(brightest < 90, $"no second-long stretch is too bright ({brightest:0.0})");
 drawMs.Sort();
 Console.WriteLine($"     drawing a frame: median {drawMs[drawMs.Count / 2]:0.00} ms, 99th percentile {drawMs[(int)(drawMs.Count * 0.99)]:0.00} ms (on this Mac)");
+
+Check(Core.Sounds.Audio.PlayCount("topple stomp") > 0, "music: topple stomp plays");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

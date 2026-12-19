@@ -89,6 +89,43 @@ var chipped = Read()[before..];
 var chipPeak = chipped.Length == 0 ? 0 : chipped.Max(s => Math.Abs((int)s)) / 32767.0;
 Check(chipPeak > 0.1 && chipPeak < 0.3, $"and plays through the mixer at about the same level ({chipPeak:0.00})");
 Sound.Style = SoundStyle.Chip;
+
+// Music follows the game's clock. The track is a ramp, so each sample says where in the track it's from.
+{
+    var ramp = Sound.FromSamples("ramp", Enumerable.Range(0, Sound.Rate * 20).Select(i => 0.1f + i / (Sound.Rate * 20f) * 0.4f).ToArray());
+    double At(short s) => (s / 32767.0 - 0.1) / 0.4 * 20;
+    void Run(double from, int ms) { var t = Stopwatch.StartNew(); while (t.ElapsedMilliseconds < ms) { Audio.Music(ramp, from + t.Elapsed.TotalSeconds); Thread.Sleep(45); } }
+    before = Read().Length;
+    Run(0, 2000);
+    var playing = Read()[before..];
+    Check(playing.Length > Sound.Rate * 1.8 && Math.Abs(At(playing[^1]) - 2.05) < 0.15, $"music keeps to the game's clock ({At(playing[^1]):0.00}s in after 2s of uneven frames)");
+    // A hole or a hop shows as a step bigger than the ramp and rounding make.
+    var hops = Enumerable.Range(Sound.Rate / 2, playing.Length - Sound.Rate / 2 - 1).Count(i => Math.Abs(playing[i + 1] - playing[i]) > 20);
+    Check(hops == 0, $"without hops or gaps ({hops})");
+    Thread.Sleep(900);
+    var paused = Read().Length;
+    Thread.Sleep(400);
+    Check(Read().Length == paused, "it stops by itself when the game pauses");
+    Run(2, 600);
+    Check(Math.Abs(At(Read()[^1]) - 2.65) < 0.15, $"and picks up where the game does ({At(Read()[^1]):0.00}s)");
+    Run(10, 400);
+    Check(Math.Abs(At(Read()[^1]) - 10.45) < 0.15, $"a big jump in the game's clock moves the music too ({At(Read()[^1]):0.00}s)");
+    // Looping: two seconds of steady level, so any seam shows as a dip. Then a loud effect ducks it.
+    Thread.Sleep(900);
+    var flat = Sound.FromSamples("flat", Enumerable.Repeat(0.15f, Sound.Rate).ToArray());
+    before = Read().Length;
+    var loopClock = Stopwatch.StartNew();
+    while (loopClock.ElapsedMilliseconds < 2500) { Audio.Music(flat, loopClock.Elapsed.TotalSeconds, loop: true); Thread.Sleep(30); }
+    var round = Read()[(before + 2048)..];
+    Check(round.Length > Sound.Rate * 2 && round.Min() > 0.149 * 32767, $"a loop goes round without a seam (lowest {round.Min() / 32767.0:0.000} of 0.150)");
+    before = Read().Length;
+    Audio.Play(Sound.FromSamples("thud", Enumerable.Range(0, 6000).Select(i => i % 2 == 0 ? 0.7f : -0.7f).ToArray()));
+    loopClock.Restart();
+    while (loopClock.ElapsedMilliseconds < 1000) { Audio.Music(flat, 2.5 + loopClock.Elapsed.TotalSeconds, loop: true); Thread.Sleep(30); }
+    var after = Read()[before..];
+    var during = Enumerable.Range(1500, 2000).Average(i => (after[i * 2] + after[i * 2 + 1]) / 2.0) / 32767;
+    Check(during < 0.11 && Math.Abs(after[^1] / 32767.0 - 0.15) < 0.01, $"a loud effect pushes the music down, then it comes back ({during:0.000}, then {after[^1] / 32767.0:0.000})");
+}
 Directory.Delete(dir, true);
 Console.WriteLine(failed == 0 ? "All audio checks passed." : $"{failed} audio check(s) FAILED.");
 return failed == 0 ? 0 : 1;

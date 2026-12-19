@@ -9,6 +9,7 @@ using Core.Sounds;
 using Jaywalker;
 using Jaywalker.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var holdUpMedian = 0;
 var games = args.Length > 0 ? int.Parse(args[0]) : 6;
@@ -200,6 +201,7 @@ Console.WriteLine("     totals: " + string.Join(" ", totals.Select(kv => $"{kv.K
 foreach (var n in new[] { "SPLAT", "SPLASH", "PAVED", "SKIM", "STOMP", "OVERDRIVE", "SMASH", "RUSH", "REVERSE", "BLACKOUT", "ROCKET", "CROSSED" })
     Check(totals[n] > 0, $"{n.ToLower()} happens in play");
 
+Check(Core.Sounds.Audio.PlayCount("jaywalker rag") > 0, "music: jaywalker rag plays");
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 

@@ -11,6 +11,7 @@ using Core.Display;
 using Delvebound;
 using Delvebound.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var games = args.Length > 0 ? int.Parse(args[0]) : 6;
 void Check(bool ok, string what)
@@ -167,6 +168,10 @@ if (Environment.GetEnvironmentVariable("DELVEBOUND_QUICK") == null)
     Check(tiers.Max() >= 2, $"clearing a danger tier opens the next, and the bots take it (reached {tiers.Max()})");
     Check(save.Seats.All(p => new[] { p.Melee, p.Ranged, p.Armour, p.Relic }.Sum(i => i.Power) > 4), "the camp's enchanting and wearing raises gear power");
 }
+
+Check(Core.Sounds.Audio.PlayCount("delvebound camp") > 0, "music: delvebound camp plays");
+Check(Core.Sounds.Audio.PlayCount("delvebound delve") > 0, "music: delvebound delve plays");
+Check(Core.Sounds.Audio.PlayCount("delvebound bell") > 0, "music: delvebound bell plays");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

@@ -286,7 +286,7 @@ class LightProbe : IPlayerConsole
 /// <summary>
 /// Plays one seat like a person, through the stick and buttons. Solo: picks its size on the picker,
 /// digs somewhere, then walks to a cell it can prove safe and digs it, now and then flagging an
-/// obvious mine with Red on its number, chording, holding Yellow for the map or taking a hint. Set
+/// obvious mine with Red on its number, chording, tapping Yellow for the map or taking a hint. Set
 /// to lose, it digs a mine after a few moves. Mine Hunt: digs a mine it can see, otherwise a safe
 /// cell or a random one. Holds each input for two frames and lets go for two.
 /// </summary>
@@ -322,7 +322,7 @@ class Pilot : IPlayerConsole
     {
         frame++;
         if (frame % 4 == 0) Decide();
-        else if (frame % 4 == 2) { stick = JoystickDirection.None; buttons = mapFor > 0 ? Buttons.Yellow : Buttons.None; }
+        else if (frame % 4 == 2) { stick = JoystickDirection.None; buttons = Buttons.None; }
         return stick;
     }
 
@@ -341,7 +341,7 @@ class Pilot : IPlayerConsole
     {
         stick = JoystickDirection.None;
         buttons = Buttons.None;
-        if (mapFor > 0) { mapFor--; buttons = Buttons.Yellow; return; }
+        if (mapFor > 0) { mapFor--; buttons = mapFor is 7 or 0 ? Buttons.Yellow : Buttons.None; return; } // Tap it open, then shut.
         if (!game.CanAct(player)) { Target = null; return; }
         var phase = game.Phase;
         if (phase == MinesweeperPhase.Over) { Press(Buttons.Green); return; }

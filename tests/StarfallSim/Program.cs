@@ -1,6 +1,7 @@
 using System.Numerics;
 using Starfall;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 static void Check(bool b,string name) { if(!b)throw new Exception(name); Console.WriteLine("PASS "+name); }
 static Flight Active(int seed=42) => new(seed){Phase=Phase.Flight,PhaseTick=100};
 static void Step(Flight f,int ticks,Input input=default){for(int i=0;i<ticks;i++)f.Step(input);}
@@ -40,6 +41,18 @@ frame.Add(ObjectKind.Rock,new Vector3(-13,-2,48),8);
 frame.Add(ObjectKind.Rock,new Vector3(16,-6,42),10);
 frame.Add(ObjectKind.Fighter,new Vector3(3,5,85),4);
 view.Render(frame);Check(view.Frame.Px.Length==4096&&view.Frame.Px.Distinct().Count()>120,"64x64 lit render contains varied colors");
+// Music: every sector has its own key, the capital ship its own tune, and it stops when the run is lost.
+{
+    double ms=0;var game=new StarfallGame(()=>ms,42);
+    void Update(int n){for(int i=0;i<n;i++){ms+=1000.0/60;game.Update();}}
+    for(int sector=0;sector<Flight.SectorNames.Length;sector++)
+    {
+        game.Flight.Sector=sector;game.Flight.Phase=Phase.Flight;game.Flight.PhaseTick=100;Update(5);
+        Check(Core.Sounds.Audio.PlayCount($"starfall sector {sector+1}")>0,$"music: starfall sector {sector+1} plays");
+    }
+    game.Flight.PhaseTick=4199;Update(5);
+    Check(Core.Sounds.Audio.PlayCount("starfall boss")>0,"music: starfall boss plays");
+}
 if(args.Length>0)
 {
     Directory.CreateDirectory(args[0]);

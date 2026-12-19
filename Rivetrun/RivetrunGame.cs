@@ -39,6 +39,7 @@ public partial class RivetrunGame : IPlayableGameElement, IHighScoreGame, IOwnBu
     private readonly Random rng = new(7);
     private readonly Dictionary<string, int> events = new();
     private double lastMs = double.NaN, accumulatedMs;
+    private readonly MusicLoop music = new();
     private int tick, clockTicks, phaseT, boltSoundAt = -99;
 
     public RivetrunGame(Func<double>? clockMs = null, Yard? yard = null)
@@ -157,6 +158,14 @@ public partial class RivetrunGame : IPlayableGameElement, IHighScoreGame, IOwnBu
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 10); i++) Tick();
+        PlayMusic();
+    }
+
+    /// <summary>Up a gear in Overdrive, softer while Nib is down, and silent at the end of the act.</summary>
+    private void PlayMusic()
+    {
+        if (Phase is Phase.Over or Phase.Clear || Phase == Phase.Dead && Lives <= 0) return;
+        music.Play(RivetrunMusic.Sprint, Nib.Over ? 1 : 0, Phase == Phase.Dead ? 0.35f : 0.6f);
     }
 
     private void Tick()

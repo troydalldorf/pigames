@@ -102,7 +102,7 @@ public sealed partial class MinesweeperGame
         else
         {
             var seat = seats[ActiveSeat];
-            var map = seat.Yellow && !FitsOnScreen && Phase is MinesweeperPhase.Ready or MinesweeperPhase.Play;
+            var map = seat.Map && !FitsOnScreen && Phase is (MinesweeperPhase.Ready or MinesweeperPhase.Play);
             if (map) DrawMap();
             else DrawBoard();
             DrawHud();

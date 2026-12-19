@@ -15,6 +15,7 @@
       <ProjectReference Include="..\BomberMan\BomberMan.csproj" />
       <ProjectReference Include="..\Boomtown\Boomtown.csproj" />
       <ProjectReference Include="..\Breachline\Breachline.csproj" />
+      <ProjectReference Include="..\WreckingRun\WreckingRun.csproj" />
       <ProjectReference Include="..\Delvebound\Delvebound.csproj" />
       <ProjectReference Include="..\HotPass\HotPass.csproj" />
       <ProjectReference Include="..\Breakout\Breakout.csproj" />
@@ -88,6 +89,7 @@
       <ProjectReference Include="..\TicTacToe\TicTacToe.csproj" />
       <ProjectReference Include="..\Blackjack\Blackjack.csproj" />
       <ProjectReference Include="..\Poker\Poker.csproj" />
+      <ProjectReference Include="..\DeadMansDice\DeadMansDice.csproj" />
     </ItemGroup>
 
 

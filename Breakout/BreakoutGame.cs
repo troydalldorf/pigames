@@ -19,9 +19,10 @@ public enum BreakoutMode
 }
 
 /// <summary>
-/// Breakout for one player, or two players sharing one end: player 1's paddle on the front row,
-/// player 2's on the back row (player 2 sits opposite and plays upside down). The ball belongs to
-/// whoever touched it last. See the Breakout Redesign page for the rules.
+/// Breakout for one player, or two players sharing one end, one paddle on the front row and one
+/// on the back (player 2 sits opposite and plays upside down). The front paddle gets first touch of every
+/// ball, so the players swap rows every 10 seconds of play. The ball belongs to whoever touched it last.
+/// See the Breakout Redesign page for the rules.
 ///
 /// 32 levels in four worlds (see <see cref="Levels"/>), then Endless. World 1 is the original eight
 /// levels, unchanged. Later worlds add sliders, regrowth, shields, portals and bosses, and more
@@ -43,6 +44,11 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
     private const int MaxLives = 6;
     private const int BossBonus = 500;
     private const int AllClearBonus = 5000;
+    private const int FrontRowY = 56;
+    private const int BackRowY = 60;
+    private const int RowTurnSteps = 300;    // 10 s in front, counted only while a ball is in flight.
+    private const int RowWarningSteps = 45;  // The paddles blink for the last 1.5 s of a turn.
+    private const int RowSlideSteps = 4;
 
     private static readonly Color P1Color = Color.FromArgb(40, 215, 255);
     private static readonly Color P2Color = Color.FromArgb(255, 79, 166);
@@ -92,6 +98,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
     private Boss? boss;
     private string? nextBanner;
     private int hintsAtStep;
+    private readonly MusicLoop music = new();
     private double lastMs = double.NaN;
     private double accumulatedMs;
     private int step;
@@ -99,6 +106,9 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
     private int sharedLives;
     private int clearAtStep = -1;
     private int lastProgressStep;
+    private int rowTurn;      // Steps since the rows last swapped.
+    private int rowSlide;     // Steps left of the swap animation.
+    private bool rowsExplained;
     private string? endMessage;
     private int endedAtStep;
     private GameOverState state = GameOverState.None;
@@ -124,8 +134,10 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         var twoPlayer = mode != BreakoutMode.Solo;
         players[0].Active = true;
         players[1].Active = twoPlayer;
-        players[0].Y = twoPlayer ? 56 : 60;
-        players[1].Y = 60;
+        // Who starts in front is a coin toss, so neither seat always gets the first turn there.
+        var firstInFront = random.Next(2);
+        players[0].Y = twoPlayer && firstInFront == 0 ? FrontRowY : BackRowY;
+        players[1].Y = twoPlayer && firstInFront == 1 ? FrontRowY : BackRowY;
         players[0].X = twoPlayer ? 20 : 27;
         players[1].X = 34;
         players[0].Lives = players[1].Lives = 3;
@@ -209,6 +221,20 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         var steps = (int)Math.Round(accumulatedMs / StepMs);
         accumulatedMs -= steps * StepMs;
         for (var i = 0; i < Math.Min(steps, 3); i++) Step();
+        PlayMusic();
+    }
+
+    /// <summary>Each world has its key (heard in the picker too), and the last few bricks speed it up; bosses have their own tune.</summary>
+    private void PlayMusic()
+    {
+        if (endMessage != null) return;
+        if (boss != null && !picking) music.Play(BreakoutMusic.Boss, boss.PhaseTwo || boss.Hp * 3 <= boss.MaxHp ? 1 : 0);
+        else
+        {
+            var world = Levels.IsEndless(level) ? (level - Levels.Defined) / Levels.PerWorld : World;
+            var few = !picking && bricks.Count(b => b.Breakable) <= 8;
+            music.Play(BreakoutMusic.Worlds[world % BreakoutMusic.Worlds.Length], few ? 1 : 0, picking ? 0.4f : 0.6f);
+        }
     }
 
     private void Step()
@@ -239,6 +265,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         if (hitStop.Consume()) return;
 
         foreach (var p in players) MovePaddle(p);
+        TakeTurnsInFront();
         MoveSliders();
         Regrow();
         foreach (var b in bricks.ToArray())
@@ -323,6 +350,33 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         if (p.LaserCooldown > 0) p.LaserCooldown--;
         if (p.RedFlash > 0) p.RedFlash--;
     }
+
+    /// <summary>
+    /// Two players: swap the front and back rows when a turn is up. The swap waits for a moment when no ball
+    /// is about to land, so it never takes a ball away from a paddle that was lined up for it.
+    /// </summary>
+    private void TakeTurnsInFront()
+    {
+        if (mode == BreakoutMode.Solo) return;
+        if (rowSlide > 0) rowSlide--;
+        if (balls.All(b => b.StuckTo != null)) return;
+        rowTurn++;
+        if (RowsAboutToSwap && !rowsExplained)
+        {
+            rowsExplained = true;
+            popups.Add("SWITCH", 32, 46, Color.White, RowWarningSteps);
+        }
+        if (rowTurn < RowTurnSteps || balls.Any(b => b.StuckTo == null && b.Dy > 0 && b.Y > 40)) return;
+        rowTurn = 0;
+        rowSlide = RowSlideSteps;
+        (players[0].Y, players[1].Y) = (players[1].Y, players[0].Y);
+        Sfx.Play(Sfx.Swish, 0.7f);
+    }
+
+    private bool RowsAboutToSwap => mode != BreakoutMode.Solo && rowTurn >= RowTurnSteps - RowWarningSteps;
+
+    /// <summary>Where to draw a paddle: its row, or on the way there just after a swap.</summary>
+    private int DrawnY(Paddle p) => p.Y + (p.Y == FrontRowY ? 1 : -1) * rowSlide * (BackRowY - FrontRowY) / RowSlideSteps;
 
     private void Launch(Ball ball, Paddle p)
     {
@@ -513,7 +567,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
 
     private void CheckPaddles(Ball ball)
     {
-        // Front row first: player 1 can block (and steal) a ball heading for player 2. A TWIN paddle counts as its owner's.
+        // Front row first: that player can block (and steal) a ball heading for the one behind. A TWIN paddle counts as its owner's.
         var surfaces = players.Where(p => p.InPlay)
             .SelectMany(p => p.Twin > 0 ? new[] { (P: p, X: p.X, Twin: false), (P: p, X: p.TwinX, Twin: true) } : new[] { (P: p, X: p.X, Twin: false) })
             .OrderBy(t => t.P.Y);
@@ -1086,24 +1140,27 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
 
         foreach (var p in players.Where(p => p.InPlay))
         {
+            var y = DrawnY(p);
+            // Both paddles blink when they're about to swap rows.
+            var color = RowsAboutToSwap && step % 8 < 4 ? ColorFx.Dim(p.Color, 0.35f) : p.Color;
             var squash = p.Squash > 0;
             if (p.Twin > 0 && (p.Twin > 60 || step % 6 < 4))
             {
                 var tx = (int)p.TwinX;
-                d.DrawRectangle(tx, p.Y, p.Width, Paddle.Height, ColorFx.Dim(p.Color, 0.6f), ColorFx.Dim(p.Color, 0.2f));
+                d.DrawRectangle(tx, y, p.Width, Paddle.Height, ColorFx.Dim(p.Color, 0.6f), ColorFx.Dim(p.Color, 0.2f));
             }
-            Fill(d, (int)p.X, p.Y - (squash ? 1 : 0), p.Width, Paddle.Height + (squash ? 1 : 0), squash ? Color.White : p.Color);
+            Fill(d, (int)p.X, y - (squash ? 1 : 0), p.Width, Paddle.Height + (squash ? 1 : 0), squash ? Color.White : color);
             if (p.Laser > 0)
             {
-                d.SetPixel((int)p.X, p.Y - 1, ExplosiveB);
-                d.SetPixel((int)p.X + p.Width - 1, p.Y - 1, ExplosiveB);
+                d.SetPixel((int)p.X, y - 1, ExplosiveB);
+                d.SetPixel((int)p.X + p.Width - 1, y - 1, ExplosiveB);
             }
-            if (p.Catch > 0 && step % 8 < 4) Fill(d, (int)p.X + 1, p.Y, p.Width - 2, 1, Color.FromArgb(255, 196, 0));
+            if (p.Catch > 0 && step % 8 < 4) Fill(d, (int)p.X + 1, y, p.Width - 2, 1, Color.FromArgb(255, 196, 0));
             if (p.Magnet > 0 && step % 10 < 5)
             {
                 var m = Capsule.ColorOf(PowerUpKind.Magnet);
-                d.SetPixel((int)p.X + p.Width / 2 - 1, p.Y + 1, m);
-                d.SetPixel((int)p.X + p.Width / 2, p.Y + 1, m);
+                d.SetPixel((int)p.X + p.Width / 2 - 1, y + 1, m);
+                d.SetPixel((int)p.X + p.Width / 2, y + 1, m);
             }
         }
 
@@ -1113,7 +1170,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
             if (Slowed(ball) && ball.Fire == 0) color = ColorFx.Pulse(color, IceColor, step, 8);
             if (ball.StuckTo == null) ball.Trail.Draw(d, color, ball.Size);
             var bx = (int)MathF.Round(ball.X);
-            var by = (int)MathF.Round(ball.Y);
+            var by = (int)MathF.Round(ball.Y) + (ball.StuckTo is { } on ? DrawnY(players[on]) - players[on].Y : 0);
             Fill(d, bx, by, ball.Size, ball.Size, ball.Smash || ball.Mega ? Color.White : color);
             if (ball.Mega) d.SetPixel(bx + 1, by + 1, color);
         }

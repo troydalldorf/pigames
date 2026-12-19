@@ -52,7 +52,7 @@ public partial class BreakawayGame
                     }
                     f.Centered("1P VS 5 CARS", 30, Grey);
                     f.Centered("RED DRIFT", 38, Grey);
-                    f.Centered("YELLOW NITRO", 44, Grey);
+                    f.Centered("GREEN NITRO", 44, Grey);
                     f.Centered("BLUE POWER", 50, Grey);
                     if (blink) f.Centered("GREEN TO RACE", 58, Mint);
                     return;

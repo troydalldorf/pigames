@@ -23,7 +23,8 @@ public enum BreakawayPhase { Title, Racing, Results }
 /// rocket, shock ring, hover), and takedowns by ramming. Three tracks: Neon Strait, Stormline and
 /// Island Run.
 ///
-/// Stick steers, down brakes, Red drifts, Yellow fires nitro, Blue uses the power-up, Green starts.
+/// Stick steers, down brakes, Red drifts, Green fires nitro (and starts the race), Blue uses the
+/// power-up. Yellow is left alone: player one's pauses every game.
 /// Runs in fixed 60-per-second ticks timed by a clock, so its speed doesn't depend on the frame rate.
 /// </summary>
 public partial class BreakawayGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
@@ -37,6 +38,7 @@ public partial class BreakawayGame : IDuoPlayableGameElement, IHighScoreGame, IO
     private readonly Func<double> clockMs;
     private readonly Random random;
     private readonly Seat[] seats = { new(0), new(1) };
+    private readonly MusicLoop music = new();
     private double lastMs = double.NaN, accumulatedMs, slowAcc;
     private int tick, phaseTicks, track;
     private Race? preview;
@@ -62,7 +64,7 @@ public partial class BreakawayGame : IDuoPlayableGameElement, IHighScoreGame, IO
     private sealed class Seat
     {
         public readonly int Id;
-        public bool Left, Right, Down, Green, Blue, Red, Yellow;
+        public bool Left, Right, Down, Green, Blue, Red;
         public Buttons Pressed, LastButtons;
         public JoystickDirection Pushed, LastStick;
         public (bool R, bool G, bool B, bool Y) LightsShown;
@@ -74,7 +76,7 @@ public partial class BreakawayGame : IDuoPlayableGameElement, IHighScoreGame, IO
         {
             Steer = (Right ? 1 : 0) - (Left ? 1 : 0),
             Drift = Red,
-            Boost = Yellow,
+            Boost = Green,
             Power = Blue,
             Brake = Down,
         };
@@ -122,7 +124,6 @@ public partial class BreakawayGame : IDuoPlayableGameElement, IHighScoreGame, IO
         s.Green = buttons.IsGreenPushed();
         s.Blue = buttons.IsBluePushed();
         s.Red = buttons.IsRedPushed();
-        s.Yellow = buttons.IsYellowPushed();
 
         // Written only when they change (each write is a slow I2C transfer), or every half second.
         var lights = Lights(s);
@@ -133,7 +134,7 @@ public partial class BreakawayGame : IDuoPlayableGameElement, IHighScoreGame, IO
     }
 
     /// <summary>Green on menus; Red to choose on the pick screen; in the race Red when the drift is fully
-    /// charged, Yellow when there's nitro to fire, Blue when the power-up is ready.</summary>
+    /// charged, Green when there's nitro to fire, Blue when the power-up is ready.</summary>
     private (bool R, bool G, bool B, bool Y) Lights(Seat s)
     {
         switch (Phase)
@@ -146,7 +147,7 @@ public partial class BreakawayGame : IDuoPlayableGameElement, IHighScoreGame, IO
         var c = race.Cars[s.Id];
         if (race.Phase == RacePhase.Pick) return (race.Pick[s.Id] is { Stage: < 2 }, false, false, false);
         if (race.Phase != RacePhase.Race || c.Finished) return (false, false, false, false);
-        return (c.Drift && c.DriftTier == 3, false, c.Pc >= 1, c.Nitro >= 0.25);
+        return (c.Drift && c.DriftTier == 3, c.Nitro >= 0.25, c.Pc >= 1, false);
     }
 
     // ---------- Ticks ----------
@@ -160,6 +161,16 @@ public partial class BreakawayGame : IDuoPlayableGameElement, IHighScoreGame, IO
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
+        PlayMusic();
+    }
+
+    /// <summary>The track's own tune, soft on the title; it steps up once a player starts the last lap, and stops for the results.</summary>
+    private void PlayMusic()
+    {
+        var song = BreakawayMusic.Tracks[track % BreakawayMusic.Tracks.Length];
+        if (Phase == BreakawayPhase.Title) music.Play(song, 0, 0.4f);
+        else if (Phase == BreakawayPhase.Racing && Race is { } race && race.Phase != RacePhase.Done)
+            music.Play(song, race.Cars.Take(race.Players).Any(c => c.D >= (K.LAPS - 1) * race.T.Len) ? 1 : 0, race.Phase == RacePhase.Race ? 0.6f : 0.4f);
     }
 
     private void Tick()

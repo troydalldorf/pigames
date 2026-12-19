@@ -32,6 +32,7 @@ using Skyspring;
 using Shatterbelt;
 using Slingwake;
 using Topple;
+using WreckingRun;
 using Tidecoil;
 using Skyburst;
 using Brinkrun;
@@ -51,6 +52,7 @@ using Runback;
 using PacMan;
 using PacificWings;
 using Poker;
+using DeadMansDice;
 using Pong;
 using Rallyquake;
 using RallyX;
@@ -166,6 +168,7 @@ public static class Catalog
         Game("Round 42", Shelf.Shooters, M("1P", () => new Round42Game())),
         Game("Blindside", Shelf.Shooters, M("2P", () => new BlindsideGame())),
         Game("Ricochet Tanks", Shelf.Shooters, M("2P", () => new RicochetTanksGame())),
+        Game("Wrecking Run", Shelf.Shooters, M("1P", () => new WreckingRunGame()), M("CO-OP", () => new WreckingRunGame(WreckingRunMode.Coop))),
         Game("Breachline", Shelf.Shooters, M("1P", () => new BreachlineGame()), M("CO-OP", () => new BreachlineGame(BreachlineMode.Coop)), M("2P", () => new BreachlineGame(BreachlineMode.Firefight))),
 
         Game("Bomber Man", Shelf.Action, M("1P", () => new BombermanGame(solo: true), play: PlayStyle.VsComputer), M("2P", () => new BombermanGame(fonts))),
@@ -257,6 +260,8 @@ public static class Catalog
         Game("Salvo Rush", Shelf.Tabletop, M("1P", () => new SalvoRushGame(SalvoMode.VsComputer)), M("2P", () => new SalvoRushGame())),
         Game("Tic Tac Toe", Shelf.Tabletop, M("1P", () => new TicTacToeGame(TicTacToeMode.VsComputer)), M("2P", () => new TicTacToeGame())),
         Game("Blackjack", Shelf.Tabletop, M("1P", () => new BlackjackGame(), play: PlayStyle.Solo)),
+        // 1P only: four hidden hands of dice can't share one screen with a second player. EASY or HARD is picked on its title.
+        Game("Dead Man's Dice", Shelf.Tabletop, M("1P", () => new DeadMansDiceGame())),
         Game("Poker", Shelf.Tabletop, M("TEXAS", () => new HoldemGame()), M("DRAW", () => new VideoPokerGame())),
         Game("Overspeed", Shelf.Tabletop, M("1P", () => new OverspeedGame(OverspeedMode.Gauntlet)), M("2P", () => new OverspeedGame()),
             M("RUSH", () => new OverspeedGame(OverspeedMode.Rush), play: PlayStyle.Solo)),
