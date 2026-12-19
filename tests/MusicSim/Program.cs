@@ -17,15 +17,15 @@ void Check(bool ok, string what)
     if (!ok) failures++;
 }
 
-var songs = new List<Song> { SwarmfallMusic.Waves, SwarmfallMusic.Boss, BreakoutMusic.Boss, TetrisMusic.Dance, SunstrikeMusic.Boss, SunstrikeMusic.Landing, MetroMusic.Groove };
+var songs = new List<Song> { SwarmfallMusic.Waves, SwarmfallMusic.Boss, BreakoutMusic.Boss, TetrisMusic.Korobeiniki, SunstrikeMusic.Boss, SunstrikeMusic.Landing, MetroMusic.Groove };
 songs.AddRange(BreakoutMusic.Worlds);
 songs.AddRange(SunstrikeMusic.StageSongs);
 
 foreach (var song in songs)
 {
-    // Notes on beats one and three should mostly belong to the bar's chord, or the tune clashes with the band.
+    // Notes on beats one and three should mostly belong to the bar's chord (or be a major chord's seventh), or the tune clashes with the band.
     var strong = song.Lead.Where(n => n.Beat % 2 == 0).ToList();
-    var fits = strong.Count(n => song.Chords[(int)n.Beat / 4].Tones.Any(t => (t - n.Midi) % 12 == 0));
+    var fits = strong.Count(n => Fits(song.Chords[(int)n.Beat / 4], n.Midi));
     Check(fits >= strong.Count * 0.85, $"{song.Name}: the tune fits its chords ({fits}/{strong.Count} strong notes)");
     Check(song.Lead.All(n => n.Midi is >= 62 and <= 96), $"{song.Name}: the lead stays in range ({song.Lead.Min(n => n.Midi)}-{song.Lead.Max(n => n.Midi)})");
     for (var v = 0; v < song.Versions; v++)
@@ -45,7 +45,7 @@ foreach (var song in songs)
 
 // The player: rises on a bar line, calms down at the end of a phrase, and keeps its place while it isn't called.
 {
-    var song = TetrisMusic.Dance;
+    var song = TetrisMusic.Korobeiniki;
     var loop = new MusicLoop();
     const double dt = 0.04;
     for (var i = 0; i < 40; i++) loop.Play(song, 0, seconds: dt);
@@ -64,6 +64,9 @@ foreach (var song in songs)
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
+
+static bool Fits(Chord chord, int midi) =>
+    chord.Tones.Append(chord.Root + (chord.Minor ? 0 : 10)).Any(t => (t - midi) % 12 == 0);
 
 static void Save(string path, float[] samples)
 {

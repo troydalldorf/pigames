@@ -108,7 +108,7 @@ public class DuoTetrisGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTi
         var steps = (int)Math.Round(accumulatedMs / StepMs);
         accumulatedMs -= steps * StepMs;
         for (var i = 0; i < Math.Min(steps, 3); i++) Step();
-        if (roundOverAt < 0) music.Play(TetrisMusic.Dance, TetrisMusic.Pace(fields[0].Board.Level * 2, fields.Any(f => f.InDanger)));
+        if (roundOverAt < 0) music.Play(TetrisMusic.Korobeiniki, TetrisMusic.Pace(fields[0].Board.Level * 2, fields.Any(f => f.InDanger)));
     }
 
     private void Step()

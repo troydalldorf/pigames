@@ -87,7 +87,7 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame, IOwnButtonLights
         accumulatedMs -= steps * StepMs;
         for (var i = 0; i < Math.Min(steps, 3); i++) Step();
         // Blitz's last twenty seconds are played at the gallop too.
-        if (!Ended) music.Play(TetrisMusic.Dance, TetrisMusic.Pace(Board.Level, field.InDanger || (mode == TetrisMode.Blitz && StepsLeft < 20 * TetrisBoard.StepsPerSecond)));
+        if (!Ended) music.Play(TetrisMusic.Korobeiniki, TetrisMusic.Pace(Board.Level, field.InDanger || (mode == TetrisMode.Blitz && StepsLeft < 20 * TetrisBoard.StepsPerSecond)));
     }
 
     private void Step()
