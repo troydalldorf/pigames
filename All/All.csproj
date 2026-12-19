@@ -15,6 +15,7 @@
       <ProjectReference Include="..\BomberMan\BomberMan.csproj" />
       <ProjectReference Include="..\Boomtown\Boomtown.csproj" />
       <ProjectReference Include="..\Breachline\Breachline.csproj" />
+      <ProjectReference Include="..\WreckingRun\WreckingRun.csproj" />
       <ProjectReference Include="..\Delvebound\Delvebound.csproj" />
       <ProjectReference Include="..\HotPass\HotPass.csproj" />
       <ProjectReference Include="..\Breakout\Breakout.csproj" />
@@ -57,6 +58,7 @@
       <ProjectReference Include="..\GearWorks\GearWorks.csproj" />
       <ProjectReference Include="..\Shunt\Shunt.csproj" />
       <ProjectReference Include="..\Turnover\Turnover.csproj" />
+      <ProjectReference Include="..\Hearthstead\Hearthstead.csproj" />
       <ProjectReference Include="..\Tinmarch\Tinmarch.csproj" />
       <ProjectReference Include="..\MetroRush\MetroRush.csproj" />
       <ProjectReference Include="..\Brinkrun\Brinkrun.csproj" />

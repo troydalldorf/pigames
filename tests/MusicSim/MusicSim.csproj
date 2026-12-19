@@ -35,6 +35,7 @@
       <ProjectReference Include="..\..\SpikeRush\SpikeRush.csproj" />
       <ProjectReference Include="..\..\Stacker\Stacker.csproj" />
       <ProjectReference Include="..\..\Turnover\Turnover.csproj" />
+      <ProjectReference Include="..\..\WreckingRun\WreckingRun.csproj" />
     </ItemGroup>
 
 </Project>

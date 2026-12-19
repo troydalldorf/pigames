@@ -32,6 +32,7 @@ using Skyspring;
 using Shatterbelt;
 using Slingwake;
 using Topple;
+using WreckingRun;
 using Tidecoil;
 using Skyburst;
 using Brinkrun;
@@ -43,6 +44,7 @@ using Ninefold;
 using Patchbay;
 using Shunt;
 using Turnover;
+using Hearthstead;
 using Recall;
 using Rivetrun;
 using Morris;
@@ -166,6 +168,7 @@ public static class Catalog
         Game("Round 42", Shelf.Shooters, M("1P", () => new Round42Game())),
         Game("Blindside", Shelf.Shooters, M("2P", () => new BlindsideGame())),
         Game("Ricochet Tanks", Shelf.Shooters, M("2P", () => new RicochetTanksGame())),
+        Game("Wrecking Run", Shelf.Shooters, M("1P", () => new WreckingRunGame()), M("CO-OP", () => new WreckingRunGame(WreckingRunMode.Coop))),
         Game("Breachline", Shelf.Shooters, M("1P", () => new BreachlineGame()), M("CO-OP", () => new BreachlineGame(BreachlineMode.Coop)), M("2P", () => new BreachlineGame(BreachlineMode.Firefight))),
 
         Game("Bomber Man", Shelf.Action, M("1P", () => new BombermanGame(solo: true), play: PlayStyle.VsComputer), M("2P", () => new BombermanGame(fonts))),
@@ -182,6 +185,9 @@ public static class Catalog
         Game("Delvebound", Shelf.Action, M("1P", () => new DelveboundGame()), M("CO-OP", () => new DelveboundGame(DelveboundMode.Coop))),
         Game("Hot Pass", Shelf.Action, M("1P", () => new HotPassGame()), M("CO-OP", () => new HotPassGame(HotPassMode.Coop)), M("2P", () => new HotPassGame(HotPassMode.Versus))),
         Game("Emberhold", Shelf.Action, M("1P", () => new EmberholdGame()), M("CO-OP", () => new EmberholdGame(EmberholdMode.Coop))),
+        // Opens on its own picker: the Mix, Gold Rush, Paintball or Hide and Seek, against the computer or a split panel.
+        Game("Hearthstead", Shelf.Action, M("1P", () => new HearthsteadGame(), play: PlayStyle.VsComputer), M("2P", () => new HearthsteadGame(HearthsteadMode.Versus))),
+        Game("Night Raid", Shelf.Action, M("1P", () => new HearthsteadGame(HearthsteadMode.Raid)), M("CO-OP", () => new HearthsteadGame(HearthsteadMode.RaidTogether))),
         Game("Skyburst", Shelf.Action, M("1P", () => new SkyburstGame()), M("2P", () => new SkyburstGame(SkyburstMode.Duel))),
         Game("Jaywalker", Shelf.Action, M("1P", () => new JaywalkerGame()), M("2P", () => new JaywalkerGame(JaywalkerMode.Crossfire))),
 
