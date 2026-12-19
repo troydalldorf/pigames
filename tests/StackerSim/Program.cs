@@ -10,6 +10,7 @@ using Core.Display;
 using Stacker;
 using Stacker.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var games = args.Length > 0 ? int.Parse(args[0]) : 4;
 void Check(bool ok, string what)
@@ -138,6 +139,8 @@ Check(p1Wins > 0 && p2Wins > 0, $"both seats win duels ({p1Wins}-{p2Wins})");
 // Sounds fired during the runs above.
 Check(Audio.PlayCount("place") > 0, "the \"place\" sound played");
 Check(Audio.PlayCount("match") > 0, "the \"match\" sound played");
+
+Check(Core.Sounds.Audio.PlayCount("stacker climb") > 0, "music: stacker climb plays");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

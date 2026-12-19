@@ -28,6 +28,13 @@
       <ProjectReference Include="..\..\Rivetrun\Rivetrun.csproj" />
       <ProjectReference Include="..\..\Starfall\Starfall.csproj" />
       <ProjectReference Include="..\..\Topple\Topple.csproj" />
+      <ProjectReference Include="..\..\Blitz\Blitz.csproj" />
+      <ProjectReference Include="..\..\LaserLab\LaserLab.csproj" />
+      <ProjectReference Include="..\..\Minesweeper\Minesweeper.csproj" />
+      <ProjectReference Include="..\..\Shunt\Shunt.csproj" />
+      <ProjectReference Include="..\..\SpikeRush\SpikeRush.csproj" />
+      <ProjectReference Include="..\..\Stacker\Stacker.csproj" />
+      <ProjectReference Include="..\..\Turnover\Turnover.csproj" />
     </ItemGroup>
 
 </Project>

@@ -9,6 +9,7 @@ using Core.Display;
 using Turnover;
 using Turnover.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var snaps = Environment.GetEnvironmentVariable("TURNOVER_SNAP");
 if (snaps != null) Directory.CreateDirectory(snaps);
@@ -237,6 +238,10 @@ for (var k = 0; k < Rooms.Kitchens.Length; k++)
 drawMs.Sort();
 Check(light / frames < .17 && peak < .30, $"brightness: mean {light / frames:P1}, brightest frame {peak:P1}");
 Console.WriteLine($"     draw: median {drawMs[drawMs.Count / 2]:0.00} ms, 99th {drawMs[drawMs.Count * 99 / 100]:0.00} ms on this Mac");
+Check(Core.Sounds.Audio.PlayCount("turnover kitchen 1") > 0, "music: turnover kitchen 1 plays");
+Check(Core.Sounds.Audio.PlayCount("turnover kitchen 2") > 0, "music: turnover kitchen 2 plays");
+Check(Core.Sounds.Audio.PlayCount("turnover kitchen 3") > 0, "music: turnover kitchen 3 plays");
+
 Console.WriteLine(failures == 0 ? "All good." : $"{failures} FAILED");
 return failures == 0 ? 0 : 1;
 

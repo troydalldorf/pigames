@@ -11,6 +11,7 @@ using Core.Sounds;
 using Shunt;
 using Shunt.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var snapDir = Environment.GetEnvironmentVariable("SHUNT_SNAP");
 if (snapDir != null) Directory.CreateDirectory(snapDir);
@@ -229,6 +230,11 @@ Check(brightFrames > 0 && brightSum / brightFrames < 45 && brightPeak < 85,
     $"brightness stays in the panel's budget (average {brightSum / Math.Max(1, brightFrames):0.0}, peak {brightPeak:0.0} of 255)");
 Check(Audio.PlayCount("shunt push") > 0 && Audio.PlayCount("shunt seat") > 0 && Audio.PlayCount("shunt slide") > 0 && Audio.PlayCount("thud") > 0,
     $"pushes thunk, seats chime, ice slides whistle, pits thud ({Audio.PlayCount("shunt push")}, {Audio.PlayCount("shunt seat")}, {Audio.PlayCount("shunt slide")}, {Audio.PlayCount("thud")})");
+
+Check(Core.Sounds.Audio.PlayCount("shunt dockside") > 0, "music: shunt dockside plays");
+Check(Core.Sounds.Audio.PlayCount("shunt sinkholes") > 0, "music: shunt sinkholes plays");
+Check(Core.Sounds.Audio.PlayCount("shunt cold store") > 0, "music: shunt cold store plays");
+Check(Core.Sounds.Audio.PlayCount("shunt night yard") > 0, "music: shunt night yard plays");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

@@ -10,6 +10,7 @@ using Core.Sounds;
 using Core.Display;
 using Minesweeper;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 void Check(bool ok, string what)
 {
@@ -211,6 +212,8 @@ if (snapDir != null)
 
 // Sounds fired during the runs above.
 Check(Audio.PlayCount("mines reveal") > 0, "the \"mines reveal\" sound played");
+
+Check(Core.Sounds.Audio.PlayCount("mine sweeper footsteps") > 0, "music: mine sweeper footsteps plays");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

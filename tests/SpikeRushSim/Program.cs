@@ -10,6 +10,7 @@ using Core.Sounds;
 using SpikeRush;
 using SpikeRush.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var games = args.Length > 0 ? int.Parse(args[0]) : 3;
 void Check(bool ok, string what)
@@ -142,6 +143,8 @@ foreach (var (mode, seed) in runs)
 }
 Check(Audio.PlayCount("jump") > 0 && Audio.PlayCount("crash") > 0, "jumps and crashes make sounds");
 Check(p1Wins > 0 && p2Wins > 0, $"both seats win duels ({p1Wins}-{p2Wins}): player 2's controls work the right way round");
+
+Check(Core.Sounds.Audio.PlayCount("spike rush") > 0, "music: spike rush plays");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
