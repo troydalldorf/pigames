@@ -148,7 +148,7 @@ foreach (var mode in Enum.GetValues<BreakoutMode>())
     Check(badRows == 0, $"{mode}: paddles are always on their rows");
     if (mode == BreakoutMode.Solo) { Check(swaps == 0, "Solo: the paddle never changes rows"); continue; }
     var share = front[0] / (double)(front[0] + front[1]);
-    Check(swaps > 20 && unfair == 0, $"{mode}: rows swap ({swaps} times), never with a ball about to land ({unfair})");
+    Check(swaps > 20 && unfair == 0, $"{mode}: rows swap ({swaps} times, every {(front[0] + front[1]) / 30.0 / swaps:0.0} s on average), never with a ball about to land ({unfair})");
     Check(share is > 0.4 and < 0.6, $"{mode}: P1 is in front {share:P0} of the time (started there {starters[0]} of 20); the front row makes {touches[1]} of {touches.Sum()} touches");
 }
 
