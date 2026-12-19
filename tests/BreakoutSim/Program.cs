@@ -113,6 +113,45 @@ Check(bossesBeaten > 0, $"the autopilot beats bosses ({bossesBeaten} in all)");
     Check(!fresh.Picking && fresh.Level == 0, "with nothing unlocked a game starts straight at level 1");
 }
 
+// Two players take equal turns on the front row, which gets first touch of every ball; 1P stays put.
+foreach (var mode in Enum.GetValues<BreakoutMode>())
+{
+    var front = new int[2];
+    int swaps = 0, badRows = 0, unfair = 0;
+    var starters = new int[2];
+    var touches = new int[2]; // Back row, front row.
+    for (var run = 0; run < 20; run++)
+    {
+        var clock = 0.0;
+        var game = new BreakoutGame(mode, () => clock, 0);
+        var p1 = new Autopilot(game, 0, flipped: false);
+        var p2 = new Autopilot(game, 1, flipped: true);
+        var wasY = game.Players[0].Y;
+        if (mode != BreakoutMode.Solo) starters[wasY == 56 ? 0 : 1]++;
+        for (var i = 0; i < 30 * 180 && game.State == GameOverState.None; i++)
+        {
+            clock += 1000.0 / 30;
+            var falling = game.Balls.Any(b => b.StuckTo == null && b.Dy > 0 && b.Y > 46);
+            var squash = game.Players.Select(p => p.Squash).ToArray();
+            game.HandleInput(p1);
+            game.Handle2PInput(p2);
+            game.Update();
+            var (a, b) = (game.Players[0].Y, game.Players[1].Y);
+            if (mode == BreakoutMode.Solo ? a != 60 : Math.Min(a, b) != 56 || Math.Max(a, b) != 60) badRows++;
+            if (a != wasY) { swaps++; if (falling) unfair++; }
+            wasY = a;
+            if (mode == BreakoutMode.Solo) continue;
+            front[a == 56 ? 0 : 1]++;
+            foreach (var p in game.Players) if (p.Squash > squash[p.Id]) touches[p.Y == 56 ? 1 : 0]++;
+        }
+    }
+    Check(badRows == 0, $"{mode}: paddles are always on their rows");
+    if (mode == BreakoutMode.Solo) { Check(swaps == 0, "Solo: the paddle never changes rows"); continue; }
+    var share = front[0] / (double)(front[0] + front[1]);
+    Check(swaps > 20 && unfair == 0, $"{mode}: rows swap ({swaps} times), never with a ball about to land ({unfair})");
+    Check(share is > 0.4 and < 0.6, $"{mode}: P1 is in front {share:P0} of the time (started there {starters[0]} of 20); the front row makes {touches[1]} of {touches.Sum()} touches");
+}
+
 // Speed: game steps follow the clock, not the frame count.
 {
     double clock = 0;
