@@ -11,6 +11,7 @@ using Core.Sounds;
 using Skyburst;
 using Skyburst.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 void Check(bool ok, string what)
 {
@@ -264,6 +265,33 @@ Console.WriteLine($"     light: mean {mean:0.0}/255 per channel, brightest frame
 Check(mean < 30 && brightest < 80, "the screen stays dark enough for the box's supply (mean under 30, peak under 80)");
 
 Check(Audio.PlayCount("skyburst burst") > 0, "bursts make sounds");
+
+// The music: each show's track, rendered as the cabinet would. SKYBURST_WAV=<dir> saves them to listen to.
+foreach (var spec in Chart.Shows)
+{
+    var chart = new Chart(spec, 7);
+    var timer = System.Diagnostics.Stopwatch.StartNew();
+    var track = SkyburstMusic.For(chart).Samples;
+    var took = timer.ElapsedMilliseconds;
+    var peak = track.Max(Math.Abs);
+    var seconds = track.Length / (double)Sound.Rate;
+    var showSeconds = chart.EndMs / 1000;
+    Check(Audio.PlayCount($"skyburst {spec.Name.ToLowerInvariant()} music") > 0, $"{spec.Name}: its music plays");
+    Check(peak is > 0.3f and < 1.1f, $"{spec.Name}: the music leaves room for the fireworks (peak {peak:0.00}, rendered in {took} ms)");
+    Check(seconds > showSeconds + 4 && seconds < showSeconds + 9, $"{spec.Name}: it lasts through the closing barrage ({seconds - showSeconds:0.0} s past the last bar)");
+    Check(chart.Notes.All(n => n.Pitch is > 400 and < 2000), $"{spec.Name}: every rocket has a lead note");
+    // The sound gets louder right at the rockets' moments: energy just after against just before.
+    double Energy(double ms, double length) { var a = (int)(ms / 1000 * Sound.Rate); return Enumerable.Range(a, (int)(length / 1000 * Sound.Rate)).Sum(i => (double)track[i] * track[i]); }
+    var onBeat = chart.Notes.Count(n => Energy(n.TimeMs, 25) > Energy(n.TimeMs - 25, 25));
+    Check(onBeat > chart.Notes.Count * 0.9, $"{spec.Name}: rockets land on the music's notes ({onBeat}/{chart.Notes.Count})");
+    var wavDir = Environment.GetEnvironmentVariable("SKYBURST_WAV");
+    if (wavDir == null) continue;
+    using var wav = new BinaryWriter(File.Create(Path.Combine(wavDir, $"{spec.Name.ToLowerInvariant().Replace(' ', '-')}.wav")));
+    wav.Write("RIFF"u8); wav.Write(36 + track.Length * 2); wav.Write("WAVEfmt "u8); wav.Write(16);
+    wav.Write((short)1); wav.Write((short)1); wav.Write(Sound.Rate); wav.Write(Sound.Rate * 2); wav.Write((short)2); wav.Write((short)16);
+    wav.Write("data"u8); wav.Write(track.Length * 2);
+    foreach (var s in track) wav.Write((short)(Math.Clamp(s * 0.85f, -1, 1) * 32767));
+}
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

@@ -5,6 +5,9 @@ namespace Skyburst.Bits;
 /// <summary>Which control fires a rocket: the three coloured buttons, or a flick of the stick up.</summary>
 public enum Lane { Red = 0, Green = 1, Blue = 2, Up = 3 }
 
+/// <summary>The parts of a show, each with its own rhythms.</summary>
+public enum Section { Opening, Verse, Build, Chorus, Finale }
+
 public enum Grade { None, Perfect, Good, Ok, Miss }
 
 /// <summary>
@@ -18,6 +21,8 @@ public class Note
     public Lane Lane;
     public FireworkShell Shell;
     public float X, Y;
+    /// <summary>Its lead note in the show's music, in Hz.</summary>
+    public double Pitch;
     public bool Hold => EndMs > TimeMs;
 
     // Play state.
@@ -27,7 +32,7 @@ public class Note
     public bool Judged => Grade != Grade.None;
 }
 
-/// <summary>A show: its name, tempo and how hard it gets. The beat is seen, not heard: everything keys off it.</summary>
+/// <summary>A show: its name, tempo and how hard it gets. Rockets, lights and music all key off the beat.</summary>
 public record ShowSpec(string Name, int Bpm, int Bars, int Level);
 
 /// <summary>
@@ -80,9 +85,8 @@ public class Chart
     private static readonly string[] ChorusHard = { "C.xxC.x.", "H...x.x.", "C.x.Cxx.", "U.xxx.x.", "x.xxH..." };
     private static readonly string[] Finale = { "C.C.C.C.", "U.x.U.x.", "xxxxC.C.", "C.xxC.xx", "H...C.C." };
 
-    private enum Section { Opening, Verse, Build, Chorus, Finale }
-
-    private Section SectionOf(int bar)
+    /// <summary>Which part of the show a bar is in; the music follows it too.</summary>
+    public Section SectionOf(int bar)
     {
         var bars = Spec.Bars;
         if (bar < 2) return Section.Opening;
