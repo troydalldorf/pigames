@@ -41,6 +41,7 @@ public partial class HotPassGame : IDuoPlayableGameElement, IHighScoreGame, IOwn
     private readonly Seat[] seats = { new(), new() };
     private readonly ChefInput[] inputs = new ChefInput[2];
     private double lastMs = double.NaN, accumulatedMs;
+    private readonly MusicLoop music = new();
     private int tick, phaseTicks, pick;
     private readonly int[] bestCoins;
 
@@ -182,6 +183,14 @@ public partial class HotPassGame : IDuoPlayableGameElement, IHighScoreGame, IOwn
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
+        PlayMusic();
+    }
+
+    /// <summary>Soft in the picker and the countdown, then faster as the shift runs out; silent for the results.</summary>
+    private void PlayMusic()
+    {
+        if (Now == Phase.Shift && Kitchen is { Over: false } k) music.Play(HotPassMusic.Polka, HotPassMusic.Pace((double)k.Clock / Kitchen.Tps, k.Fires > 0));
+        else if (Now is Phase.Pick or Phase.Count) music.Play(HotPassMusic.Polka, 0, 0.35f);
     }
 
     private void Tick()

@@ -32,6 +32,7 @@ public partial class EmberholdGame : IDuoPlayableGameElement, IHighScoreGame, IO
     private readonly Random rng;
     private readonly Dictionary<string, int> events = new();
     private double lastMs = double.NaN, accumulatedMs;
+    private readonly MusicLoop music = new();
     private int tick, phaseT, nid = 1;
     private Pad selectPad, selectWas;
 
@@ -196,6 +197,16 @@ public partial class EmberholdGame : IDuoPlayableGameElement, IHighScoreGame, IO
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 10); i++) Step();
+        PlayMusic();
+    }
+
+    /// <summary>The stage's march, quicker while the screen is locked on a fight; the boss has its own, faster once it's half beaten.</summary>
+    private void PlayMusic()
+    {
+        if (Phase == Phase.Select) music.Play(EmberholdMusic.Stages[StageNumber - 1], 0, 0.35f);
+        if (Phase != Phase.Play) return;
+        if (Foes.FirstOrDefault(f => f.Boss && f.In) is { } boss) music.Play(EmberholdMusic.Boss, boss.Hp * 2 < boss.MaxHp ? 1 : 0);
+        else music.Play(EmberholdMusic.Stages[StageNumber - 1], Lock >= 0 ? 1 : 0);
     }
 
     /// <summary>One 60th of a second of play.</summary>

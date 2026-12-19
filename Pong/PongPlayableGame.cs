@@ -45,6 +45,7 @@ public class PongPlayableGame : IDuoPlayableGameElement, IClockTimed
     private readonly HitStop hitStop = new();
     private Ring? wave;
     private double lastMs = double.NaN, accumulatedMs;
+    private readonly MusicLoop music = new();
     private float bottomX = (CourtSize - FullPaddleWidth) / 2f;
     private float topX = (CourtSize - FullPaddleWidth) / 2f;
     private int bottomMove, topMove;
@@ -136,6 +137,14 @@ public class PongPlayableGame : IDuoPlayableGameElement, IClockTimed
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
+        PlayMusic();
+    }
+
+    /// <summary>Faster as the rally goes on; softer before a serve.</summary>
+    private void PlayMusic()
+    {
+        if (State == GameOverState.None && bottomScore < WinningScore && topScore < WinningScore)
+            music.Play(PulsePongMusic.Rally, PulsePongMusic.Pace(rally), serveCountdown > 0 ? 0.4f : 0.6f);
     }
 
     private void Tick()
