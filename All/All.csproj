@@ -58,6 +58,7 @@
       <ProjectReference Include="..\GearWorks\GearWorks.csproj" />
       <ProjectReference Include="..\Shunt\Shunt.csproj" />
       <ProjectReference Include="..\Turnover\Turnover.csproj" />
+      <ProjectReference Include="..\Hearthstead\Hearthstead.csproj" />
       <ProjectReference Include="..\Tinmarch\Tinmarch.csproj" />
       <ProjectReference Include="..\MetroRush\MetroRush.csproj" />
       <ProjectReference Include="..\Brinkrun\Brinkrun.csproj" />
