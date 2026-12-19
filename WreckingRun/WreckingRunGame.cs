@@ -119,6 +119,7 @@ public sealed partial class WreckingRunGame : IDuoPlayableGameElement, IHighScor
         tick++;
         StepFx();
         if (banner > 0) banner--;
+        StepGuide();
         for (var i = 0; i < 2; i++)
         {
             inputs[i] = phase == Phase.Play ? seats[i].Held : default;

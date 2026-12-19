@@ -153,8 +153,45 @@ for (var raid = 0; raid < 2; raid++)
     var y = Bare();
     y[BuildingKind.Barracks].Dead = true;
     foreach (var d in y.Drivers) d.Inv = int.MaxValue;
-    Run(y, Yard.ReinforceAfter + 1300);
+    Run(y, Yard.LevelOf(0).ReinforceAfter + 1300);
     Check(y.Foes.Count >= 5, $"sit a raid out and troops come looking ({y.Foes.Count})");
+}
+
+// The first raid is for learning: it has to forgive people who are still working out the controls.
+{
+    var lost = new List<int>();
+    for (var seed = 0; seed < 8; seed++)
+    {
+        var y = new Yard(false, new Random(seed));
+        for (var row = 28; row <= 35; row++) for (var x = 14; x <= 15; x++) y.Grid[row * 64 + x] = Cell.Open;
+        for (var i = 0; i < 2; i++) (y.Drivers[i].X, y.Drivers[i].Y) = (19, i == 0 ? 35 : 29);
+        while (y.Spares == Yard.StartSpares && y.RaidTicks < 180 * 60) Run(y, 60);
+        lost.Add(y.RaidTicks / 60);
+    }
+    Check(lost.Min() >= 30, $"raid 1: parked inside the gate, doing nothing, the first buggy lasts {lost.Average():0} s (worst {lost.Min()})");
+    var foes = Enumerable.Range(0, 6).Select(r => Yard.LevelOf(r)).Select(l => l.Turrets.Length * 2 + l.Troops.Length + l.Tanks.Length * 3).ToList();
+    Check(foes.Zip(foes.Skip(1)).All(p => p.First <= p.Second) && foes[0] < foes[2] / 2, $"raids start light and build up ({string.Join(" ", foes)})");
+    Check(Enumerable.Range(0, 12).Select(r => new Yard(false, new Random(1), r)).All(y => y.Foes.All(f => y.Fits(f.X, f.Y, f.Half))), "every foe starts in the clear, in every raid");
+}
+
+// The first raid points at the gate, then the chimney, then stops once the radar's going.
+{
+    var clock = 0.0;
+    var game = new WreckingRunGame(WreckingRunMode.Coop, () => clock, new Random(3));
+    var pilots = new[] { new Pilot(game, 0), new Pilot(game, 1) };
+    var light = new PixelDisplay();
+    var steps = new List<WreckingRunGame.Step>();
+    while (game.RaidsCleared == 0 && clock < 4 * 60000)
+    {
+        clock += 33;
+        game.HandleInput(pilots[0]);
+        game.Handle2PInput(pilots[1]);
+        game.Update();
+        game.Draw(light);
+        if (steps.Count > 0 && steps[^1] == game.GuideStep) continue;
+        steps.Add(game.GuideStep);
+    }
+    Check(string.Join(",", steps) == "Gate,Chimney,None", $"the guide goes {string.Join(", ", steps)}");
 }
 
 // ---------- Whole games through the controllers ----------
