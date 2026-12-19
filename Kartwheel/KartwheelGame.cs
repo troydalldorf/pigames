@@ -49,6 +49,7 @@ public partial class KartwheelGame : IDuoPlayableGameElement, IHighScoreGame, IO
     private readonly Random random;
     private readonly Seat[] seats = { new(0), new(1) };
     private double lastMs = double.NaN, accumulatedMs;
+    private readonly MusicLoop music = new();
     private int tick, phaseTicks;
 
     private Race? preview;
@@ -183,6 +184,18 @@ public partial class KartwheelGame : IDuoPlayableGameElement, IHighScoreGame, IO
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
+        PlayMusic();
+    }
+
+    /// <summary>The track's tune, soft in the picker and on the grid; it steps up for a player's last lap (or last lantern), and stops for the results.</summary>
+    private void PlayMusic()
+    {
+        if (Phase == KartPhase.Select) music.Play(KartwheelMusic.For(Array.IndexOf(Track.All, SelectedTrack)), 0, 0.35f);
+        else if (Phase == KartPhase.Racing && Race is { Over: false } race)
+        {
+            var tense = race.Karts.Any(k => k.IsHuman && !k.Finished && !k.Out && (race.Kind == RaceKind.Battle ? k.Lanterns == 1 : k.Lap >= Race.Laps));
+            music.Play(KartwheelMusic.For(Array.IndexOf(Track.All, race.Track.Def)), tense ? 1 : 0, race.Started ? 0.6f : 0.35f);
+        }
     }
 
     private void Tick()

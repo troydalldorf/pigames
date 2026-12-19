@@ -38,6 +38,7 @@ public partial class DelveboundGame : IDuoPlayableGameElement, IHighScoreGame, I
     private readonly string? savePath;
     private readonly Seat[] seats = { new(), new() };
     private double lastMs = double.NaN, accumulatedMs;
+    private readonly MusicLoop music = new();
     private int tick, phaseTicks;
 
     public DelveboundGame(DelveboundMode mode = DelveboundMode.Solo, Func<double>? clockMs = null, Random? random = null, SaveData? save = null, bool useSaves = true)
@@ -160,6 +161,19 @@ public partial class DelveboundGame : IDuoPlayableGameElement, IHighScoreGame, I
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
+        PlayMusic();
+    }
+
+    /// <summary>The camp's tune, then the delve's: quicker while a room is sealed, with the Bell's own when it wakes. Silent once the delve is over.</summary>
+    private void PlayMusic()
+    {
+        if (Now == Phase.Camp) music.Play(DelveboundMusic.Camp, 0, 0.4f);
+        else if (Now == Phase.Descend) music.Play(DelveboundMusic.Delve, 0, 0.4f);
+        else if (Now == Phase.Delve && Field is { Over: false } f)
+        {
+            if (f.Boss is { Dead: false } bell) music.Play(DelveboundMusic.Bell, bell.Phase == 2 ? 1 : 0);
+            else music.Play(DelveboundMusic.Delve, f.Current != null ? 1 : 0);
+        }
     }
 
     private readonly HeroInput[] inputs = new HeroInput[2];

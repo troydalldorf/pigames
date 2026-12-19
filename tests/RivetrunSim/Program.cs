@@ -12,6 +12,7 @@ using Core.Sounds;
 using Rivetrun;
 using Rivetrun.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var wanderers = args.Length > 0 ? int.Parse(args[0]) : 6;
 var snapDir = Environment.GetEnvironmentVariable("RIVETRUN_SNAP");
@@ -187,6 +188,8 @@ for (var i = 0; i < wanderers; i++)
         Check(false, $"wanderer {i} threw at frame {frames}: {e}");
     }
 }
+
+Check(Core.Sounds.Audio.PlayCount("rivetrun sprint") > 0, "music: rivetrun sprint plays");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

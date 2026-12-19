@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Core;
 using Core.Display;
 using Core.Scores;
+using Core.Sounds;
 using Topple.Bits;
 
 namespace Topple;
@@ -28,6 +29,7 @@ public sealed class ToppleGame : IPlayableGameElement, IHighScoreGame, IOwnButto
     private readonly List<CityEvent> events = new();
     private readonly View view;
     private double lastMs = double.NaN, accumulatedMs;
+    private readonly MusicLoop music = new();
     private int endIn = -1;
 
     // Input, latched between frames and used on the next tick.
@@ -89,6 +91,13 @@ public sealed class ToppleGame : IPlayableGameElement, IHighScoreGame, IOwnButto
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
+        PlayMusic();
+    }
+
+    /// <summary>Faster as sunrise nears; silent once the night is over.</summary>
+    private void PlayMusic()
+    {
+        if (!City.Over) music.Play(ToppleMusic.Stomp, City.Clearing ? 0 : ToppleMusic.Pace(City.NightDone));
     }
 
     private void Tick()
