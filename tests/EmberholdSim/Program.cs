@@ -11,6 +11,7 @@ using Emberhold.Bits;
 // can't be cleared. EMBERHOLD_SNAP=<dir> saves PNGs of the select screen, fights, spells, bosses, the dark
 // of Fenmire, the co-op split and the end screens.
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = new List<string>();
 void Check(bool ok, string what)
 {
@@ -156,6 +157,24 @@ if (snapDir != null)
     var win = Run(EmberholdMode.Solo, HeroKind.Hild, 7919, 3, 60 * 60 * 6, null, g => { if (g.Phase == Phase.Won && !shots.Contains("won")) { shots.Add("won"); Snap(g, "99-won"); } });
     Console.WriteLine($"snapshots: {shots.Count + 1} in {snapDir}");
 }
+
+// ---- Music: each stage has its own march, and the first boss brings the boss tune.
+for (var st = 1; st <= 3; st++)
+{
+    double ms = 0;
+    var g = new EmberholdGame(EmberholdMode.Solo, () => ms, 7919, st, HeroKind.Hild);
+    for (var i = 0; i < (st == 1 ? 60 * 60 * 8 : 120) && g.Count("BOSS1") == 0 && g.State == GameOverState.None; i++)
+    {
+        g.SetPad(0, Bot.Think(g, 0));
+        ms += 1000.0 / 60;
+        g.Update();
+    }
+    for (var i = 0; i < 120; i++) { g.SetPad(0, Bot.Think(g, 0)); ms += 1000.0 / 60; g.Update(); }
+}
+Check(Core.Sounds.Audio.PlayCount("emberhold stage 1") > 0, "music: emberhold stage 1 plays");
+Check(Core.Sounds.Audio.PlayCount("emberhold stage 2") > 0, "music: emberhold stage 2 plays");
+Check(Core.Sounds.Audio.PlayCount("emberhold stage 3") > 0, "music: emberhold stage 3 plays");
+Check(Core.Sounds.Audio.PlayCount("emberhold boss") > 0, "music: emberhold boss plays");
 
 Console.WriteLine(failures.Count == 0 ? "all checks passed" : $"{failures.Count} check(s) failed");
 return failures.Count == 0 ? 0 : 1;

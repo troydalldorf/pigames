@@ -22,6 +22,7 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
 
     private readonly Func<double> clock;
     private double lastMs, remainder;
+    private readonly MusicLoop music = new();
     private int tick, phaseTicks;
     internal readonly BrinepopMode Mode;
     internal int Room { get; private set; }
@@ -114,6 +115,15 @@ public sealed partial class BrinepopGame : IDuoPlayableGameElement, IOwnButtonLi
             Step();
             remainder -= StepMs;
         }
+        PlayMusic();
+    }
+
+    /// <summary>The grotto's tune: faster once the crabs are angry, again for the Undertow, and soft between rooms.</summary>
+    private void PlayMusic()
+    {
+        if (State != GameOverState.None || Hearts == 0 || Stage == Phase.Results && Room == Grotto.Rooms.Length - 1) return;
+        var pace = Stage != Phase.Playing ? 0 : Whirlpool != null ? 2 : RoomTicks >= HurryAt ? 1 : 0;
+        music.Play(BrinepopMusic.For(Room), pace, Stage is Phase.Intro or Phase.Results ? 0.4f : 0.6f);
     }
 
     private void Step()

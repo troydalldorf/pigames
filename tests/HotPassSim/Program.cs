@@ -11,6 +11,7 @@ using Core.Display;
 using HotPass;
 using HotPass.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var shifts = args.Length > 0 ? int.Parse(args[0]) : 12;
 void Check(bool ok, string what)
@@ -224,6 +225,8 @@ foreach (var (mode, label) in new[] { (HotPassMode.Coop, "CO-OP"), (HotPassMode.
 Check(stuck == 0, $"every shift ends ({stuck} never did)");
 Check(off == 0, $"nothing is drawn off the screen ({off} pixels)");
 Check(allMeans.Max() <= 25, $"the panel averages {allMeans.Average():0.0}/255 in shifts, at most {allMeans.Max():0.0} (limit 25)");
+
+Check(Core.Sounds.Audio.PlayCount("hot pass polka") > 0, "music: hot pass polka plays");
 
 Console.WriteLine(failures == 0 ? "All checks passed." : $"{failures} check(s) failed.");
 return failures == 0 ? 0 : 1;

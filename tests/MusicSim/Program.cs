@@ -3,16 +3,25 @@
 using System.Diagnostics;
 using Breakaway;
 using Breakout;
+using Brinepop;
 using Core.Sounds;
+using Delvebound;
+using Emberhold;
+using HotPass;
 using Jaywalker;
+using Kartwheel;
 using Lanternfall;
 using MetroRush;
 using PacificWings;
+using Pong;
+using Rivetrun;
 using Round42;
+using Starfall;
 using Stormhold;
 using Sunstrike;
 using Swarmfall;
 using Tetris;
+using Topple;
 
 var wavDir = Environment.GetEnvironmentVariable("MUSIC_WAV");
 Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off");
@@ -30,6 +39,11 @@ songs.AddRange(new[] { Round42Music.Rounds, Round42Music.Boss, StormholdMusic.Ca
 songs.AddRange(LanternfallMusic.Depths);
 songs.AddRange(BreakawayMusic.Tracks);
 songs.AddRange(PacificWingsMusic.Sectors);
+songs.AddRange(new[] { KartwheelMusic.Sunny, KartwheelMusic.Seaside, KartwheelMusic.Storm, KartwheelMusic.Night, ToppleMusic.Stomp, RivetrunMusic.Sprint, HotPassMusic.Polka, PulsePongMusic.Rally });
+songs.AddRange(new[] { StarfallMusic.Boss, EmberholdMusic.Boss, DelveboundMusic.Camp, DelveboundMusic.Delve, DelveboundMusic.Bell });
+songs.AddRange(StarfallMusic.Sectors);
+songs.AddRange(BrinepopMusic.Grottoes);
+songs.AddRange(EmberholdMusic.Stages);
 
 foreach (var song in songs)
 {

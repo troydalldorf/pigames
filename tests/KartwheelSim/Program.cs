@@ -13,6 +13,7 @@ using Core.Sounds;
 using Kartwheel;
 using Kartwheel.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var quick = args.Contains("quick");
 void Check(bool ok, string what)
@@ -348,6 +349,11 @@ foreach (var (n, b) in allBestLaps.DistinctBy(x => x.Item1)) Console.WriteLine($
 
 try { Directory.Delete(home, true); } catch { }
 Check(Audio.PlayCount("beat") > 0 && Audio.PlayCount("go") > 0 && Audio.PlayCount("coin") > 0, $"races sound the lights and laps (beat {Audio.PlayCount("beat")}, go {Audio.PlayCount("go")}, lap {Audio.PlayCount("coin")})");
+
+Check(Core.Sounds.Audio.PlayCount("kartwheel sunny") > 0, "music: kartwheel sunny plays");
+Check(Core.Sounds.Audio.PlayCount("kartwheel seaside") > 0, "music: kartwheel seaside plays");
+Check(Core.Sounds.Audio.PlayCount("kartwheel storm") > 0, "music: kartwheel storm plays");
+Check(Core.Sounds.Audio.PlayCount("kartwheel night") > 0, "music: kartwheel night plays");
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 

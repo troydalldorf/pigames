@@ -19,6 +19,15 @@
       <ProjectReference Include="..\..\Tetris\Tetris.csproj" />
       <ProjectReference Include="..\..\Sunstrike\Sunstrike.csproj" />
       <ProjectReference Include="..\..\MetroRush\MetroRush.csproj" />
+      <ProjectReference Include="..\..\Brinepop\Brinepop.csproj" />
+      <ProjectReference Include="..\..\Delvebound\Delvebound.csproj" />
+      <ProjectReference Include="..\..\Emberhold\Emberhold.csproj" />
+      <ProjectReference Include="..\..\HotPass\HotPass.csproj" />
+      <ProjectReference Include="..\..\Kartwheel\Kartwheel.csproj" />
+      <ProjectReference Include="..\..\Pong\Pong.csproj" />
+      <ProjectReference Include="..\..\Rivetrun\Rivetrun.csproj" />
+      <ProjectReference Include="..\..\Starfall\Starfall.csproj" />
+      <ProjectReference Include="..\..\Topple\Topple.csproj" />
     </ItemGroup>
 
 </Project>

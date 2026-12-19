@@ -5,6 +5,7 @@ using Core;
 using Core.Display;
 using Core.Sounds;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 static void Check(bool condition, string message)
 {
     if (!condition) throw new Exception("FAIL " + message);
@@ -383,6 +384,7 @@ foreach (var mode in new[] { BrinepopMode.Solo, BrinepopMode.Coop })
         $"{mode}: clearing all {Grotto.Rooms.Length} rooms wins with the score kept ({run.Score}, of which {run.Bonuses} speed bonus)");
     Check(run.FinalScore == run.Score, $"{mode}: the high-score table gets the final score");
 }
+foreach (var name in new[] { "brinepop shallows", "brinepop reef", "brinepop deep" }) Check(Audio.PlayCount(name) > 0, $"music: {name} plays");
 
 // --- Mash both pads from spawn, drawing every frame ---
 foreach (var mode in new[] { BrinepopMode.Solo, BrinepopMode.Coop })
