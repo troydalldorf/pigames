@@ -110,6 +110,21 @@ Sound.Style = SoundStyle.Chip;
     Check(Math.Abs(At(Read()[^1]) - 2.65) < 0.15, $"and picks up where the game does ({At(Read()[^1]):0.00}s)");
     Run(10, 400);
     Check(Math.Abs(At(Read()[^1]) - 10.45) < 0.15, $"a big jump in the game's clock moves the music too ({At(Read()[^1]):0.00}s)");
+    // Looping: two seconds of steady level, so any seam shows as a dip. Then a loud effect ducks it.
+    Thread.Sleep(900);
+    var flat = Sound.FromSamples("flat", Enumerable.Repeat(0.15f, Sound.Rate).ToArray());
+    before = Read().Length;
+    var loopClock = Stopwatch.StartNew();
+    while (loopClock.ElapsedMilliseconds < 2500) { Audio.Music(flat, loopClock.Elapsed.TotalSeconds, loop: true); Thread.Sleep(30); }
+    var round = Read()[(before + 2048)..];
+    Check(round.Length > Sound.Rate * 2 && round.Min() > 0.149 * 32767, $"a loop goes round without a seam (lowest {round.Min() / 32767.0:0.000} of 0.150)");
+    before = Read().Length;
+    Audio.Play(Sound.FromSamples("thud", Enumerable.Range(0, 6000).Select(i => i % 2 == 0 ? 0.7f : -0.7f).ToArray()));
+    loopClock.Restart();
+    while (loopClock.ElapsedMilliseconds < 1000) { Audio.Music(flat, 2.5 + loopClock.Elapsed.TotalSeconds, loop: true); Thread.Sleep(30); }
+    var after = Read()[before..];
+    var during = Enumerable.Range(1500, 2000).Average(i => (after[i * 2] + after[i * 2 + 1]) / 2.0) / 32767;
+    Check(during < 0.11 && Math.Abs(after[^1] / 32767.0 - 0.15) < 0.01, $"a loud effect pushes the music down, then it comes back ({during:0.000}, then {after[^1] / 32767.0:0.000})");
 }
 Directory.Delete(dir, true);
 Console.WriteLine(failed == 0 ? "All audio checks passed." : $"{failed} audio check(s) FAILED.");

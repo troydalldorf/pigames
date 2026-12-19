@@ -90,6 +90,7 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
     private readonly HashSet<Boss.Segment> ringHitSegments = new();
     private bool ringHitCore;
 
+    private readonly MusicLoop music = new();
     private double lastMs = double.NaN;
     private double accumulatedMs;
     private int step;
@@ -265,6 +266,15 @@ public class SwarmfallGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         var steps = (int)Math.Round(accumulatedMs / StepMs);
         accumulatedMs -= steps * StepMs;
         for (var i = 0; i < Math.Min(steps, 3); i++) Step();
+        PlayMusic();
+    }
+
+    /// <summary>The waves' march picks up as the swarm thins and again in danger; the Hive Mother has her own riff.</summary>
+    private void PlayMusic()
+    {
+        if (overAt >= 0 || roundOverAt >= 0) return;
+        if (boss != null) music.Play(SwarmfallMusic.Boss, boss.Phase - 1);
+        else music.Play(SwarmfallMusic.Waves, ships.Any(InDanger) ? 2 : enemies.Count * 2 <= formationSize ? 1 : 0);
     }
 
     private void Step()

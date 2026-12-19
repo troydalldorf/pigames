@@ -4,6 +4,7 @@ using Core;
 using Core.Display;
 using Core.Effects;
 using Core.Fonts;
+using Core.Sounds;
 using Tetris.Bits;
 
 namespace Tetris;
@@ -38,6 +39,7 @@ public class DuoTetrisGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTi
     private readonly int[] wins = new int[2];
     private readonly Particles flings = new();     // Rubble on its way, in screen coordinates.
     private TetrisField[] fields = null!;
+    private readonly MusicLoop music = new();
     private double lastMs = double.NaN;
     private double accumulatedMs;
     private int step;
@@ -106,6 +108,7 @@ public class DuoTetrisGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTi
         var steps = (int)Math.Round(accumulatedMs / StepMs);
         accumulatedMs -= steps * StepMs;
         for (var i = 0; i < Math.Min(steps, 3); i++) Step();
+        if (roundOverAt < 0) music.Play(TetrisMusic.Dance, TetrisMusic.Pace(fields[0].Board.Level * 2, fields.Any(f => f.InDanger)));
     }
 
     private void Step()
