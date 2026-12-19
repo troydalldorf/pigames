@@ -35,7 +35,8 @@ public sealed record MineLevel(string Name, int Width, int Height, int Mines, in
 ///
 /// Solo: pick Easy (9x9, 10 mines), Medium (16x16, 40) or Hard (30x16, 99). Every board is laid
 /// after your first dig so that it opens up there and can be cleared by reasoning alone: there is
-/// never a forced guess. Bigger boards scroll with the cursor; hold Yellow to see all of it.
+/// never a forced guess. Bigger boards scroll with the cursor; Yellow shows all of it, and
+/// again goes back (player one holds Yellow to pause).
 ///   Stick moves (hold to run). Green digs; Green on a number whose flags are all placed opens the
 ///   rest round it. Red flags; Red on a number that needs all its hidden cells flags them all.
 ///   Blue is a hint: the cursor jumps to a cell that's provably safe, for 15 seconds on the clock.
@@ -52,7 +53,7 @@ public sealed record MineLevel(string Name, int Width, int Height, int Mines, in
 ///
 /// Runs in fixed 30-per-second steps timed by a clock, like Tic Tac Toe and Othello.
 /// </summary>
-public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
+public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed, IHoldYellowToPause
 {
     public const int StepsPerSecond = 30;
     private const double StepMs = 1000.0 / StepsPerSecond;
@@ -131,8 +132,8 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
         public int X, Y;
         public float GlideX, GlideY;
         public bool Left, Right, Up, Down;
-        public bool Green, Red, Blue, Yellow;
-        public bool GreenWas = true, RedWas = true, BlueWas = true;
+        public bool Green, Red, Blue, Map;
+        public bool GreenWas = true, RedWas = true, BlueWas = true, YellowWas = true;
         public bool PendingDig, PendingFlag, PendingHint;
         public int HeldDx, HeldDy, HeldSteps;
         public int BumpUntil;
@@ -247,21 +248,24 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
             seat.Green = buttons.IsGreenPushed();
             seat.Red = buttons.IsRedPushed();
             seat.Blue = buttons.IsBluePushed();
-            seat.Yellow = buttons.IsYellowPushed();
+            var yellow = buttons.IsYellowPushed();
+            if (yellow && !seat.YellowWas) seat.Map = !seat.Map && Phase is (MinesweeperPhase.Ready or MinesweeperPhase.Play);
+            seat.YellowWas = yellow;
             if (seat.Green && !seat.GreenWas) seat.PendingDig = true;
             if (seat.Red && !seat.RedWas) seat.PendingFlag = true;
             if (seat.Blue && !seat.BlueWas) seat.PendingHint = true;
             seat.GreenWas = seat.Green;
             seat.RedWas = seat.Red;
             seat.BlueWas = seat.Blue;
+            if (seat.Green || seat.Red || seat.Blue) seat.Map = false; // Back to the board to see it happen.
         }
         else
         {
             // A press has to start while you can act: one held through a turn change doesn't count.
             seat.Left = seat.Right = seat.Up = seat.Down = false;
-            seat.Green = seat.Red = seat.Blue = seat.Yellow = false;
+            seat.Green = seat.Red = seat.Blue = seat.Map = false;
             seat.PendingDig = seat.PendingFlag = seat.PendingHint = false;
-            seat.GreenWas = seat.RedWas = seat.BlueWas = true;
+            seat.GreenWas = seat.RedWas = seat.BlueWas = seat.YellowWas = true;
         }
 
         // Lights show what each button would do now. Written only when they change, or every half second.
@@ -402,7 +406,7 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
             seat.GlideY = seat.Y * Pitch;
             seat.HeldDx = seat.HeldDy = 0;
             seat.PendingDig = seat.PendingFlag = seat.PendingHint = false;
-            seat.GreenWas = seat.RedWas = seat.BlueWas = true;
+            seat.GreenWas = seat.RedWas = seat.BlueWas = seat.YellowWas = true;
         }
         camSnap = true;
     }

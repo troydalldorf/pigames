@@ -43,8 +43,11 @@ public enum EchoPhase
 /// add one step of your own, which lights on both sides. Then it's the other player's go. A slip
 /// gives your rival the round; first to two rounds wins.
 /// </summary>
-public sealed class EchoGame : IDuoPlayableGameElement, IOwnButtonLights, IHighScoreGame, IClockTimed
+public sealed class EchoGame : IDuoPlayableGameElement, IOwnButtonLights, IHighScoreGame, IClockTimed, IHoldYellowToPause
 {
+    /// <summary>Yellow counts as it goes down: it's one of the four notes.</summary>
+    public bool YellowActsOnPress => true;
+
     public static readonly Buttons[] Colors = { Buttons.Red, Buttons.Yellow, Buttons.Green, Buttons.Blue };
     private const Buttons AllButtons = Buttons.Red | Buttons.Yellow | Buttons.Green | Buttons.Blue;
 
