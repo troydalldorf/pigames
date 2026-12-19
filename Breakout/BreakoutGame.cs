@@ -21,7 +21,7 @@ public enum BreakoutMode
 /// <summary>
 /// Breakout for one player, or two players sharing one end, one paddle on the front row and one
 /// on the back (player 2 sits opposite and plays upside down). The front paddle gets first touch of every
-/// ball, so the players swap rows every 10 seconds of play. The ball belongs to whoever touched it last.
+/// ball, so the players swap rows every 3 seconds of play. The ball belongs to whoever touched it last.
 /// See the Breakout Redesign page for the rules.
 ///
 /// 32 levels in four worlds (see <see cref="Levels"/>), then Endless. World 1 is the original eight
@@ -46,8 +46,8 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
     private const int AllClearBonus = 5000;
     private const int FrontRowY = 56;
     private const int BackRowY = 60;
-    private const int RowTurnSteps = 300;    // 10 s in front, counted only while a ball is in flight.
-    private const int RowWarningSteps = 45;  // The paddles blink for the last 1.5 s of a turn.
+    private const int RowTurnSteps = 90;     // 3 s in front, counted only while a ball is in flight.
+    private const int RowWarningSteps = 20;  // The paddles blink for the last 0.7 s of a turn.
     private const int RowSlideSteps = 4;
 
     private static readonly Color P1Color = Color.FromArgb(40, 215, 255);
@@ -364,7 +364,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         if (RowsAboutToSwap && !rowsExplained)
         {
             rowsExplained = true;
-            popups.Add("SWITCH", 32, 46, Color.White, RowWarningSteps);
+            popups.Add("SWITCH", 32, 46, Color.White, 45);
         }
         if (rowTurn < RowTurnSteps || balls.Any(b => b.StuckTo == null && b.Dy > 0 && b.Y > 40)) return;
         rowTurn = 0;
