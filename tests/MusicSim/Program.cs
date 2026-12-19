@@ -57,7 +57,8 @@ foreach (var song in songs)
     var at = loop.Beat;
     Thread.Sleep(700);
     loop.Play(song, 1);
-    Check(loop.Beat - at < 0.5, $"a pause doesn't move it on ({loop.Beat - at:0.00} beats)");
+    var moved = (loop.Beat - at) * 60 / song.Bpm(1);
+    Check(moved < 0.21, $"a 0.7 s pause moves it on by no more than one slow frame ({moved:0.00} s)");
     loop.Play(SwarmfallMusic.Boss, 9);
     Check(loop.Playing == SwarmfallMusic.Boss && loop.Version == 2 && loop.Beat == 0, "a new song starts from its top, at no more than its last version");
 }
