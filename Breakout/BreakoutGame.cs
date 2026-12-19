@@ -92,6 +92,7 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
     private Boss? boss;
     private string? nextBanner;
     private int hintsAtStep;
+    private readonly MusicLoop music = new();
     private double lastMs = double.NaN;
     private double accumulatedMs;
     private int step;
@@ -209,6 +210,20 @@ public class BreakoutGame : IDuoPlayableGameElement, IHighScoreGame, IClockTimed
         var steps = (int)Math.Round(accumulatedMs / StepMs);
         accumulatedMs -= steps * StepMs;
         for (var i = 0; i < Math.Min(steps, 3); i++) Step();
+        PlayMusic();
+    }
+
+    /// <summary>Each world has its key (heard in the picker too), and the last few bricks speed it up; bosses have their own tune.</summary>
+    private void PlayMusic()
+    {
+        if (endMessage != null) return;
+        if (boss != null && !picking) music.Play(BreakoutMusic.Boss, boss.PhaseTwo || boss.Hp * 3 <= boss.MaxHp ? 1 : 0);
+        else
+        {
+            var world = Levels.IsEndless(level) ? (level - Levels.Defined) / Levels.PerWorld : World;
+            var few = !picking && bricks.Count(b => b.Breakable) <= 8;
+            music.Play(BreakoutMusic.Worlds[world % BreakoutMusic.Worlds.Length], few ? 1 : 0, picking ? 0.4f : 0.6f);
+        }
     }
 
     private void Step()

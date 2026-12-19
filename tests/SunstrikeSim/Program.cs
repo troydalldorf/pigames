@@ -11,6 +11,7 @@ using Core.Display;
 using Sunstrike;
 using Sunstrike.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var games = args.Length > 0 ? int.Parse(args[0]) : 4;
 var bench = args.Contains("bench");
@@ -306,6 +307,9 @@ drawMs.Sort();
 try { Directory.Delete(dataDir, true); } catch (Exception) { }
 Console.WriteLine($"     drawing a frame: median {drawMs[drawMs.Count / 2]:0.00} ms, 99th percentile {drawMs[(int)(drawMs.Count * 0.99)]:0.00} ms (on this Mac)");
 
+Check(Core.Sounds.Audio.PlayCount("sunstrike stage 1") > 0, "music: sunstrike stage 1 plays");
+Check(Core.Sounds.Audio.PlayCount("sunstrike boss") > 0, "music: sunstrike boss plays");
+Check(Core.Sounds.Audio.PlayCount("sunstrike landing") > 0, "music: sunstrike landing plays");
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 
