@@ -378,7 +378,7 @@ class Pilot : IPlayerConsole
         var race = game.Race!;
         if (race.Phase == RacePhase.Pick) return frame % 30 == 20 ? Buttons.Red : Buttons.None;
         var b = Buttons.None;
-        if (last.Boost || Me is { Nitro: >= 0.9 }) b |= Buttons.Yellow;
+        if (last.Boost || Me is { Nitro: >= 0.9 }) b |= Buttons.Green;
         if (last.Power) b |= Buttons.Blue;
         return b;
     }
