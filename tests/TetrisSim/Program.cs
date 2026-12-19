@@ -323,7 +323,7 @@ if (levels.Count > 0) Check(levels.Max() >= 11, $"games get past level 10 withou
 Check(Audio.PlayCount("place") > 0, "the \"place\" sound played");
 Check(Audio.PlayCount("tetris rotate") > 0, "the \"tetris rotate\" sound played");
 
-Check(Core.Sounds.Audio.PlayCount("tetris dance") > 0, "music: tetris dance plays");
+Check(Core.Sounds.Audio.PlayCount("tetris korobeiniki") > 0, "music: tetris korobeiniki plays");
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 
