@@ -27,8 +27,8 @@ public enum SkyburstMode
 /// Good firing fills the crowd's cheer (the right edge); misses drain it, and an empty cheer gets the
 /// show booed off. The crowd is kinder in the first show, and can't boo at all in its first eight bars. Perfect shots fill the grand meter (the left edge); when it's full, pull the stick
 /// down for eight beats of grand finale: every hit throws two more shells and scores double. Combos
-/// raise the multiplier to x4, and every 25 in a row puts a shape in the sky. The beat is seen as well as
-/// heard: the horizon and mortars pulse on it, and each show starts with a count-in.
+/// raise the multiplier to x4, and every 25 in a row puts a shape in the sky. The music is
+/// written from the rockets, so each one is a note of the tune (see <see cref="SkyburstMusic"/>), and the beat is seen too: the horizon and mortars pulse on it, and each show starts with a count-in.
 ///
 /// Runs in fixed 60-per-second ticks timed by a clock, so its timing doesn't depend on the frame rate.
 /// </summary>
@@ -59,6 +59,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
     private int tick, showIndex, showTick, phaseTick;
     private Phase phase;
     private int chartSeed;
+    private Sound? music;
 
     private enum Phase { Show, Finale, Results }
 
@@ -121,6 +122,8 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
             p.ShowScore = 0;
             p.ShowStartGrades = (int[])p.Grades.Clone();
         }
+        // Both duel skies have the same rockets, so one track serves them; player 2's rockets get their notes too.
+        foreach (var p in players.Reverse()) music = SkyburstMusic.For(p.Chart);
     }
 
     // ---------- Input ----------
@@ -147,8 +150,8 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         if (down && !p.DownWas) p.PendingGrand = true;
         p.DownWas = down;
 
-        // Each button lights at its rocket's moment and stays lit while a willow is held: with no
-        // sound, the lights are half the beat. Written only when they change, or every half second.
+        // Each button lights at its rocket's moment and stays lit while a willow is held,
+        // in time with the music. Written only when they change, or every half second.
         var ms = ShowMs;
         var lights = new bool[3];
         if (phase == Phase.Show && !p.Out)
@@ -176,6 +179,9 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
+        // The music follows the show's clock, through the closing barrage and the results; a boo cuts it off.
+        if (music != null && State == GameOverState.None && !players.All(p => p.Out))
+            Audio.Music(music, (ShowMs + accumulatedMs) / 1000, 0.85f);
     }
 
     private void Tick()
@@ -201,7 +207,6 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
                 {
                     phase = Phase.Finale;
                     phaseTick = tick;
-                    Sfx.Play(Sfx.BigClear);
                     foreach (var p in players)
                         if (!p.Out && CurrentShow.Name == "NEW YEAR") WriteYear(p);
                 }
@@ -335,7 +340,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
         if (n.Lane == Lane.Up) Sfx.Play(SkyburstSounds.Salute);
         else if (grade == Grade.Ok) Sfx.PlayVaried(SkyburstSounds.Pop);
         else Sfx.Play(SkyburstSounds.Burst, grade == Grade.Perfect ? 1 : 0.8f, grade == Grade.Perfect ? 1 + Math.Min(p.Combo, 30) * 0.01f : 0.95f);
-        if (grade == Grade.Perfect && p.Combo > 1) Sfx.Play(Sfx.Combo, 0.5f, 0.9f + Math.Min(p.Combo, 20) * 0.04f);
+        if (grade == Grade.Perfect && p.Combo > 1) Sfx.Play(SkyburstSounds.Chime, 1, (float)(n.Pitch * 2 / 880));
         if (n.Lane == Lane.Up) p.Shake = 8;
         if (grade != Grade.Perfect) p.Say(early < 0 ? "EARLY" : "LATE", x, y + 8, Dim(LaneColor(n.Lane), 0.55f), 26);
         if (grade == Grade.Perfect) p.CrowdJump = Math.Max(p.CrowdJump, 0.6f);
@@ -391,7 +396,7 @@ public partial class SkyburstGame : IDuoPlayableGameElement, IHighScoreGame, IOw
 
     /// <summary>
     /// How much a miss costs the cheer. The crowd forgives more in the first show, where people are
-    /// still finding the beat without any music: a newcomer hitting two rockets in three gets through.
+    /// still finding the beat: a newcomer hitting two rockets in three gets through.
     /// </summary>
     private float MissCost => CurrentShow.Level switch { 0 => 3, 1 => 5, _ => 6 };
 

@@ -11,4 +11,8 @@
       <ProjectReference Include="..\core\Core\Core.csproj" />
     </ItemGroup>
 
+    <ItemGroup>
+      <InternalsVisibleTo Include="SkyburstSim" />
+    </ItemGroup>
+
 </Project>
