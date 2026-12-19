@@ -9,6 +9,7 @@ using Core.Display;
 using Tetris;
 using Tetris.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var games = args.Length > 0 ? int.Parse(args[0]) : 5;
 void Check(bool ok, string what)
@@ -322,6 +323,7 @@ if (levels.Count > 0) Check(levels.Max() >= 11, $"games get past level 10 withou
 Check(Audio.PlayCount("place") > 0, "the \"place\" sound played");
 Check(Audio.PlayCount("tetris rotate") > 0, "the \"tetris rotate\" sound played");
 
+Check(Core.Sounds.Audio.PlayCount("tetris korobeiniki") > 0, "music: tetris korobeiniki plays");
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 

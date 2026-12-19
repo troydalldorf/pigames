@@ -31,6 +31,7 @@ public sealed class MetroRushGame : IPlayableGameElement, IHighScoreGame, IDispo
     private readonly MetroAudio? audio;
     private readonly Random dice;
     private readonly int best;
+    private readonly MusicLoop music = new();
     private double lastMs = double.NaN, accumulatedMs;
     private int tick, overAt = -1, slowTicks;
     private bool started, wasLeft, wasRight, wasUp, wasDown, wasGreen, wasBlue;
@@ -90,6 +91,9 @@ public sealed class MetroRushGame : IPlayableGameElement, IHighScoreGame, IDispo
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
+        // Softer on the title; a crash slows the runner but not the band.
+        var cruising = Math.Min(Bits.Run.MaxSpeed, Bits.Run.StartSpeed + Run.Dist / 150);
+        if (overAt < 0) music.Play(MetroMusic.Groove, MetroMusic.Pace(cruising, Bits.Run.StartSpeed, Bits.Run.MaxSpeed), started ? 0.6f : 0.4f);
     }
 
     private void Tick()

@@ -5,6 +5,7 @@ using Core.Display;
 using Core.Effects;
 using Core.Fonts;
 using Core.Scores;
+using Core.Sounds;
 using Tetris.Bits;
 
 namespace Tetris;
@@ -36,6 +37,7 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame, IOwnButtonLights
     private readonly Func<double> clockMs;
     private readonly TetrisMode mode;
     private readonly TetrisField field;
+    private readonly MusicLoop music = new();
     private double lastMs = double.NaN;
     private double accumulatedMs;
     private int step;
@@ -84,6 +86,8 @@ public class TetrisGame : IPlayableGameElement, IHighScoreGame, IOwnButtonLights
         var steps = (int)Math.Round(accumulatedMs / StepMs);
         accumulatedMs -= steps * StepMs;
         for (var i = 0; i < Math.Min(steps, 3); i++) Step();
+        // Blitz's last twenty seconds are played at the gallop too.
+        if (!Ended) music.Play(TetrisMusic.Korobeiniki, TetrisMusic.Pace(Board.Level, field.InDanger || (mode == TetrisMode.Blitz && StepsLeft < 20 * TetrisBoard.StepsPerSecond)));
     }
 
     private void Step()

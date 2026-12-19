@@ -33,7 +33,7 @@ public static class Audio
     private const double MusicJump = 0.06;      // Further off than this, jump; nearer, ease back.
 
     /// <summary>Where a game last said its music should be, and when it said so.</summary>
-    private sealed record MusicCue(Sound Track, Task<float[]> Samples, double Seconds, float Gain, long At)
+    private sealed record MusicCue(Sound Track, Task<float[]> Samples, double Seconds, float Gain, bool Loop, long At)
     {
         public bool Live => Samples.IsCompletedSuccessfully && Stopwatch.GetElapsedTime(At).TotalSeconds < MusicHeldFor;
     }
@@ -54,6 +54,9 @@ public static class Audio
 
     /// <summary>Every sound played so far, by name, for sims and tests.</summary>
     public static IReadOnlyDictionary<string, int> PlayCounts => Counts;
+
+    /// <summary>False when sound is switched off altogether (ARCADE_AUDIO=off), as in most sims.</summary>
+    public static bool Enabled => !Disabled;
 
     private static bool Disabled => Environment.GetEnvironmentVariable("ARCADE_AUDIO") is "off" or "0";
 
@@ -76,18 +79,19 @@ public static class Audio
     /// right place when they resume. A new track is rendered in the background and joins in when it's ready.
     /// </summary>
     /// <param name="seconds">The game's place in the track, as it should be heard now; negative is before the start.</param>
-    public static void Music(Sound track, double seconds, float gain = 1)
+    /// <param name="loop">Wrap round at the track's end, for as long as the seconds keep rising.</param>
+    public static void Music(Sound track, double seconds, float gain = 1, bool loop = false)
     {
         var before = music;
         if (before?.Track != track) Counts.AddOrUpdate(track.Name, 1, (_, n) => n + 1);
         if (Disabled)
         {
-            music = new MusicCue(track, Task.FromResult(Array.Empty<float>()), seconds, gain, Stopwatch.GetTimestamp());
+            music = new MusicCue(track, Task.FromResult(Array.Empty<float>()), seconds, gain, loop, Stopwatch.GetTimestamp());
             return;
         }
         EnsureStarted();
-        var samples = before?.Track == track ? before.Samples : Task.Run(() => track.Samples);
-        music = new MusicCue(track, samples, seconds, gain, Stopwatch.GetTimestamp());
+        var samples = before?.Track == track ? before.Samples : track.IsRendered ? Task.FromResult(track.Samples) : Task.Run(() => track.Samples);
+        music = new MusicCue(track, samples, seconds, gain, loop, Stopwatch.GetTimestamp());
     }
 
     /// <summary>Stops everything playing (a game quitting mid-explosion, say).</summary>
@@ -256,34 +260,43 @@ public static class Audio
     {
         private float[] samples = Array.Empty<float>();
         private double position;
-        private float level;
+        private float level, dip = 1;
+        private bool loop;
 
         public bool Playing => level > 0;
 
         public void Mix(float[] mix, MusicCue? cue, double wantedSeconds)
         {
             var wanted = wantedSeconds * Sound.Rate;
+            // Loud effects push the music down by up to half at once, and it comes back over about a third of a second.
+            var peak = 0f;
+            foreach (var s in mix) peak = Math.Max(peak, Math.Abs(s));
+            var room = 1 - Math.Clamp((peak - 0.2f) * 1.2f, 0, 0.5f);
+            dip = room < dip ? room : dip + (room - dip) * 0.08f;
             if (cue != null && Playing && cue.Samples.Result == samples && Math.Abs(wanted - position) < MusicJump * Sound.Rate)
             {
                 // On track: run up to half a percent fast or slow (too little to hear) to stay there.
-                Add(mix, cue.Gain, 1 + Math.Clamp((wanted - position) / Sound.Rate * 0.5, -0.005, 0.005));
+                Add(mix, cue.Gain * dip, 1 + Math.Clamp((wanted - position) / Sound.Rate * 0.5, -0.005, 0.005));
                 return;
             }
             if (Playing) Add(mix, 0, 1);
             if (cue == null) return;
             samples = cue.Samples.Result;
+            loop = cue.Loop;
             position = wanted;
-            Add(mix, cue.Gain, 1);
+            Add(mix, cue.Gain * dip, 1);
         }
 
         private void Add(float[] mix, float to, double rate)
         {
             for (var i = 0; i < Block; i++, position += rate)
             {
-                if (position < 0 || position >= samples.Length - 1) continue;
-                var j = (int)position;
-                var f = (float)(position - j);
-                mix[i] += (samples[j] + (samples[j + 1] - samples[j]) * f) * (level + (to - level) * i / Block);
+                if (position < 0 || samples.Length == 0 || (!loop && position >= samples.Length - 1)) continue;
+                var whole = (long)position;
+                var f = (float)(position - whole);
+                var j = (int)(whole % samples.Length);
+                var k = j + 1 < samples.Length ? j + 1 : 0;
+                mix[i] += (samples[j] + (samples[k] - samples[j]) * f) * (level + (to - level) * i / Block);
             }
             level = to;
         }

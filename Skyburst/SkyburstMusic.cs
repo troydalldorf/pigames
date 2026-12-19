@@ -12,19 +12,6 @@ namespace Skyburst;
 /// </summary>
 internal static class SkyburstMusic
 {
-    private static readonly Sound Kick = Sound.Tone(Wave.Sine, 150, 45, 0.14, 0.3f, 0.001, 1.2).Named("kick");
-    private static readonly Sound Snare = Sound.Noise(0.13, 7000, 2500, 0.15f, 0.001, 1.8)
-        .With(Sound.Tone(Wave.Triangle, 210, 150, 0.07, 0.1f, 0.001, 1.5)).Named("snare");
-    private static readonly Sound Hat = Sound.Noise(0.035, 11000, 9000, 0.06f, 0.001, 1.5).Named("hat");
-    private static readonly Sound OpenHat = Sound.Noise(0.11, 11000, 8000, 0.06f, 0.001, 1.2).Named("open hat");
-    private static readonly Sound Crash = Sound.Noise(0.9, 10000, 5000, 0.13f, 0.001, 2.2).Named("crash");
-
-    /// <summary>A chord: its bass note (MIDI), and whether it's minor.</summary>
-    private readonly record struct Chord(int Root, bool Minor = false)
-    {
-        public int[] Tones => new[] { Root, Root + (Minor ? 3 : 4), Root + 7 };
-    }
-
     // Drums are 16 steps to the bar: K kick, S snare, h hat, o open hat, B kick + hat, X snare + hat.
     /// <param name="Key">The scale's tonic, any octave; all three shows are in major keys.</param>
     /// <param name="Phrase">A chord for each bar of the eight-bar verse (3), build (2), chorus (3) cycle.</param>
@@ -58,9 +45,9 @@ internal static class SkyburstMusic
         for (var beat = -Chart.CountInBeats; beat < 0; beat++)
         {
             var near = beat >= -4;
-            tune.Add(beat, near ? Snare : Hat, near ? 0.6f : 1.4f);
-            if (near) tune.Add(beat, Kick, 0.7f);
-            if (beat % 4 == 0) Strum(tune, beat, style.Phrase[0], 4, 0.035f);
+            tune.Add(beat, near ? Kit.Snare : Kit.Hat, near ? 0.6f : 1.4f);
+            if (near) tune.Add(beat, Kit.Kick, 0.7f);
+            if (beat % 4 == 0) tune.Strum(beat, style.Phrase[0], 4, 0.035f);
         }
 
         for (var bar = 0; bar < chart.Spec.Bars; bar++) Bar(tune, style, chart, bar);
@@ -85,46 +72,25 @@ internal static class SkyburstMusic
         var big = section is Section.Chorus or Section.Finale;
 
         // A crash opens the first bar of a chorus and of the finale.
-        if (big && chart.SectionOf(bar - 1) != section) tune.Add(start, Crash);
+        if (big && chart.SectionOf(bar - 1) != section) tune.Add(start, Kit.Crash);
 
         if (section == Section.Build)
         {
             // Kick on the beat and a snare roll that fills in and swells over the build's two bars.
             var second = chart.SectionOf(bar - 1) == Section.Build;
-            for (var i = 0; i < 4; i++) tune.Add(start + i, Kick, 0.8f);
+            for (var i = 0; i < 4; i++) tune.Add(start + i, Kit.Kick, 0.8f);
             var step = second ? 1 : 2;
-            for (var i = 0; i < 16; i += step) tune.Add(start + i / 4.0, Snare, 0.25f + (i + (second ? 16 : 0)) / 32f * 0.55f);
+            for (var i = 0; i < 16; i += step) tune.Add(start + i / 4.0, Kit.Snare, 0.25f + (i + (second ? 16 : 0)) / 32f * 0.55f);
         }
         else
         {
             var drums = big ? style.Chorus : style.Verse;
-            for (var i = 0; i < 16; i++)
-            {
-                var c = drums[i];
-                // The opening keeps only the hats and kicks.
-                if (c is 'K' or 'B') tune.Add(start + i / 4.0, Kick);
-                if (c is 'S' or 'X' && section != Section.Opening) tune.Add(start + i / 4.0, Snare);
-                if (c is 'h' or 'B' or 'X') tune.Add(start + i / 4.0, Hat);
-                if (c == 'o') tune.Add(start + i / 4.0, OpenHat);
-            }
+            // The opening keeps only the hats and kicks.
+            tune.Drums(start, section == Section.Opening ? drums.Replace('S', '.').Replace('X', 'h') : drums);
         }
 
-        for (var i = 0; i < 8; i++)
-        {
-            var c = style.Bass[i];
-            if (c == '.') continue;
-            var midi = chord.Root + char.ToLowerInvariant(c) switch { 'f' => 7, 'o' => 12, _ => 0 };
-            tune.Note(start + i / 2.0, midi, 0.48, Wave.Triangle, 0.2f, 0.5);
-        }
-
-        var level = big ? 0.06f : 0.045f;
-        for (var i = 0; i < 16; i++)
-        {
-            var c = style.Comp[i];
-            if (c == '.') continue;
-            if (c == '#') Strum(tune, start + i / 4.0, chord, 0.24, level * 0.8f);
-            else tune.Note(start + i / 4.0, Near(chord.Tones[c - '0'], 60), 0.3, Wave.Pulse12, level);
-        }
+        tune.Bass(start, style.Bass.ToLowerInvariant(), chord);
+        tune.Comp(start, style.Comp, chord, big ? 0.06f : 0.045f);
     }
 
     /// <summary>The rockets' own line.</summary>
@@ -134,7 +100,7 @@ internal static class SkyburstMusic
         foreach (var n in chart.Notes)
         {
             var beat = chart.BeatAt(n.TimeMs);
-            var tones = ChordAt(style, chart, (int)Math.Floor(beat / 4 + 1e-6)).Tones.Select(t => Near(t, 69)).OrderBy(t => t).ToArray();
+            var tones = ChordAt(style, chart, (int)Math.Floor(beat / 4 + 1e-6)).Tones.Select(t => Tune.Near(t, 69)).OrderBy(t => t).ToArray();
             var midi = n.Lane == Lane.Up ? tones[0] + 12 : tones[(int)n.Lane];
             // Between beats, a repeated note steps up the scale instead, so runs move.
             var offBeat = Math.Abs(beat - Math.Round(beat)) > 0.25;
@@ -143,7 +109,7 @@ internal static class SkyburstMusic
             n.Pitch = Tune.Hz(midi);
             if (n.Hold) tune.Note(beat, midi, (n.EndMs - n.TimeMs) / chart.BeatMs, style.Lead, 0.13f, 0.4, 0.012);
             else tune.Note(beat, midi, 0.46, style.Lead, 0.15f, 0.9);
-            if (n.Lane == Lane.Up) tune.Add(beat, Crash, 0.6f);
+            if (n.Lane == Lane.Up) tune.Add(beat, Kit.Crash, 0.6f);
         }
     }
 
@@ -151,12 +117,12 @@ internal static class SkyburstMusic
     private static void Outro(Tune tune, Style style, double at)
     {
         var home = style.Phrase[0];
-        tune.Add(at, Crash);
+        tune.Add(at, Kit.Crash);
         for (var i = 0; i < 16; i++)
         {
-            tune.Note(at + i / 2.0, Near(home.Tones[i % 3], 60) + i / 6 * 12, 0.5, style.Lead, 0.1f);
-            if (i % 2 == 0) tune.Add(at + i / 2.0, Kick, 0.8f);
-            if (i >= 8) tune.Add(at + i / 2.0, Snare, 0.3f + (i - 8) * 0.07f);
+            tune.Note(at + i / 2.0, Tune.Near(home.Tones[i % 3], 60) + i / 6 * 12, 0.5, style.Lead, 0.1f);
+            if (i % 2 == 0) tune.Add(at + i / 2.0, Kit.Kick, 0.8f);
+            if (i >= 8) tune.Add(at + i / 2.0, Kit.Snare, 0.3f + (i - 8) * 0.07f);
             if (i % 4 == 0) tune.Note(at + i / 2.0, home.Root, 1.8, Wave.Triangle, 0.2f);
         }
         LastChord(tune, at + 8, home);
@@ -177,33 +143,25 @@ internal static class SkyburstMusic
             tune.Note(at + beat, midi, beats * 0.96, Wave.Pulse25, 0.15f, 0.5, 0.008);
             if (beat >= 0) tune.Note(at + beat, midi - 12, beats * 0.96, Wave.Square, 0.05f, 0.5);
         }
-        tune.Add(at, Crash);
+        tune.Add(at, Kit.Crash);
         foreach (var (beat, chord) in new[] { (0, new Chord(41)), (4, new Chord(36)), (8, new Chord(34)), (10, new Chord(36)) })
         {
             tune.Note(at + beat, chord.Root, 1.9, Wave.Triangle, 0.2f);
             if (beat < 8) tune.Note(at + beat + 2, chord.Root + 7, 1.9, Wave.Triangle, 0.2f);
-            Strum(tune, at + beat, chord, beat < 8 ? 4 : 2, 0.045f);
+            tune.Strum(at + beat, chord, beat < 8 ? 4 : 2, 0.045f);
         }
-        for (var i = 0; i < 12; i++) tune.Add(at + i, i % 2 == 0 ? Kick : Snare, 0.7f);
+        for (var i = 0; i < 12; i++) tune.Add(at + i, i % 2 == 0 ? Kit.Kick : Kit.Snare, 0.7f);
         tune.Note(at + 12, 77, 3, Wave.Pulse25, 0.15f, 0.9, 0.008);
         LastChord(tune, at + 12, new Chord(41));
     }
 
     private static void LastChord(Tune tune, double at, Chord chord)
     {
-        tune.Add(at, Crash, 1.2f);
-        tune.Add(at, Kick);
+        tune.Add(at, Kit.Crash, 1.2f);
+        tune.Add(at, Kit.Kick);
         tune.Note(at, chord.Root, 3, Wave.Triangle, 0.22f);
-        Strum(tune, at, chord, 3, 0.07f);
+        tune.Strum(at, chord, 3, 0.07f);
     }
-
-    private static void Strum(Tune tune, double beat, Chord chord, double beats, float volume)
-    {
-        foreach (var t in chord.Tones) tune.Note(beat, Near(t, 60), beats, Wave.Pulse25, volume);
-    }
-
-    /// <summary>The same note name in the octave starting at <paramref name="low"/>.</summary>
-    private static int Near(int midi, int low) => low + ((midi - low) % 12 + 12) % 12;
 
     private static int StepUp(int midi, int key)
     {

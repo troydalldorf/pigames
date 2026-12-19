@@ -11,6 +11,7 @@ using Core.Display;
 using Core.Scores;
 using Core.Sounds;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var runs = args.Length > 0 ? int.Parse(args[0]) : 2;
 void Check(bool ok, string what)
@@ -154,6 +155,8 @@ Check(bossesBeaten > 0, $"the autopilot beats bosses ({bossesBeaten} in all)");
 }
 
 Check(Audio.PlayCount("break") > 0 && Audio.PlayCount("paddle") > 0 && Audio.PlayCount("wall") > 0, $"play makes sounds: breaks {Audio.PlayCount("break")}, paddle {Audio.PlayCount("paddle")}, wall {Audio.PlayCount("wall")}");
+Check(Core.Sounds.Audio.PlayCount("breakout world 1") > 0, "music: breakout world 1 plays");
+Check(Core.Sounds.Audio.PlayCount("breakout boss") > 0, "music: breakout boss plays");
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 
