@@ -152,6 +152,7 @@ public sealed partial class WreckingRunGame
         (ox, oy) = (R(MathF.Cos(tick * 2.4f) * shake / 9), R(MathF.Sin(tick * 3.1f) * shake / 9));
         canvas.Clear();
         DrawGround();
+        DrawGuide();
         DrawFalls();
         DrawThings();
         foreach (var f in Yard.Foes) DrawFoe(f);
@@ -171,7 +172,9 @@ public sealed partial class WreckingRunGame
         }
         DrawGauges();
         // A fuel chain can light half the panel: hold the whole frame down to what the supply can feed.
-        var mean = canvas.Buf.Average(v => Math.Min(1, v));
+        var mean = 0f;
+        foreach (var v in canvas.Buf) mean += Math.Min(1, v);
+        mean /= canvas.Buf.Length;
         canvas.Exposure = mean > 0.16f ? 0.16f / mean : 1;
         canvas.Present(display);
 
@@ -182,8 +185,8 @@ public sealed partial class WreckingRunGame
             var (x, y) = w.Seat == 1 ? far!.ToScreen(R(w.X), R(w.Y)) : (R(w.X), R(w.Y));
             TinyFont.DrawCentered(w.Seat == 1 ? far! : display, Math.Clamp(x, half, 63 - half), Math.Clamp(y - 2, 2, 56), Dim(w.Color, Math.Min(1, w.Life / 20f)), w.Text);
         }
-        DrawBanner(display);
-        if (TwoSeats) DrawBanner(far!);
+        DrawBanner(display, 0);
+        if (TwoSeats) DrawBanner(far!, 1);
     }
 
     private static Color Dim(Color c, float k) => Color.FromArgb((int)(c.R * k), (int)(c.G * k), (int)(c.B * k));
@@ -361,7 +364,7 @@ public sealed partial class WreckingRunGame
         }
     }
 
-    private void DrawBanner(IDisplay d)
+    private void DrawBanner(IDisplay d, int seat)
     {
         void Line(int y, Color c, string text, float k)
         {
@@ -374,9 +377,15 @@ public sealed partial class WreckingRunGame
         if (phase == Phase.Play && banner > 0)
         {
             var k = Math.Min(1, banner / 20f);
-            Line(38, Pale, $"RAID {Yard.Raid + 1}", k);
-            if (Yard.Raid == 0 && banner < BannerTicks / 2) { Line(45, Gold, "BREAK 2 POSTS", k); Line(52, Gold, "TO DROP IT", k); }
-            else Line(45, Gold, "DROP THE RADAR", k);
+            // The first time, knowing which gun you have matters more than the number.
+            if (Yard.Raid == 0) Line(38, Team[seat], Yard.Drivers[seat].FastGun ? "YOU: FAST GUN" : "YOU: CANNON", k);
+            else Line(38, Pale, $"RAID {Yard.Raid + 1}", k);
+            Line(45, Gold, "DROP THE RADAR", k);
+        }
+        else if (phase == Phase.Play && HintFor(seat) is { } hint)
+        {
+            Line(49, Gold, hint.Top, 1);
+            Line(56, Gold, hint.Bottom, 1);
         }
         if (phase == Phase.Clear)
         {

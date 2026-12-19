@@ -13,8 +13,30 @@ public sealed partial class Yard
     public const int WobbleTicks = 45, FallTicks = 26, ChargeFuse = 100, LandTicks = 150, PartnerLandTicks = 420, DownTicks = 240;
     public const float ShellRadius = 2.6f, ChargeRadius = 6, FuelRadius = 8, AimHelp = 0.42f, GunRange = 34;
     public const int ShellDamage = 2, ChargeDamage = 6, FuelDamage = 12;
-    /// <summary>After this long, troops start coming in from outside, so a raid can't be sat out.</summary>
-    public const int ReinforceAfter = 150 * 60;
+
+    /// <summary>
+    /// How hard a raid is. The first is for finding out how things work: one turret, two troops, nobody
+    /// covering the gate, slow trigger fingers. The third has every post manned; after that it only quickens.
+    /// </summary>
+    /// <param name="Pace">Stretches the time between a foe's shots; 1 is the standard.</param>
+    /// <param name="TroopEvery">Ticks between troops leaving the barracks, at most <paramref name="TroopCap"/> at once.</param>
+    /// <param name="ReinforceAfter">Ticks until troops come in from outside, so a raid can't be sat out.</param>
+    /// <param name="Spread">How widely foes' shots scatter, in radians.</param>
+    /// <param name="Mercy">Ticks a buggy can't be hurt again after a hit.</param>
+    public readonly record struct Level((int X, int Y)[] Turrets, (int X, int Y)[] Troops, (int X, int Y)[] Tanks,
+        float Pace, int FirstTroop, int TroopEvery, int TroopCap, int ReinforceAfter, bool GarageOpen,
+        float Spread = 0.24f, int Mercy = 0);
+
+    public static Level LevelOf(int raid)
+    {
+        if (raid == 0) return new(new[] { (40, 47) }, new[] { (30, 26), (33, 40) }, Array.Empty<(int, int)>(), 3.4f, 20 * 60, 480, 2, 300 * 60, false, 0.6f, 90);
+        if (raid == 1) return new(new[] { (19, 22), (44, 20), (40, 47) }, new[] { (21, 34), (30, 26) }, Array.Empty<(int, int)>(), 1.35f, 8 * 60, 330, 5, 180 * 60, true, 0.36f, 30);
+        var turrets = new List<(int, int)> { (19, 22), (19, 41), (44, 20), (40, 47) };
+        if (raid >= 3) turrets.Add((61, 21));
+        if (raid >= 5) turrets.Add((30, 22));
+        return new(turrets.ToArray(), new[] { (20, 30), (21, 34), (30, 26) }, raid >= 4 ? new[] { (36, 41), (37, 21) } : new[] { (36, 41) },
+            MathF.Max(0.55f, 1.1f - (raid - 2) * 0.1f), 120, Math.Max(90, 230 - (raid - 2) * 20), 7, 150 * 60, true);
+    }
     public const int PrisonerCount = 4;
 
     public readonly Cell[] Grid = new Cell[N * N];
@@ -38,6 +60,7 @@ public sealed partial class Yard
     public int Raid, RaidTicks, Spares = StartSpares, Score, Saved, Lost, Broken, Standing0;
     public bool Won, Over, Flipped;
     private int garageCool;
+    private Level level;
 
     public Yard(bool solo, Random rng, int raid = 0)
     {
@@ -89,12 +112,11 @@ public sealed partial class Yard
             Fill(x, y, 1, 1, Cell.Rock, 4);
         Standing0 = Grid.Count(Solid);
 
-        foreach (var (x, y) in new[] { (19, 22), (19, 41), (44, 20), (40, 47) }) AddFoe(FoeKind.Turret, x, Row(y));
-        if (raid >= 1) AddFoe(FoeKind.Turret, 61, Row(21));
-        if (raid >= 3) AddFoe(FoeKind.Turret, 30, Row(22));
-        foreach (var (x, y) in new[] { (20, 30), (21, 34), (30, 26) }) AddFoe(FoeKind.Troop, x, Row(y));
-        AddFoe(FoeKind.Tank, 36, Row(41));
-        if (raid >= 2) AddFoe(FoeKind.Tank, 37, Row(21));
+        level = LevelOf(raid);
+        foreach (var (x, y) in level.Turrets) AddFoe(FoeKind.Turret, x, Row(y));
+        foreach (var (x, y) in level.Troops) AddFoe(FoeKind.Troop, x, Row(y));
+        foreach (var (x, y) in level.Tanks) AddFoe(FoeKind.Tank, x, Row(y));
+        this[BuildingKind.Barracks].Cool = level.FirstTroop;
         garageCool = 25 * 60;
 
         foreach (var d in Drivers)
@@ -125,7 +147,7 @@ public sealed partial class Yard
     private void Build(BuildingKind kind, int x, int y, int w, int h, int post, int reach)
     {
         y = Row(y, h);
-        var b = new Building { Id = Buildings.Count + 1, Kind = kind, X = x, Y = y, W = w, H = h, PostMax = post, Reach = reach, Cool = 120 };
+        var b = new Building { Id = Buildings.Count + 1, Kind = kind, X = x, Y = y, W = w, H = h, PostMax = post, Reach = reach };
         Array.Fill(b.Posts, post);
         Buildings.Add(b);
         for (var j = 0; j < h; j++)
@@ -359,7 +381,7 @@ public sealed partial class Yard
             return;
         }
         d.Armour -= damage;
-        if (d.Armour > 0) { Ev(FxKind.Hurt, d.X, d.Y, d.Id); return; }
+        if (d.Armour > 0) { d.Inv = level.Mercy; Ev(FxKind.Hurt, d.X, d.Y, d.Id); return; }
         d.Armour = 0;
         d.OnFoot = true;
         d.FootHp = MaxFootHp;
@@ -496,16 +518,16 @@ public sealed partial class Yard
         var troops = Foes.Count(f => f.Kind == FoeKind.Troop);
         if (!barracks.Dead && --barracks.Cool <= 0)
         {
-            barracks.Cool = Math.Max(90, (Solo ? 260 : 210) - Raid * 20);
-            if (troops < 7 && Fits(20, Row(10), 0)) AddFoe(FoeKind.Troop, 20, Row(10));
+            barracks.Cool = Solo ? level.TroopEvery * 5 / 4 : level.TroopEvery;
+            if (troops < level.TroopCap && Fits(20, Row(10), 0)) AddFoe(FoeKind.Troop, 20, Row(10));
         }
-        if (Raid >= 1 && !this[BuildingKind.Garage].Dead && --garageCool <= 0)
+        if (level.GarageOpen && !this[BuildingKind.Garage].Dead && --garageCool <= 0)
         {
             garageCool = 25 * 60;
             if (Foes.Count(f => f.Kind == FoeKind.Tank) < 2 && Fits(50, Row(18), 2)) AddFoe(FoeKind.Tank, 50, Row(18));
         }
-        if (RaidTicks < ReinforceAfter || RaidTicks % 120 != 0 || troops >= 14) return;
-        if (RaidTicks == ReinforceAfter) Ev(FxKind.Reinforcements, 32, 32);
+        if (RaidTicks < level.ReinforceAfter || RaidTicks % 120 != 0 || troops >= 14) return;
+        if (RaidTicks == level.ReinforceAfter) Ev(FxKind.Reinforcements, 32, 32);
         for (var tries = 0; tries < 20; tries++)
         {
             int x = rng.Next(1, 63), y = rng.Next(2) == 0 ? 1 : 62;
@@ -539,9 +561,9 @@ public sealed partial class Yard
             }
         }
         if (!clear || f.Cool > 0 || Won) return;
-        var pace = MathF.Max(0.55f, 1 - Raid * 0.1f) * (Solo ? 1.25f : 1);
+        var pace = level.Pace * (Solo ? 1.25f : 1);
         f.Cool = (int)((f.Kind switch { FoeKind.Troop => 110, FoeKind.Turret => 85, _ => 130 } + rng.Next(40)) * pace);
-        a += (rng.NextSingle() - 0.5f) * 0.24f;
+        a += (rng.NextSingle() - 0.5f) * level.Spread;
         var shell = f.Kind == FoeKind.Tank;
         Rounds.Add(new Round { X = f.X + MathF.Cos(a) * 2.5f, Y = f.Y + MathF.Sin(a) * 2.5f, Vx = MathF.Cos(a) * FoeShotSpeed, Vy = MathF.Sin(a) * FoeShotSpeed, Life = 70, Owner = -1, Shell = shell });
         Ev(shell ? FxKind.FoeShell : FxKind.FoeShot, f.X + MathF.Cos(a) * 3, f.Y + MathF.Sin(a) * 3);
