@@ -28,6 +28,7 @@
       <ProjectReference Include="..\..\Rivetrun\Rivetrun.csproj" />
       <ProjectReference Include="..\..\Starfall\Starfall.csproj" />
       <ProjectReference Include="..\..\Topple\Topple.csproj" />
+      <ProjectReference Include="..\..\WreckingRun\WreckingRun.csproj" />
     </ItemGroup>
 
 </Project>
