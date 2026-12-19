@@ -1587,6 +1587,22 @@ public static class Icons
             else if (p < 1.6) Core.Cards.CardArt.Draw(g, 12, 8, king);
             else Core.Cards.CardArt.DrawFlip(g, 12, 8, king, (float)(1 - (p - 1.6) / 0.4));
         },
+        ["Dead Man's Dice"] = (g, t) =>
+        {
+            // By candlelight a cup rattles, comes down, then lifts off a skull and a five.
+            g.R(0, 0, 24, 24, "#0a1614");
+            g.R(0, 17, 24, 7, "#3a1c10"); g.R(0, 17, 24, 1, "#784222");
+            g.R(2, 11, 7, 7, "#8a141c");
+            g.R(3, 12, 5, 3, "#e9dfc4"); g.S(4, 13, "#4a0f14"); g.S(6, 13, "#4a0f14"); g.S(4, 15, "#e9dfc4"); g.S(6, 15, "#e9dfc4");
+            g.R(11, 11, 7, 7, "#e9dfc4");
+            foreach (var (x, y) in new[] { (12, 12), (16, 12), (14, 14), (12, 16), (16, 16) }) g.S(x, y, "#26100c");
+            var p = t % 3.2;
+            var up = p < 1.3 ? 0 : p < 2.85 ? Min(1, (p - 1.3) / 0.35) : 1 - Min(1, (p - 2.85) / 0.2);
+            var dx = p < 1 ? (int)Round(Sin(t * 26)) : 0;
+            var dy = -(int)Round(up * 20);
+            for (var j = 0; j < 12; j++) g.R(2 - j / 6 + dx, 7 + j + dy, 17 + j / 6 * 2, 1, j is 2 or 3 ? "#d29632" : "#823c1e");
+            g.R(21, 12, 2, 6, "#e9dfc4"); g.S(21, 11, "#ffc846"); g.S(21 + F(t * 7) % 2, 10, "#ff6e1e");
+        },
         ["Poker"] = (g, t) =>
         {
             g.R(0, 0, 24, 24, "#001e32");
