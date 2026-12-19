@@ -68,6 +68,9 @@ public sealed class Sound
     /// <summary>A sound from samples made some other way; it plays the same in every style.</summary>
     public static Sound FromSamples(string name, float[] samples) => new(name, _ => samples);
 
+    /// <summary>A sound rendered by a function of the style, the first time each style is needed.</summary>
+    public static Sound Rendered(string name, Func<SoundStyle, float[]> render) => new(name, render);
+
     /// <summary>
     /// A tone sliding from <paramref name="from"/> to <paramref name="to"/> Hz over <paramref name="seconds"/>.
     /// </summary>
