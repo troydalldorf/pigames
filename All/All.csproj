@@ -87,6 +87,7 @@
       <ProjectReference Include="..\TicTacToe\TicTacToe.csproj" />
       <ProjectReference Include="..\Blackjack\Blackjack.csproj" />
       <ProjectReference Include="..\Poker\Poker.csproj" />
+      <ProjectReference Include="..\DeadMansDice\DeadMansDice.csproj" />
     </ItemGroup>
 
 

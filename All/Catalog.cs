@@ -50,6 +50,7 @@ using Runback;
 using PacMan;
 using PacificWings;
 using Poker;
+using DeadMansDice;
 using Pong;
 using Rallyquake;
 using RallyX;
@@ -253,6 +254,8 @@ public static class Catalog
         Game("Salvo Rush", Shelf.Tabletop, M("1P", () => new SalvoRushGame(SalvoMode.VsComputer)), M("2P", () => new SalvoRushGame())),
         Game("Tic Tac Toe", Shelf.Tabletop, M("1P", () => new TicTacToeGame(TicTacToeMode.VsComputer)), M("2P", () => new TicTacToeGame())),
         Game("Blackjack", Shelf.Tabletop, M("1P", () => new BlackjackGame(), play: PlayStyle.Solo)),
+        // 1P only: four hidden hands of dice can't share one screen with a second player. EASY or HARD is picked on its title.
+        Game("Dead Man's Dice", Shelf.Tabletop, M("1P", () => new DeadMansDiceGame())),
         Game("Poker", Shelf.Tabletop, M("TEXAS", () => new HoldemGame()), M("DRAW", () => new VideoPokerGame())),
         Game("Overspeed", Shelf.Tabletop, M("1P", () => new OverspeedGame(OverspeedMode.Gauntlet)), M("2P", () => new OverspeedGame()),
             M("RUSH", () => new OverspeedGame(OverspeedMode.Rush), play: PlayStyle.Solo)),
