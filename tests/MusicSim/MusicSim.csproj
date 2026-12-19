@@ -10,6 +10,12 @@
     <ItemGroup>
       <ProjectReference Include="..\..\Swarmfall\Swarmfall.csproj" />
       <ProjectReference Include="..\..\Breakout\Breakout.csproj" />
+      <ProjectReference Include="..\..\Breakaway\Breakaway.csproj" />
+      <ProjectReference Include="..\..\Round42\Round42.csproj" />
+      <ProjectReference Include="..\..\Stormhold\Stormhold.csproj" />
+      <ProjectReference Include="..\..\Lanternfall\Lanternfall.csproj" />
+      <ProjectReference Include="..\..\PacificWings\PacificWings.csproj" />
+      <ProjectReference Include="..\..\Jaywalker\Jaywalker.csproj" />
       <ProjectReference Include="..\..\Tetris\Tetris.csproj" />
       <ProjectReference Include="..\..\Sunstrike\Sunstrike.csproj" />
       <ProjectReference Include="..\..\MetroRush\MetroRush.csproj" />

@@ -29,6 +29,7 @@ public sealed partial class PacificWingsGame : IPlayableGameElement, IHighScoreG
 
     private static readonly Crate[] CrateCycle = { Crate.Weapon, Crate.Torpedo, Crate.Wingmen, Crate.Weapon, Crate.Torpedo, Crate.Repair };
 
+    private readonly MusicLoop music = new();
     private readonly Player player = new();
     private readonly Terrain terrain = new();
     private readonly Clouds clouds = new();
@@ -110,12 +111,27 @@ public sealed partial class PacificWingsGame : IPlayableGameElement, IHighScoreG
         }
     }
 
+    /// <summary>The sector's march, fuller on its last sortie or the last plane; bosses and the carrier have their own.</summary>
+    private void PlayMusic()
+    {
+        if (phase == Phase.Continue) return;
+        if (phase is Phase.Landing or Phase.Map or Phase.Finale) music.Play(PacificWingsMusic.Home, 0, 0.5f);
+        else if (phase == Phase.Flying && wave.Enemies.Any(e => e.Boss)) music.Play(PacificWingsMusic.Boss);
+        else
+        {
+            var number = phase == Phase.Picker ? choice : sector.Number;
+            var full = phase != Phase.Picker && (sortie == sector.Sorties.Length || player.Lives <= 1);
+            music.Play(PacificWingsMusic.Sectors[(number - 1) % PacificWingsMusic.Sectors.Length], full ? 1 : 0, phase == Phase.Picker ? 0.4f : 0.6f);
+        }
+    }
+
     private bool Pressed(Buttons b) => (buttons & b) != 0 && (lastButtons & b) == 0;
     private bool AnyPressed => buttons != Buttons.None && lastButtons == Buttons.None;
 
     public void Update()
     {
         if (State != GameOverState.None) return;
+        PlayMusic();
         tick++;
         terrain.Update();
         clouds.Update(terrain.Direction);
