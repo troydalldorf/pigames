@@ -22,7 +22,7 @@ public enum VideoPhase { Bet, Dealing, Hold, Drawing, Paid, Over }
 /// to let it go; Yellow or Blue flip the hold too. Green draws new cards for the rest. A paying hand
 /// lights up its row of the pay table.
 /// </summary>
-public class VideoPokerGame : IPlayableGameElement, IOwnButtonLights, IHighScoreGame, IClockTimed
+public class VideoPokerGame : IPlayableGameElement, IOwnButtonLights, IHighScoreGame, IClockTimed, IHoldYellowToPause
 {
     public const int StepsPerSecond = 30;
     private const double StepMs = 1000.0 / StepsPerSecond;

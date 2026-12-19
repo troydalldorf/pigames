@@ -26,7 +26,7 @@ public enum BlackjackPhase { Shuffle, Bet, Deal, Play, Dealer, Settle, Over }
 ///
 /// Runs in fixed 30-per-second steps timed by a clock.
 /// </summary>
-public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHighScoreGame, IClockTimed
+public partial class BlackjackGame : IPlayableGameElement, IOwnButtonLights, IHighScoreGame, IClockTimed, IHoldYellowToPause
 {
     public const int StepsPerSecond = 30;
     private const double StepMs = 1000.0 / StepsPerSecond;
