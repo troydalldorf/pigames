@@ -15,6 +15,7 @@ using Core;
 using Core.Display;
 using Core.Sounds;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var quick = args.Contains("quick");
 void Check(bool ok, string what)
@@ -231,6 +232,9 @@ Check(Audio.PlayCount("beat") > 0 && Audio.PlayCount("go") > 0 && Audio.PlayCoun
 Console.WriteLine("\nBot races:");
 foreach (var s in summary) Console.WriteLine("  " + s);
 Console.WriteLine($"Snapshots in {Path.GetFullPath(snapDir)}");
+Check(Core.Sounds.Audio.PlayCount("breakaway neon") > 0, "music: breakaway neon plays");
+Check(Core.Sounds.Audio.PlayCount("breakaway storm") > 0, "music: breakaway storm plays");
+Check(Core.Sounds.Audio.PlayCount("breakaway island") > 0, "music: breakaway island plays");
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 

@@ -54,6 +54,7 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
     private readonly HashSet<string> taken = new(), opened = new(), lit = new(), seen = new(), broken = new();
     private readonly Dictionary<char, int> keys = new() { ['r'] = 0, ['b'] = 0, ['y'] = 0 };
     private readonly Dictionary<string, int> events = new();
+    private readonly MusicLoop music = new();
     private double lastMs = double.NaN, accumulatedMs;
     private int tick, active, overTicks;
     private Room room = null!;
@@ -282,6 +283,9 @@ public partial class LanternfallGame : IDuoPlayableGameElement, IHighScoreGame, 
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 10); i++) Tick();
+        // Quiet while a caver lies dead; quicker with the lantern nearly out.
+        if (!ended && !cavers[active].Down)
+            music.Play(LanternfallMusic.Depths[((choosing ? choice : depth) - 1) % LanternfallMusic.Depths.Length], cavers[active].Oil < 25 ? 1 : 0, choosing ? 0.35f : 0.5f);
     }
 
     private void Tick()

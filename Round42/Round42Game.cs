@@ -23,6 +23,7 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
     private int nextExtraLife = 7500;
     private float orbit;
     private Vector2 ship = new(32, 49);
+    private readonly MusicLoop music = new();
     private double previousMs, remainder;
     private JoystickDirection stick;
     private bool firing, blueHeld, pulsePending;
@@ -108,6 +109,16 @@ public sealed partial class Round42Game : IPlayableGameElement, IHighScoreGame, 
             if (hitStop.Consume()) continue;
             Step();
         }
+        PlayMusic();
+    }
+
+    /// <summary>Faster through the rounds and for the last few aliens, flat out in the warp tunnels; soft on the title and in the demo.</summary>
+    private void PlayMusic()
+    {
+        if (phase is Phase.Won or Phase.Lost) return;
+        var gain = phase == Phase.Title || demo ? 0.35f : 0.6f;
+        if (IsBoss) music.Play(Round42Music.Boss, round == LastRound ? 1 : 0, gain);
+        else music.Play(Round42Music.Rounds, IsWarp && phase == Phase.Warp ? 3 : Round42Music.Pace(round, phase == Phase.Combat && fleet.Count <= 3), gain);
     }
 
     private void Enter(Phase next)

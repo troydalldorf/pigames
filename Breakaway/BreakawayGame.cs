@@ -37,6 +37,7 @@ public partial class BreakawayGame : IDuoPlayableGameElement, IHighScoreGame, IO
     private readonly Func<double> clockMs;
     private readonly Random random;
     private readonly Seat[] seats = { new(0), new(1) };
+    private readonly MusicLoop music = new();
     private double lastMs = double.NaN, accumulatedMs, slowAcc;
     private int tick, phaseTicks, track;
     private Race? preview;
@@ -160,6 +161,16 @@ public partial class BreakawayGame : IDuoPlayableGameElement, IHighScoreGame, IO
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
+        PlayMusic();
+    }
+
+    /// <summary>The track's own tune, soft on the title; it steps up once a player starts the last lap, and stops for the results.</summary>
+    private void PlayMusic()
+    {
+        var song = BreakawayMusic.Tracks[track % BreakawayMusic.Tracks.Length];
+        if (Phase == BreakawayPhase.Title) music.Play(song, 0, 0.4f);
+        else if (Phase == BreakawayPhase.Racing && Race is { } race && race.Phase != RacePhase.Done)
+            music.Play(song, race.Cars.Take(race.Players).Any(c => c.D >= (K.LAPS - 1) * race.T.Len) ? 1 : 0, race.Phase == RacePhase.Race ? 0.6f : 0.4f);
     }
 
     private void Tick()
