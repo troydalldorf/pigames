@@ -52,6 +52,7 @@ public sealed partial class TurnoverGame : IDuoPlayableGameElement, IHighScoreGa
     private readonly int[] stars;
     private readonly int[] wins = new int[2];
     private double lastMs = double.NaN, owedMs;
+    private readonly MusicLoop music = new();
     private int step, phaseAt, roomStart, score, gained, pickRoom, round, winner, scoreBefore;
     private int[] raceOrder = Array.Empty<int>();
     private GameOverState result = GameOverState.EndOfGame;
@@ -205,6 +206,16 @@ public sealed partial class TurnoverGame : IDuoPlayableGameElement, IHighScoreGa
             owedMs -= StepMs;
             Step();
         }
+        PlayMusic();
+    }
+
+    /// <summary>The kitchen's tune, soft in the picker and on the cards; silent once the run is over.</summary>
+    private void PlayMusic()
+    {
+        if (State != GameOverState.None || Phase == TurnoverPhase.Over) return;
+        var kitchen = race ? round % TurnoverMusic.Kitchens.Length : (Phase == TurnoverPhase.Pick ? pickRoom : RoomIndex) / Rooms.PerKitchen;
+        var tense = race && Phase == TurnoverPhase.Play && (RaceSecondsLeft <= 30 || wins.Max() == RaceTarget - 1);
+        music.Play(TurnoverMusic.Kitchens[kitchen], tense ? 1 : 0, Phase == TurnoverPhase.Play ? 0.5f : 0.35f);
     }
 
     private void Step()

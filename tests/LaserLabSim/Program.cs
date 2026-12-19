@@ -317,6 +317,8 @@ foreach (var game in new[] { solo, coop })
 Check(frame.MaxBrightness < 85 && frame.AverageBrightness < 45,
     $"brightness stays in the cabinet budget (average {frame.AverageBrightness:F1}, peak {frame.MaxBrightness:F1}/255)");
 try { Directory.Delete(data, true); } catch { }
+Check(Core.Sounds.Audio.PlayCount("laser lab hum 1") > 0, "music: laser lab hum 1 plays");
+
 Console.WriteLine(failures == 0 ? "ALL OK" : $"{failures} FAILED");
 return failures == 0 ? 0 : 1;
 

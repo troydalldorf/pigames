@@ -76,6 +76,7 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
     private int lightsWrittenAt = -100;
 
     private double lastMs = double.NaN;
+    private readonly MusicLoop music = new();
     private double accumulatedMs;
 
     /// <param name="startLevel">Tests start later levels.</param>
@@ -187,6 +188,15 @@ public partial class BlitzGame : IPlayableGameElement, IHighScoreGame, IOwnButto
         var steps = (int)Math.Round(accumulatedMs / StepMs);
         accumulatedMs -= steps * StepMs;
         for (var i = 0; i < Math.Min(steps, 3); i++) Step();
+        PlayMusic();
+    }
+
+    /// <summary>Faster in later cities and once the plane is low; soft while the pilot parachutes down, silent at the end.</summary>
+    private void PlayMusic()
+    {
+        if (CurrentPhase == Phase.Over) return;
+        var low = CurrentPhase == Phase.Flying && planeY >= GroundPlaneY * 0.6f;
+        music.Play(BlitzMusic.March, BlitzMusic.Pace(Level, low), CurrentPhase == Phase.Crashed ? 0.35f : 0.6f);
     }
 
     private void Step()

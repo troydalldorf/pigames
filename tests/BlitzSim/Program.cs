@@ -10,6 +10,7 @@ using Core;
 using Core.Sounds;
 using Core.Display;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var games = args.Length > 0 ? int.Parse(args[0]) : 6;
 void Check(bool ok, string what)
@@ -113,6 +114,8 @@ if (snapDir != null)
 // Sounds fired during the runs above.
 Check(Audio.PlayCount("blitz bomb drop") > 0, "the \"blitz bomb drop\" sound played");
 Check(Audio.PlayCount("explosion") > 0, "the \"explosion\" sound played");
+
+Check(Core.Sounds.Audio.PlayCount("blitz march") > 0, "music: blitz march plays");
 
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;

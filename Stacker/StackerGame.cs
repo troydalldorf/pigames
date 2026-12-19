@@ -53,6 +53,7 @@ public class StackerGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLi
     private readonly Player[] players;
     private readonly int bestBefore;
     private double lastMs = double.NaN, accumulatedMs;
+    private readonly MusicLoop music = new();
     private int tick, introLeft = IntroTicks, matchOverAt = -1, winner = -1;
 
     public StackerGame(StackerMode mode = StackerMode.Solo, Func<double>? clockMs = null, Random? random = null, int? best = null)
@@ -146,6 +147,14 @@ public class StackerGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLi
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
+        PlayMusic();
+    }
+
+    /// <summary>Faster in each zone, by the taller tower; silent once a tower is finished.</summary>
+    private void PlayMusic()
+    {
+        if (matchOverAt >= 0 || players.Any(p => p.Over)) return;
+        music.Play(StackerMusic.Climb, players.Max(p => p.Tower.Zone), introLeft > 0 ? 0.4f : 0.6f);
     }
 
     private void Tick()

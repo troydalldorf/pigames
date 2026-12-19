@@ -1,6 +1,7 @@
 // Checks the games' looping music without playing it: DOTNET_ROLL_FORWARD=Major dotnet run --project tests/MusicSim
 // MUSIC_WAV=<dir> also saves every version of every song to listen to.
 using System.Diagnostics;
+using Blitz;
 using Breakaway;
 using Breakout;
 using Brinepop;
@@ -11,17 +12,23 @@ using HotPass;
 using Jaywalker;
 using Kartwheel;
 using Lanternfall;
+using LaserLab;
 using MetroRush;
+using Minesweeper;
 using PacificWings;
 using Pong;
 using Rivetrun;
 using Round42;
+using Shunt;
+using SpikeRush;
+using Stacker;
 using Starfall;
 using Stormhold;
 using Sunstrike;
 using Swarmfall;
 using Tetris;
 using Topple;
+using Turnover;
 using WreckingRun;
 
 var wavDir = Environment.GetEnvironmentVariable("MUSIC_WAV");
@@ -45,6 +52,10 @@ songs.AddRange(new[] { StarfallMusic.Boss, EmberholdMusic.Boss, DelveboundMusic.
 songs.AddRange(StarfallMusic.Sectors);
 songs.AddRange(BrinepopMusic.Grottoes);
 songs.AddRange(EmberholdMusic.Stages);
+songs.AddRange(new[] { MinesweeperMusic.Footsteps, SpikeRushMusic.Rush, BlitzMusic.March, StackerMusic.Climb });
+songs.AddRange(TurnoverMusic.Kitchens);
+songs.AddRange(ShuntMusic.Yards);
+songs.AddRange(LaserLabMusic.All);
 
 foreach (var song in songs)
 {

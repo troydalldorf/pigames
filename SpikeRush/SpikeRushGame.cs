@@ -47,6 +47,7 @@ public class SpikeRushGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
     private readonly Runner[] runners;
     private readonly int[] wins = new int[2];
     private double lastMs = double.NaN, accumulatedMs;
+    private readonly MusicLoop music = new();
     private int tick, introLeft = IntroTicks;
     private int roundOverAt = -1, roundWinner = -1;
 
@@ -138,6 +139,14 @@ public class SpikeRushGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         var ticks = (int)(accumulatedMs / TickMs);
         accumulatedMs -= ticks * TickMs;
         for (var i = 0; i < Math.Min(ticks, 8); i++) Tick();
+        PlayMusic();
+    }
+
+    /// <summary>A step faster in each zone; it cuts out on a crash and comes back with the next round.</summary>
+    private void PlayMusic()
+    {
+        if (State != GameOverState.None || roundOverAt >= 0 || runners.Any(r => !r.Alive)) return;
+        music.Play(SpikeRushMusic.Rush, Math.Max(0, runners.Max(r => r.Zone)), introLeft > 0 ? 0.4f : 0.6f);
     }
 
     private void Tick()
@@ -436,7 +445,7 @@ public class SpikeRushGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButton
         }
 
         // Ceiling and floor; the edges pulse on the beat.
-        var beat = s.Ticks % 32 < 3 && r.Alive;
+        var beat = music.Beat % 1 < 0.12 && r.Alive;
         for (var x = 0; x < 64; x++)
         {
             if (!r.Alive && r.Dissolved[x]) continue;

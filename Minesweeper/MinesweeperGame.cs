@@ -105,6 +105,7 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
     private int blastIndex;
 
     private double lastMs = double.NaN;
+    private readonly MusicLoop music = new();
     private double accumulatedMs;
     private int step;
     private int phaseAt;
@@ -301,6 +302,15 @@ public sealed partial class MinesweeperGame : IDuoPlayableGameElement, IHighScor
         var steps = (int)Math.Round(accumulatedMs / StepMs);
         accumulatedMs -= steps * StepMs;
         for (var i = 0; i < Math.Min(steps, 3); i++) Step();
+        PlayMusic();
+    }
+
+    /// <summary>Kept low, so it doesn't crowd the thinking; it stops dead when a mine goes off or the board is clear.</summary>
+    private void PlayMusic()
+    {
+        if (Phase is MinesweeperPhase.Lost or MinesweeperPhase.Won or MinesweeperPhase.Over) return;
+        var close = mode == MinesweeperMode.Hunt ? Math.Max(claimed[1], claimed[2]) >= HuntTarget - 5 : field.Laid && field.SafeLeft <= 15;
+        music.Play(MinesweeperMusic.Footsteps, Phase != MinesweeperPhase.Pick && close ? 1 : 0, Phase == MinesweeperPhase.Pick ? 0.35f : 0.45f);
     }
 
     private void Step()

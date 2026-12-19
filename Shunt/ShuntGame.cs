@@ -90,6 +90,7 @@ public sealed partial class ShuntGame : IDuoPlayableGameElement, IHighScoreGame,
     private readonly Seat[] seats = { null!, new(), new() };
 
     private double lastMs = double.NaN;
+    private readonly MusicLoop music = new();
     private double accumulatedMs;
     private int step;
     private int phaseAt;
@@ -422,6 +423,17 @@ public sealed partial class ShuntGame : IDuoPlayableGameElement, IHighScoreGame,
         var steps = (int)Math.Round(accumulatedMs / StepMs);
         accumulatedMs -= steps * StepMs;
         for (var i = 0; i < Math.Min(steps, 3) && State == GameOverState.None; i++) Step();
+        PlayMusic();
+    }
+
+    /// <summary>The yard's shuffle, kept low; quicker in a duel and for the last half minute of a Night Run. Silent on the last card.</summary>
+    private void PlayMusic()
+    {
+        if (State != GameOverState.None || Phase == ShuntPhase.Over) return;
+        var night = mode == ShuntMode.Solo && Phase != ShuntPhase.Pick && run == ShuntRun.NightRun;
+        var yardNo = night ? ShuntMusic.Yards.Length - 1 : mode == ShuntMode.Solo ? (Phase == ShuntPhase.Pick ? pickRoom : roomIndex) / Rooms.RoomsPerYard : 0;
+        var tense = Phase == ShuntPhase.Play && (mode == ShuntMode.Duel || night && NightSecondsLeft <= 30);
+        music.Play(ShuntMusic.Yards[Math.Clamp(yardNo, 0, ShuntMusic.Yards.Length - 1)], tense ? 1 : 0, Phase == ShuntPhase.Play ? 0.5f : 0.35f);
     }
 
     private void Step()

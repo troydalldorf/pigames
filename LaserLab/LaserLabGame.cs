@@ -39,6 +39,7 @@ public sealed partial class LaserLabGame : IDuoPlayableGameElement, IOwnButtonLi
     private readonly Particles particles = new(0.012f, 200);
     private readonly List<Ring> rings = new();
     private readonly Sweep sweep = new();
+    private readonly MusicLoop music = new();
 
     private static readonly Sound PlaceSound = Sound.Tone(Wave.Triangle, 520, 260, .06, .26f, 2)
         .With(Sound.Noise(.03, 6000, 2500, .08f)).Named("laser lab place");
@@ -464,6 +465,14 @@ public sealed partial class LaserLabGame : IDuoPlayableGameElement, IOwnButtonLi
         else if (Phase == LabPhase.Powered && PhaseSteps >= PoweredSteps) Advance();
         else if (Phase == LabPhase.Finished && PhaseSteps >= FinishSteps)
             State = coop ? GameOverState.TeamWins : GameOverState.ScoreComplete;
+        PlayMusic();
+    }
+
+    /// <summary>The lab's tune, kept low; silent for the finish.</summary>
+    private void PlayMusic()
+    {
+        if (Phase == LabPhase.Finished) return;
+        music.Play(LaserLabMusic.For(LabCampaign.LabOf(levelIndex)), 0, Phase == LabPhase.Briefing ? 0.35f : 0.5f);
     }
 
     private void Advance()
