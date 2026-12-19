@@ -22,6 +22,7 @@ using Sunstrike;
 using Swarmfall;
 using Tetris;
 using Topple;
+using WreckingRun;
 
 var wavDir = Environment.GetEnvironmentVariable("MUSIC_WAV");
 Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off");
@@ -39,7 +40,7 @@ songs.AddRange(new[] { Round42Music.Rounds, Round42Music.Boss, StormholdMusic.Ca
 songs.AddRange(LanternfallMusic.Depths);
 songs.AddRange(BreakawayMusic.Tracks);
 songs.AddRange(PacificWingsMusic.Sectors);
-songs.AddRange(new[] { KartwheelMusic.Sunny, KartwheelMusic.Seaside, KartwheelMusic.Storm, KartwheelMusic.Night, ToppleMusic.Stomp, RivetrunMusic.Sprint, HotPassMusic.Polka, PulsePongMusic.Rally });
+songs.AddRange(new[] { KartwheelMusic.Sunny, KartwheelMusic.Seaside, KartwheelMusic.Storm, KartwheelMusic.Night, ToppleMusic.Stomp, WreckingRunMusic.Convoy, RivetrunMusic.Sprint, HotPassMusic.Polka, PulsePongMusic.Rally });
 songs.AddRange(new[] { StarfallMusic.Boss, EmberholdMusic.Boss, DelveboundMusic.Camp, DelveboundMusic.Delve, DelveboundMusic.Bell });
 songs.AddRange(StarfallMusic.Sectors);
 songs.AddRange(BrinepopMusic.Grottoes);
