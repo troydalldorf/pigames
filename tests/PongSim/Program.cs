@@ -11,6 +11,7 @@ using Pong;
 using Rallyquake;
 using Rallyquake.Bits;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 var games = args.Length > 0 ? int.Parse(args[0]) : 6;
 void Check(bool ok, string what)
@@ -133,6 +134,8 @@ foreach (var what in new[] { "smash", "dash", "quake", "ghost", "nova", "BlackHo
 
 Check(Audio.PlayCount("paddle") > 0 && Audio.PlayCount("score") > 0 && Audio.PlayCount("wall") > 0, $"Pong and Rallyquake make sounds: paddle {Audio.PlayCount("paddle")}, wall {Audio.PlayCount("wall")}, score {Audio.PlayCount("score")}");
 Check(Audio.PlayCount("pulse pong pulse") > 0 && Audio.PlayCount("bumper") > 0, $"pulse returns ({Audio.PlayCount("pulse pong pulse")}) and bumpers ({Audio.PlayCount("bumper")}) ring");
+
+Check(Core.Sounds.Audio.PlayCount("pulse pong rally") > 0, "music: pulse pong rally plays");
 Console.WriteLine(failures == 0 ? "\nAll checks passed." : $"\n{failures} check(s) FAILED.");
 return failures == 0 ? 0 : 1;
 

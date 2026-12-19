@@ -10,6 +10,7 @@ public sealed class StarfallGame : IPlayableGameElement, IHighScoreGame, IOwnBut
 {
     private readonly Func<double> clock;
     private readonly SpaceView view = new();
+    private readonly MusicLoop music = new();
     private int dx,dy,ending,lightTick=-100;
     private bool gun,greenWas=true,blueWas=true,redWas=true,missile,roll;
     private (bool,bool,bool,bool) lastLights;
@@ -70,6 +71,16 @@ public sealed class StarfallGame : IPlayableGameElement, IHighScoreGame, IOwnBut
                     case Cue.Victory:Sfx.Play(Sfx.BigClear);break;
                 }
         }
+        PlayMusic();
+    }
+
+    /// <summary>The sector's theme, faster for its second half and the jump out; the capital ship has its own, faster once it's half beaten.</summary>
+    private void PlayMusic()
+    {
+        var f=Flight;
+        if(f.Over)return;
+        if(f.Boss is {} boss)music.Play(StarfallMusic.Boss,boss.Hp*2<boss.MaxHp?1:0);
+        else music.Play(StarfallMusic.Sectors[f.Sector],f.Phase==Phase.Jump||f.Phase==Phase.Flight&&f.PhaseTick>2100?1:0,f.Phase==Phase.Intro?.4f:.6f);
     }
     public void Draw(IDisplay display)=>view.Draw(display,Flight,Flight.Phase==Phase.Lost?Math.Max(0,(600-ending+59)/60):-1);
 }
