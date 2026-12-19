@@ -26,7 +26,7 @@ public enum CourtEvent { None, BlackHole, Bumpers, Wind, Shrink, Multiball }
 ///
 /// Runs in fixed 60-per-second ticks timed by a clock, so its speed doesn't depend on the frame rate.
 /// </summary>
-public partial class RallyquakeGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed
+public partial class RallyquakeGame : IDuoPlayableGameElement, IOwnButtonLights, IClockTimed, IHoldYellowToPause
 {
     public const int TicksPerSecond = 60;
     public const int WinningScore = 7;

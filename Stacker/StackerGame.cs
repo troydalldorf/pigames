@@ -30,7 +30,7 @@ public enum StackerMode
 /// and the perfect window widens to half the distance the row moves between frames, so a slow frame
 /// rate on the box never makes perfects impossible.
 /// </summary>
-public class StackerGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed
+public class StackerGame : IDuoPlayableGameElement, IHighScoreGame, IOwnButtonLights, IClockTimed, IHoldYellowToPause
 {
     public const int TicksPerSecond = Tower.TicksPerSecond;
     public const int DuelTarget = 40;

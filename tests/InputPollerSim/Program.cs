@@ -61,6 +61,52 @@ Thread.Sleep(100);
 Check(pad.Lights == (false, false, true, false), "light-on-press lights the held button");
 pad.Buttons = Buttons.None;
 
+// Hold-Yellow-to-pause: a tap reaches the game once, on release; a hold pauses and never reaches it.
+{
+    poller.Start(console);
+    var hold = new HoldToPause(console);
+    (int Presses, bool Paused) Play(int downMs, int upMs)
+    {
+        var presses = 0;
+        bool paused = false, was = false;
+        var t = Stopwatch.StartNew();
+        pad.Buttons = Buttons.Yellow;
+        while (t.ElapsedMilliseconds < downMs + upMs && !paused)
+        {
+            if (t.ElapsedMilliseconds >= downMs) pad.Buttons = Buttons.None;
+            hold.Update();
+            var y = hold.ReadButtons().IsYellowPushed();
+            if (y && !was) presses++;
+            was = y;
+            Thread.Sleep(8);
+            paused = hold.ShouldPause;
+        }
+        return (presses, paused);
+    }
+    void Settle() { pad.Buttons = Buttons.None; Thread.Sleep(80); console.Reset(); hold.Reset(); hold.Update(); }
+    foreach (var ms in new[] { 30, 60, 150, 500 })
+    {
+        Settle();
+        var r = Play(ms, 400);
+        Check(r == (1, false), $"a {ms} ms Yellow tap reaches the game once and doesn't pause {r}");
+    }
+    Settle();
+    pad.Buttons = Buttons.Yellow; Thread.Sleep(30); pad.Buttons = Buttons.None; Thread.Sleep(60);
+    var slow = Play(0, 300);
+    Check(slow == (1, false), $"a tap that fits inside one slow frame still counts {slow}");
+    Settle();
+    var h = Play(1500, 0);
+    Check(h == (0, true), $"holding Yellow pauses without reaching the game {h}");
+    hold.Reset();
+    var again = Play(1000, 200);
+    Check(again == (0, false), $"a Yellow held since before play does nothing {again}");
+    Settle();
+    hold.ActsOnPress = true;
+    var press = Play(1500, 0);
+    Check(press == (1, true), $"a game that acts on press sees it and still pauses {press}");
+    pad.Buttons = Buttons.None;
+}
+
 // Stopping stops the bus traffic.
 poller.Stop();
 Thread.Sleep(30);
