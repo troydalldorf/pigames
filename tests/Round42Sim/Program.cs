@@ -15,6 +15,7 @@ using Core;
 using Core.Display;
 using Round42;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 void Check(bool ok, string what)
 {
@@ -175,6 +176,8 @@ if (snapDir != null)
     Check(!game.InDemo && game.Round == 1 && game.FinalScore == 0 && game.Lives == 3, $"Green starts a clean game (round {game.Round}, score {game.FinalScore})");
 }
 
+Check(Core.Sounds.Audio.PlayCount("round 42 rounds") > 0, "music: round 42 rounds plays");
+Check(Core.Sounds.Audio.PlayCount("round 42 boss") > 0, "music: round 42 boss plays");
 Console.WriteLine(failures == 0 ? "All good." : $"{failures} failed.");
 return failures == 0 ? 0 : 1;
 

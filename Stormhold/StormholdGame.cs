@@ -85,6 +85,7 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
 
     private readonly Func<double> clock;
     private readonly Random random;
+    private readonly MusicLoop music = new();
     private double lastMs, remainder;
     private readonly Seat[] seats = { new(), new() };
     private int tick, phaseTick, saver, skillLane, chain, chainTicks, autoLaunch, autoLaunchTimer, eyeTicks, tiltTicks;
@@ -225,6 +226,16 @@ public sealed partial class StormholdGame : IDuoPlayableGameElement, IOwnButtonL
             remainder -= StepMs;
         }
         if (steps > 6) remainder = 0;
+        PlayMusic();
+    }
+
+    /// <summary>Soft between balls, quiet when nobody's there or the table's tilted; missions, the Vault and Storm Surge pick it up, multiball more.</summary>
+    private void PlayMusic()
+    {
+        if (Stage == Phase.Over || State != GameOverState.None || Tilted || Attract) return;
+        if (Stage != Phase.Play) music.Play(StormholdMusic.Castle, 0, 0.4f);
+        else if (Stormbreak) music.Play(StormholdMusic.Stormbreak);
+        else music.Play(StormholdMusic.Castle, Tempest ? 2 : Running != Mission.None || Eye || VaultOpen || Surge ? 1 : 0);
     }
 
     private void Step()

@@ -1,9 +1,15 @@
 // Checks the games' looping music without playing it: DOTNET_ROLL_FORWARD=Major dotnet run --project tests/MusicSim
 // MUSIC_WAV=<dir> also saves every version of every song to listen to.
 using System.Diagnostics;
+using Breakaway;
 using Breakout;
 using Core.Sounds;
+using Jaywalker;
+using Lanternfall;
 using MetroRush;
+using PacificWings;
+using Round42;
+using Stormhold;
 using Sunstrike;
 using Swarmfall;
 using Tetris;
@@ -20,6 +26,10 @@ void Check(bool ok, string what)
 var songs = new List<Song> { SwarmfallMusic.Waves, SwarmfallMusic.Boss, BreakoutMusic.Boss, TetrisMusic.Korobeiniki, SunstrikeMusic.Boss, SunstrikeMusic.Landing, MetroMusic.Groove };
 songs.AddRange(BreakoutMusic.Worlds);
 songs.AddRange(SunstrikeMusic.StageSongs);
+songs.AddRange(new[] { Round42Music.Rounds, Round42Music.Boss, StormholdMusic.Castle, StormholdMusic.Stormbreak, PacificWingsMusic.Boss, PacificWingsMusic.Home, JaywalkerMusic.Rag });
+songs.AddRange(LanternfallMusic.Depths);
+songs.AddRange(BreakawayMusic.Tracks);
+songs.AddRange(PacificWingsMusic.Sectors);
 
 foreach (var song in songs)
 {
@@ -57,7 +67,8 @@ foreach (var song in songs)
     var at = loop.Beat;
     Thread.Sleep(700);
     loop.Play(song, 1);
-    Check(loop.Beat - at < 0.5, $"a pause doesn't move it on ({loop.Beat - at:0.00} beats)");
+    var moved = (loop.Beat - at) * 60 / song.Bpm(1);
+    Check(moved < 0.21, $"a 0.7 s pause moves it on by no more than one slow frame ({moved:0.00} s)");
     loop.Play(SwarmfallMusic.Boss, 9);
     Check(loop.Playing == SwarmfallMusic.Boss && loop.Version == 2 && loop.Beat == 0, "a new song starts from its top, at no more than its last version");
 }

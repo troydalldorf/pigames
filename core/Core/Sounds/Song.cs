@@ -10,7 +10,8 @@ namespace Core.Sounds;
 /// <param name="Drums">Sixteen steps, see <see cref="Tune.Drums"/>, for the calmest version.</param>
 /// <param name="FullDrums">The same, for every version above it.</param>
 /// <param name="Harmony">Adds a second voice under the lead, on the nearest chord note at least a third below.</param>
-public record Arrangement(string Chords, string Lead, string Bass, string Comp, string Drums, string FullDrums, Wave Voice = Wave.Pulse25, bool Harmony = false);
+/// <param name="Echo">Beats until the lead is heard again, softer, and once more softer still; 0 for none.</param>
+public record Arrangement(string Chords, string Lead, string Bass, string Comp, string Drums, string FullDrums, Wave Voice = Wave.Pulse25, bool Harmony = false, double Echo = 0);
 
 /// <summary>
 /// A looping tune in one or more versions, each faster and fuller than the last, so the music can rise
@@ -74,6 +75,8 @@ public sealed class Song
         foreach (var (beat, midi, beats) in Lead)
         {
             tune.Note(beat, midi, beats * 0.94, parts.Voice, 0.14f, 0.6, beats >= 2 ? 0.01 : 0);
+            for (var e = 1; e <= 2 && parts.Echo > 0; e++)
+                tune.Note(beat + parts.Echo * e, midi, beats * 0.94, parts.Voice, e == 1 ? 0.05f : 0.02f, 0.6);
             if (parts.Harmony)
             {
                 var below = Chords[(int)beat / BeatsPerBar].Tones.Max(t => Tune.Near(t, midi - 14));

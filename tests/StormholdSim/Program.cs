@@ -8,6 +8,7 @@ using Core.Sounds;
 using Stormhold;
 using Phase = Stormhold.StormholdGame.Phase;
 
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 void Check(bool ok, string name)
 {
     if (!ok) throw new Exception("FAILED: " + name);
@@ -1115,6 +1116,7 @@ if (Environment.GetEnvironmentVariable("DRAINS") is { } drainRuns)
     for (var i = 0; i < 60 * 30 && r.Game.Balls.Count > 0; i++) r.Step();
     Check(Audio.PlayCount("stormhold plunger") > 0 && Audio.PlayCount("flipper") > 0 && Audio.PlayCount("drain") > 0,
         $"plunger {Audio.PlayCount("stormhold plunger")}, flipper {Audio.PlayCount("flipper")} and drain {Audio.PlayCount("drain")} sound");
+        Check(Audio.PlayCount("stormhold castle") > 0, "the music plays");
 }
 
 if (args.Length > 0)

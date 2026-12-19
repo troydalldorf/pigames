@@ -11,6 +11,7 @@ using Color = System.Drawing.Color;
 var data = Path.Combine(Path.GetTempPath(), "pacific-wings-sim-" + Environment.ProcessId);
 Environment.SetEnvironmentVariable("PIGAMES_DATA", data);
 var snaps = Environment.GetEnvironmentVariable("PW_SNAP");
+Environment.SetEnvironmentVariable("ARCADE_AUDIO", "off"); // The sim's clock runs far faster than the speaker.
 var failures = 0;
 
 // ---- The classic game is unchanged: same scores as before the sectors were added.
@@ -60,6 +61,10 @@ if (only == null)
                       $"{n / 20.2 / 60:0.0} min, mean level {lvl:P0}, {watch.Elapsed.TotalMilliseconds / Math.Max(1, n / 3):0.00} ms a drawn frame");
 }
 
+if (only == null && Core.Sounds.Audio.PlayCount("pacific wings sector 1") == 0) { failures++; Console.WriteLine("FAIL music: pacific wings sector 1 never played"); }
+if (only == null && Core.Sounds.Audio.PlayCount("pacific wings sector 7") == 0) { failures++; Console.WriteLine("FAIL music: pacific wings sector 7 never played"); }
+if (only == null && Core.Sounds.Audio.PlayCount("pacific wings boss") == 0) { failures++; Console.WriteLine("FAIL music: pacific wings boss never played"); }
+if (only == null && Core.Sounds.Audio.PlayCount("pacific wings home") == 0) { failures++; Console.WriteLine("FAIL music: pacific wings home never played"); }
 if (Directory.Exists(data)) Directory.Delete(data, true);
 return failures == 0 ? 0 : 1;
 
